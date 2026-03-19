@@ -1,0 +1,45 @@
+/**
+ * Core type definitions for Blightmind.
+ * 
+ * We use a "Territory Grid" model where each 10x10 cell can be owned by
+ * Humans, the Blight, or be in a Contested state (current battle).
+ */
+
+export enum Owner {
+    HUMAN = 'human',
+    BLIGHT = 'blight',
+    CONTESTED = 'contested'
+}
+
+export enum DamageType {
+    SLASH = 'slash',
+    PIERCE = 'pierce',
+    BLUNT = 'blunt',
+    FIRE = 'fire',
+    HOLY = 'holy'
+}
+
+export interface TerritoryCell {
+    row: number;
+    col: number;
+    owner: Owner;
+    capturedAt: number; // Unix timestamp
+}
+
+export interface DamageTelemetry {
+    [key: string]: number; // Map of DamageType -> total accumulated damage
+}
+
+export interface WorldStateData {
+    grid: TerritoryCell[][];
+    lastSaved: number; // Unix timestamp
+    telemetry: DamageTelemetry;
+}
+
+export interface InputState {
+    moveX: number;
+    moveY: number;
+    attack: boolean;
+    interact: boolean;
+    map: boolean;
+}
