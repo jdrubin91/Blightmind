@@ -30,37 +30,41 @@ export class HostManager {
         // Simulation Rate: 1 cell reclaimed per 6 hours (offline)
         if (elapsedHours >= 6) {
             const cellsToReclaim = Math.floor(elapsedHours / 6);
-            console.log(`[HostManager] Simulating ${cellsToReclaim} cells reclaimed after ${elapsedHours.toFixed(1)} hours offline.`);
-            this.simulateBlightSpread(cellsToReclaim);
+            console.log(`[HostManager] Simulating ${cellsToReclaim} cells reclaimed.`);
+            await this.simulateBlightSpreadAsync(cellsToReclaim);
         }
         
         this.saveState();
     }
 
     /**
-     * Offline Blight Simulation Algorithm
-     * 
-     * Uses a frontier-expansion approach: 
-     * Blight will prioritize reclaimable HUMAN cells that are ADJACENT to 
-     * existing BLIGHT territory.
-     * 
-     * Note: Does not reclaim if it would break the 4x4 initial core zone 
-     * (for game balance, so the player isn't stuck).
+     * Chunked Offline Simulation (Non-blocking)
      */
-    private simulateBlightSpread(count: number) {
-        for (let i = 0; i < count; i++) {
-            const frontier = this.findBlightFrontier();
-            if (frontier.length === 0) break;
+    private async simulateBlightSpreadAsync(count: number) {
+        let processed = 0;
+        const CHUNK_SIZE = 10;
 
-            // Randomly pick a cell on the frontier to reclaim
-            const targetIndex = Math.floor(Math.random() * frontier.length);
-            const target = frontier[targetIndex];
-            
-            // Check if it's in the core protected zone (3,3 to 6,6)
-            const isProtected = target.row >= 3 && target.row <= 6 && target.col >= 3 && target.col <= 6;
-            if (!isProtected) {
-                this.worldState.updateCell(target.row, target.col, Owner.BLIGHT);
+        while (processed < count) {
+            this.oneStepSpread();
+            processed++;
+
+            // Yield control back to browser every CHUNK_SIZE steps
+            if (processed % CHUNK_SIZE === 0) {
+                await new Promise(r => setTimeout(r, 0));
             }
+        }
+    }
+
+    private oneStepSpread() {
+        const frontier = this.findBlightFrontier();
+        if (frontier.length === 0) return;
+
+        const target = frontier[Math.floor(Math.random() * frontier.length)];
+        const center = Math.floor(WorldState.GRID_SIZE / 2);
+        const isCore = target.row >= center - 2 && target.row <= center + 1 && target.col >= center - 2 && target.col <= center + 1;
+
+        if (!isCore) {
+            this.worldState.updateCell(target.row, target.col, Owner.BLIGHT);
         }
     }
 
@@ -68,10 +72,9 @@ export class HostManager {
         const frontier: TerritoryCell[] = [];
         const grid = this.worldState.getGrid();
 
-        for (let r = 0; r < 10; r++) {
-            for (let c = 0; c < 10; c++) {
+        for (let r = 0; r < WorldState.GRID_SIZE; r++) {
+            for (let c = 0; c < WorldState.GRID_SIZE; c++) {
                 if (grid[r][c].owner === Owner.HUMAN) {
-                    // Check neighbors
                     if (this.hasBlightNeighbor(r, c)) {
                         frontier.push(grid[r][c]);
                     }
@@ -82,32 +85,27 @@ export class HostManager {
     }
 
     private hasBlightNeighbor(r: number, c: number): boolean {
-        const neighbors = [
-            [r-1, c], [r+1, c], [r, c-1], [r, c+1]
-        ];
-
+        const neighbors = [[r-1, c], [r+1, c], [r, c-1], [r, c+1]];
         for (const [nr, nc] of neighbors) {
-            if (nr >= 0 && nr < 10 && nc >= 0 && nc < 10) {
-                if (this.worldState.getCell(nr, nc)?.owner === Owner.BLIGHT) {
-                    return true;
-                }
+            if (nr >= 0 && nr < WorldState.GRID_SIZE && nc >= 0 && nc < WorldState.GRID_SIZE) {
+                if (this.worldState.getCell(nr, nc)?.owner === Owner.BLIGHT) return true;
             }
         }
         return false;
-    }
-
-    public saveState(): void {
-        this.worldState.setLastSaved(Date.now());
-        const data = JSON.stringify(this.worldState.serialize());
-        localStorage.setItem(HostManager.STORAGE_KEY, data);
-        console.log('[HostManager] World State Saved to local persistence.');
     }
 
     private loadState(): void {
         const dataStr = localStorage.getItem(HostManager.STORAGE_KEY);
         if (dataStr) {
             try {
-                const data: WorldStateData = JSON.parse(dataStr);
+                let data: WorldStateData = JSON.parse(dataStr);
+                
+                // DATA MIGRATION: 10x10 -> 50x50
+                if (data.grid.length === 10) {
+                    console.log('[HostManager] Legacy Save Detected (10x10). Migrating to 50x50 Matrix...');
+                    data = this.migrate10to50(data);
+                }
+
                 this.worldState.deserialize(data);
                 console.log('[HostManager] Restored existing World State.');
             } catch (e) {
@@ -116,5 +114,35 @@ export class HostManager {
         } else {
             console.log('[HostManager] Starting fresh voyage (No local save found).');
         }
+    }
+
+    private migrate10to50(oldData: any): WorldStateData {
+        const newState = new WorldState(); // Default 50x50
+        const newGrid = newState.getGrid();
+        const offset = 20; // (50-10)/2
+
+        for (let r = 0; r < 10; r++) {
+            for (let c = 0; c < 10; c++) {
+                newGrid[r + offset][c + offset] = {
+                    ...oldData.grid[r][c],
+                    row: r + offset,
+                    col: c + offset
+                };
+            }
+        }
+
+        return {
+            grid: newGrid,
+            lastSaved: oldData.lastSaved,
+            telemetry: oldData.telemetry,
+            inventory: oldData.inventory || { supplies: 0, relics: 0 }
+        };
+    }
+
+    public saveState(): void {
+        this.worldState.setLastSaved(Date.now());
+        const data = JSON.stringify(this.worldState.serialize());
+        localStorage.setItem(HostManager.STORAGE_KEY, data);
+        console.log('[HostManager] World State Saved to local persistence.');
     }
 }

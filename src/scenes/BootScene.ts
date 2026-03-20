@@ -1,13 +1,9 @@
 import Phaser from 'phaser';
 import { WorldState } from '../core/WorldState';
 import { HostManager } from '../core/HostManager';
-import { NetworkManager } from '../core/NetworkManager';
 
 /**
  * BootScene (Assets & Core Init)
- * 
- * Preloads all visual assets and prepares the WorldState + HostManager.
- * This is where our persistent data gets restored on game launch.
  */
 export class BootScene extends Phaser.Scene {
     private worldState!: WorldState;
@@ -25,9 +21,6 @@ export class BootScene extends Phaser.Scene {
         // Run persistence and simulation logic
         await this.hostManager.initialize();
 
-        // Stub out networking (Ready for multiplayer expansion)
-        await NetworkManager.initialize();
-
         // Pass global world data to registry for scene accessibility
         this.registry.set('worldState', this.worldState);
         this.registry.set('hostManager', this.hostManager);
@@ -42,6 +35,6 @@ export class BootScene extends Phaser.Scene {
 
     public create() {
         console.log('[BootScene] Grid stabilized. Deploying World Map.');
-        this.scene.start('WorldMapScene');
+        this.scene.start('MainScene');
     }
 }

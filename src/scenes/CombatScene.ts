@@ -5,6 +5,7 @@ import { Stalker } from '../entities/Stalker';
 import { CombatEngine } from '../core/CombatEngine';
 import { InputManager } from '../core/InputManager';
 import { TelemetryBuffer } from '../core/TelemetryBuffer';
+import { WorldState } from '../core/WorldState';
 import { Owner, DamageType } from '../types';
 
 /**
@@ -36,35 +37,49 @@ export class CombatScene extends Phaser.Scene {
 
     public create() {
         const { width, height } = this.scale;
+        this.cameras.main.setZoom(2);
 
-        // Visual Environment (Arena)
-        this.add.rectangle(width/2, height/2, width, height, 0x111111);
-        this.add.text(20, 20, `DEPLOIMENT: SECTOR ${this.currentCell.row}:${this.currentCell.col}`, { fontSize: '18px', color: '#fff' });
+        // Economic/Difficulty Context: Distance from Center
+        const center = Math.floor(WorldState.GRID_SIZE / 2);
+        const dist = Math.sqrt(Math.pow(this.currentCell.row - center, 2) + Math.pow(this.currentCell.col - center, 2));
+        
+        // Lethality Scaling (Data Science: Linear growth with distance)
+        const enemyCount = Math.min(8, Math.max(2, Math.floor(dist / 3)));
+        const difficultyMultiplier = 1 + (dist / 20);
+
+        // Visual Environment (Arena) based on cell owner/biome
+        let bgColor = 0x111111;
+        if (this.currentCell.owner === Owner.MOUNTAIN) bgColor = 0x222222;
+        else if (this.currentCell.owner === Owner.WATER) bgColor = 0x000022;
+        
+        this.add.rectangle(width/2, height/2, width, height, bgColor);
+        this.add.text(20, 20, `SECTOR ${this.currentCell.row}:${this.currentCell.col} (DIFF: ${difficultyMultiplier.toFixed(1)})`, { fontSize: '18px', color: '#fff' });
 
         // Entities
         this.player = new Player(this, width / 2, height / 2 + 100, this.combatEngine, this.inputManager);
         this.squire = new Squire(this, width / 2 - 40, height / 2 + 120, this.player);
         this.enemies = this.physics.add.group();
 
-        // Spawn adaptive Stalkers (Resistances based on TelemetryBuffer)
+        // Spawn adaptive Stalkers
         const resistanceProfile = this.telemetryBuffer.getResistanceProfile();
-        console.log('[Combat] Spawning Stalkers with profile:', resistanceProfile);
-
-        for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < enemyCount; i++) {
             const rx = Phaser.Math.Between(50, width - 50);
             const ry = Phaser.Math.Between(50, height / 2);
             const stalker = new Stalker(this, rx, ry, this.player, resistanceProfile);
+            
+            // Apply difficulty scaling to stalker base stats
+            (stalker as any).speed *= difficultyMultiplier;
             this.enemies.add(stalker);
         }
 
         // Logic Listeners
-        this.physics.add.overlap(this.player, this.enemies, (p: any, e: any) => {
-            // Placeholder: Stalker deals small DOT when overlapping
-            this.player.takeDamage(0.1);
+        this.physics.add.overlap(this.player, this.enemies, () => {
+            this.player.takeDamage(0.05 * difficultyMultiplier);
         });
 
         this.setupEventListeners();
     }
+
 
     private setupEventListeners() {
         // Player Attack Hit Check
@@ -102,7 +117,7 @@ export class CombatScene extends Phaser.Scene {
         worldState.updateCell(this.currentCell.row, this.currentCell.col, Owner.HUMAN);
         hostManager.saveState();
 
-        this.scene.start('WorldMapScene');
+        this.scene.start('MainScene');
     }
 
     public update(time: number, delta: number) {

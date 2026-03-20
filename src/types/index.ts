@@ -8,7 +8,9 @@
 export enum Owner {
     HUMAN = 'human',
     BLIGHT = 'blight',
-    CONTESTED = 'contested'
+    CONTESTED = 'contested',
+    MOUNTAIN = 'mountain',
+    WATER = 'water'
 }
 
 export enum DamageType {
@@ -32,8 +34,9 @@ export interface DamageTelemetry {
 
 export interface WorldStateData {
     grid: TerritoryCell[][];
-    lastSaved: number; // Unix timestamp
+    lastSaved: number;
     telemetry: DamageTelemetry;
+    inventory: { supplies: number, relics: number };
 }
 
 export interface InputState {

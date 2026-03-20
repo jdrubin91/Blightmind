@@ -1,7 +1,6 @@
 import Phaser from 'phaser';
 import { CombatEngine } from '../core/CombatEngine';
 import { InputManager } from '../core/InputManager';
-import { DamageType } from '../types';
 
 /**
  * Player (Main Hero)
@@ -24,12 +23,14 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         scene.physics.add.existing(this);
 
         this.setCollideWorldBounds(true);
-        this.setBodySize(24, 24);
+        this.setBodySize(32, 32);      // Physics box
+        this.setDisplaySize(32, 32);   // Render box
 
         // Create a hidden hitbox for attacks
-        this.attackHitbox = scene.add.rectangle(0, 0, 40, 40, 0xff0000, 0);
+        this.attackHitbox = scene.add.rectangle(0, 0, 48, 48, 0xff0000, 0);
         scene.physics.add.existing(this.attackHitbox);
         (this.attackHitbox.body as Phaser.Physics.Arcade.Body).setAllowGravity(false);
+
     }
 
     public update() {
@@ -39,7 +40,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
         // Movement
         if (!this.isAttacking) {
-            this.combatEngine.applyVelocity(this, input.moveX, input.moveY, 160);
+            this.combatEngine.applyVelocity(this as any, input.moveX, input.moveY, 160);
         } else {
             this.setVelocity(0, 0);
         }
@@ -50,7 +51,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         }
 
         // Update Attack Hitbox Position (Face forward)
-        this.updateHitboxPosition(input);
+        this.updateHitboxPosition();
     }
 
     private performAttack() {
@@ -66,7 +67,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         });
     }
 
-    private updateHitboxPosition(input: any) {
+    private updateHitboxPosition() {
         // Offset hitbox based on movement/facing
         let offsetX = 0;
         let offsetY = 0;

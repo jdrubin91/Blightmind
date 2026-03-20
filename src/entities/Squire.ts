@@ -19,7 +19,8 @@ export class Squire extends Phaser.Physics.Arcade.Sprite {
         scene.physics.add.existing(this);
 
         this.setCollideWorldBounds(true);
-        this.setBodySize(24, 24);
+        this.setBodySize(32, 32);
+        this.setDisplaySize(32, 32);
         this.setTint(0xaaaaff); // Squire light blue
     }
 

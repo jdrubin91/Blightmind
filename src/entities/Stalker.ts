@@ -25,7 +25,8 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
         scene.physics.add.existing(this);
 
         this.setCollideWorldBounds(true);
-        this.setBodySize(24, 24);
+        this.setBodySize(32, 32);
+        this.setDisplaySize(32, 32);
         this.setTint(0x660066); // Blight purple
     }
 
@@ -71,7 +72,7 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
     public takeDamage(amount: number, type: string) {
         const res = this.resistances[type] || 0;
         const finalDmg = amount * (1 - res);
-        
+
         this.health -= finalDmg;
         this.setTint(0xffffff); // Blink white
         this.scene.time.delayedCall(100, () => this.setTint(0x660066));

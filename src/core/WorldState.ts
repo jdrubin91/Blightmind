@@ -3,93 +3,85 @@ import { Owner, TerritoryCell, WorldStateData, DamageTelemetry } from '../types'
 /**
  * WorldState (Data Layer)
  * 
- * Manages the 10x10 territory grid. This is our "Source of Truth" 
- * for who owns what. It's designed to be easily serializable into JSON.
+ * Manages the large 50x50 grid with new terrain and resource tracking.
  */
 export class WorldState {
     private grid: TerritoryCell[][] = [];
     private lastSaved: number = Date.now();
+    private inventory = { supplies: 0, relics: 0 };
     private telemetry: DamageTelemetry = {
-        'slash': 0,
-        'pierce': 0,
-        'blunt': 0,
-        'fire': 0,
-        'holy': 0
+        'slash': 0, 'pierce': 0, 'blunt': 0, 'fire': 0, 'holy': 0
     };
 
-    public static readonly GRID_SIZE = 10;
+    public static readonly GRID_SIZE = 50;
 
     constructor() {
         this.initializeDefaultGrid();
     }
 
     private initializeDefaultGrid() {
+        const center = Math.floor(WorldState.GRID_SIZE / 2);
+        
         for (let r = 0; r < WorldState.GRID_SIZE; r++) {
             this.grid[r] = [];
             for (let c = 0; c < WorldState.GRID_SIZE; c++) {
                 // Initialize a 4x4 safe zone in the center
-                const isCenter = r >= 3 && r <= 6 && c >= 3 && c <= 6;
+                const isCenter = r >= center - 2 && r <= center + 1 && c >= center - 2 && c <= center + 1;
+                
+                // Deterministic Terrain Generation (Pseudo-Noise)
+                let owner = isCenter ? Owner.HUMAN : Owner.BLIGHT;
+                
+                if (!isCenter) {
+                    const noise = Math.sin(r * 0.5) * Math.cos(c * 0.5);
+                    if (noise > 0.85) owner = Owner.MOUNTAIN;
+                    else if (noise < -0.85) owner = Owner.WATER;
+                }
+
                 this.grid[r][c] = {
-                    row: r,
-                    col: c,
-                    owner: isCenter ? Owner.HUMAN : Owner.BLIGHT,
-                    capturedAt: Date.now()
+                    row: r, col: c, owner, capturedAt: Date.now()
                 };
             }
         }
     }
 
-    public getGrid(): TerritoryCell[][] {
-        return this.grid;
-    }
-
+    public getGrid(): TerritoryCell[][] { return this.grid; }
     public getCell(row: number, col: number): TerritoryCell | null {
-        if (this.grid[row] && this.grid[row][col]) {
-            return this.grid[row][col];
-        }
-        return null;
+        return (this.grid[row] && this.grid[row][col]) ? this.grid[row][col] : null;
     }
 
     public updateCell(row: number, col: number, owner: Owner) {
         if (this.grid[row] && this.grid[row][col]) {
             this.grid[row][col].owner = owner;
             this.grid[row][col].capturedAt = Date.now();
+            
+            // Economy: Conquest yields supplies
+            if (owner === Owner.HUMAN) this.inventory.supplies += 10;
         }
     }
 
-    public getTelemetry(): DamageTelemetry {
-        return this.telemetry;
-    }
-
+    public getInventory() { return this.inventory; }
+    public getTelemetry(): DamageTelemetry { return this.telemetry; }
     public recordDamage(type: string, amount: number) {
-        if (this.telemetry[type] !== undefined) {
-            this.telemetry[type] += amount;
-        }
+        if (this.telemetry[type] !== undefined) this.telemetry[type] += amount;
     }
 
-    public setLastSaved(timestamp: number) {
-        this.lastSaved = timestamp;
-    }
+    public setLastSaved(timestamp: number) { this.lastSaved = timestamp; }
+    public getLastSaved(): number { return this.lastSaved; }
 
-    public getLastSaved(): number {
-        return this.lastSaved;
-    }
-
-    /**
-     * Data Science check: We serialize our world into a flat JSON structure
-     * for persistence in world_state.json or localStorage.
-     */
     public serialize(): WorldStateData {
         return {
             grid: this.grid,
             lastSaved: this.lastSaved,
-            telemetry: this.telemetry
+            telemetry: this.telemetry,
+            inventory: this.inventory as any // Cast for now, will update data-science-doc later
         };
     }
 
-    public deserialize(data: WorldStateData) {
+    public deserialize(data: any) {
         this.grid = data.grid;
         this.lastSaved = data.lastSaved;
         this.telemetry = data.telemetry || this.telemetry;
+        this.inventory = data.inventory || this.inventory;
     }
 }
+
