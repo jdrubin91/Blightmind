@@ -38,9 +38,15 @@ export class WorldState {
                 }
 
                 this.grid[r][c] = {
-                    row: r, col: c, owner, capturedAt: Date.now()
+                    row: r, col: c, owner, discovered: isCenter, capturedAt: Date.now()
                 };
             }
+        }
+    }
+
+    public discoverCell(row: number, col: number) {
+        if (this.grid[row] && this.grid[row][col]) {
+            this.grid[row][col].discovered = true;
         }
     }
 

@@ -1,18 +1,23 @@
 import Phaser from 'phaser';
 import { WorldState } from '../core/WorldState';
-import { Owner } from '../types';
+import { Owner, TerritoryCell } from '../types';
 import { InputManager } from '../core/InputManager';
 import { Minimap } from '../ui/Minimap';
+import { Player } from '../entities/Player';
+import { CombatEngine } from '../core/CombatEngine';
 
 /**
- * MainScene (Tactical Grid View)
+ * MainScene (Tactical Grid View) — Now with Infinite Horizon Exploration
  * 
- * Displays the current state of the 50x50 territory with panning and culling.
+ * Displays the 100x100 territory with player-following and fog of war.
  */
 export class MainScene extends Phaser.Scene {
     private worldState!: WorldState;
     private inputManager!: InputManager;
+    private combatEngine!: CombatEngine;
     private minimap!: Minimap;
+    private player!: Player;
+    
     private gridGraphics: Phaser.GameObjects.Graphics | null = null;
     private cellSize: number = 40;
     private margin: number = 80;
@@ -24,22 +29,29 @@ export class MainScene extends Phaser.Scene {
     public init() {
         this.worldState = this.registry.get('worldState');
         this.inputManager = new InputManager(this);
-        console.log('[MainScene] Strategic scope expanded to 50x50.');
+        this.combatEngine = new CombatEngine(this);
+        console.log('[MainScene] Infinite Horizon initialized.');
     }
 
     public create() {
         const { width, height } = this.scale;
+        const totalSize = 4400; // Unified physics/graphics bounds
+        this.physics.world.setBounds(0, 0, totalSize, totalSize);
+        this.cameras.main.setBounds(0, 0, totalSize, totalSize);
         
-        // Solid Background for orientation
-        this.add.rectangle(0, 0, WorldState.GRID_SIZE * this.cellSize + this.margin * 2, WorldState.GRID_SIZE * this.cellSize + this.margin * 2, 0x0a0a0a)
-            .setOrigin(0).setAlpha(0.5);
+        // Solid Background
+        this.add.rectangle(0, 0, totalSize, totalSize, 0x0a0a0a).setOrigin(0);
 
         this.gridGraphics = this.add.graphics();
         
-        // Initial Camera Setup
-        this.cameras.main.setZoom(1); 
+        // 2. Instantiate Player for direct control
         const centerPos = (WorldState.GRID_SIZE * this.cellSize) / 2 + this.margin;
-        this.cameras.main.centerOn(centerPos, centerPos);
+        this.player = new Player(this, centerPos, centerPos, this.combatEngine, this.inputManager);
+        this.player.setDepth(5);
+        
+        // 3. Camera Follow
+        this.cameras.main.setZoom(1); 
+        this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
 
         // UI Layer
         this.add.text(width / 2, 40, 'GLOBAL TERRITORY OVERVIEW', { fontSize: '24px', color: '#fff' })
@@ -49,16 +61,16 @@ export class MainScene extends Phaser.Scene {
         const debugText = this.add.text(20, height - 20, 'CENTER: LOADING...', { fontSize: '14px', color: '#fff' })
             .setOrigin(0, 1).setScrollFactor(0).setDepth(15);
 
-        this.minimap = new Minimap(this, width - 60, height - 60, this.worldState);
+        this.minimap = new Minimap(this, width - 150, height - 150, this.worldState);
         this.minimap.setDepth(10);
 
         this.events.on('update', () => {
-             debugText.setText(`CAMERA: [${Math.floor(this.cameras.main.scrollX)}:${Math.floor(this.cameras.main.scrollY)}] TR: [${this.worldState.getInventory().supplies}]`);
+             const px = Math.floor((this.player.x - this.margin) / this.cellSize);
+             const py = Math.floor((this.player.y - this.margin) / this.cellSize);
+             debugText.setText(`POS: [${px}:${py}] INV: [${this.worldState.getInventory().supplies}]`);
         });
 
         this.renderGrid();
-
-
 
         this.events.on('wake', () => {
             this.renderGrid();
@@ -71,7 +83,6 @@ export class MainScene extends Phaser.Scene {
         });
         
         this.input.keyboard?.on('keydown-R', () => {
-            console.log('[MainScene] Emergency State Purge initiated.');
             localStorage.clear();
             window.location.reload();
         });
@@ -88,19 +99,40 @@ export class MainScene extends Phaser.Scene {
     }
 
     public update() {
-        // Only allow strategic panning if no active combat overlay is present
+        const combatScene = this.scene.get('CombatScene') as any;
         const isCombat = this.scene.isActive('CombatScene');
         
-        if (!isCombat) {
-            const input = this.inputManager.poll();
-            const cam = this.cameras.main;
-            const panSpeed = 10;
-
-            if (input.moveX !== 0) cam.scrollX += input.moveX * panSpeed;
-            if (input.moveY !== 0) cam.scrollY += input.moveY * panSpeed;
+        // Decide which player is our 'Discovery Source'
+        let discoverySource = this.player;
+        if (isCombat && combatScene && combatScene.player) {
+            discoverySource = combatScene.player;
         }
 
-        // Always render grid (even if combat is on top) so the background stays synced
+        if (!isCombat) {
+            this.player.update();
+        }
+
+        // Fog of War: Discovery around the active character (Strategic or Combat)
+        const px = Math.floor((discoverySource.x - this.margin) / this.cellSize);
+        const py = Math.floor((discoverySource.y - this.margin) / this.cellSize);
+        
+        let discoveredNew = false;
+        for (let r = py - 8; r <= py + 8; r++) {
+            for (let c = px - 8; c <= px + 8; c++) {
+                if (r >= 0 && r < WorldState.GRID_SIZE && c >= 0 && c < WorldState.GRID_SIZE) {
+                    const cell = this.worldState.getGrid()[r][c];
+                    if (cell && !cell.discovered) {
+                        this.worldState.discoverCell(r, c);
+                        discoveredNew = true;
+                    }
+                }
+            }
+        }
+
+        if (discoveredNew) {
+            this.minimap.updateMap();
+        }
+
         this.renderGrid();
     }
 
@@ -108,39 +140,26 @@ export class MainScene extends Phaser.Scene {
         if (!this.gridGraphics) return;
         this.gridGraphics.clear();
         
-        const grid = this.worldState.getGrid();
-        const cam = this.cameras.main;
-        const chunkSize = 20;
+        const grid: TerritoryCell[][] = this.worldState.getGrid();
         
-        // Chunk-based Culling
-        // Ensure cam bounds are valid (first frame check)
-        const vw = Math.max(800, cam.worldView.width);
-        const vh = Math.max(600, cam.worldView.height);
-        const vx = cam.worldView.x || (WorldState.GRID_SIZE * this.cellSize) / 2 + this.margin - 400;
-        const vy = cam.worldView.y || (WorldState.GRID_SIZE * this.cellSize) / 2 + this.margin - 300;
+        // 4. Procedural Window: Only render around camera center to stay in viewport
+        const cam = this.cameras.main;
+        const cx = Math.floor((cam.scrollX + cam.width / 2 - this.margin) / this.cellSize);
+        const cy = Math.floor((cam.scrollY + cam.height / 2 - this.margin) / this.cellSize);
+        const viewDist = 15; // Radius of window
 
-        const startChunkX = Math.max(0, Math.floor((vx - this.margin) / (this.cellSize * chunkSize)));
-        const endChunkX = Math.min(4, Math.ceil((vx + vw - this.margin) / (this.cellSize * chunkSize)));
-        const startChunkY = Math.max(0, Math.floor((vy - this.margin) / (this.cellSize * chunkSize)));
-        const endChunkY = Math.min(4, Math.ceil((vy + vh - this.margin) / (this.cellSize * chunkSize)));
+        const startR = Math.max(0, cy - viewDist);
+        const endR = Math.min(WorldState.GRID_SIZE - 1, cy + viewDist);
+        const startC = Math.max(0, cx - viewDist);
+        const endC = Math.min(WorldState.GRID_SIZE - 1, cx + viewDist);
 
-        for (let cy = startChunkY; cy <= endChunkY; cy++) {
-            for (let cx = startChunkX; cx <= endChunkX; cx++) {
-                this.renderChunk(cx, cy, grid, chunkSize);
-            }
-        }
-    }
-
-
-    private renderChunk(cx: number, cy: number, grid: any[][], size: number) {
-        const startR = cy * size;
-        const startC = cx * size;
-
-        for (let r = startR; r < startR + size; r++) {
-            for (let c = startC; c < startC + size; c++) {
-                if (r >= WorldState.GRID_SIZE || c >= WorldState.GRID_SIZE) continue;
-                
+        for (let r = startR; r <= endR; r++) {
+            for (let c = startC; c <= endC; c++) {
                 const cell = grid[r][c];
+                
+                // 5. Fog of War: Skip if not discovered
+                if (!cell.discovered) continue;
+
                 const x = this.margin + c * this.cellSize;
                 const y = this.margin + r * this.cellSize;
 
@@ -172,17 +191,26 @@ export class MainScene extends Phaser.Scene {
     private deployCombat(col: number, row: number) {
         const cell = this.worldState.getCell(row, col);
         if (cell && cell.owner === Owner.BLIGHT && this.isAdjacentToHuman(row, col)) {
-            // Calculate absolute world coordinates for combat spawn
             const worldX = this.margin + col * this.cellSize + (this.cellSize / 2);
             const worldY = this.margin + row * this.cellSize + (this.cellSize / 2);
-
-            console.log(`[MainScene] Tactical Deployment to Sector ${row}:${col} at [${worldX}:${worldY}]`);
+            console.log(`[MainScene] Deployment at [${worldX}:${worldY}]`);
             
-            // Sync strategic camera to deployment point
-            this.cameras.main.centerOn(worldX, worldY);
+            // Hide strategic player during combat overlay
+            this.player.setVisible(false);
+            this.player.setActive(false);
 
-            // Seamless Overlay: Launch combat ADDITIVELY (MainScene stays active)
             this.scene.launch('CombatScene', { cell, spawnX: worldX, spawnY: worldY });
+        }
+    }
+
+    public syncPlayer(x: number, y: number) {
+        if (this.player) {
+            this.player.setPosition(x, y);
+            this.player.setVisible(true);
+            this.player.setActive(true);
+            
+            // Force a camera snap to avoid lerp lag after teleport
+            this.cameras.main.centerOn(x, y);
         }
     }
 }

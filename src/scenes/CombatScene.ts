@@ -41,8 +41,8 @@ export class CombatScene extends Phaser.Scene {
     public create() {
         const { width, height } = this.scale;
         
-        // Match Combat Camera to the World Map's initial deployment position
-        this.cameras.main.setZoom(2);
+        // 1. Zoom Sync: Match the world map scale (Zoom 1.0)
+        this.cameras.main.setZoom(1);
         this.cameras.main.centerOn(this.spawnCoords.x, this.spawnCoords.y);
 
         // Economic/Difficulty Context: Distance from Center
@@ -58,11 +58,12 @@ export class CombatScene extends Phaser.Scene {
         if (this.currentCell.owner === Owner.MOUNTAIN) bgColor = 0x333333;
         else if (this.currentCell.owner === Owner.WATER) bgColor = 0x001133;
         
-        // Semi-transparent shroud (Static background overlay)
-        this.add.rectangle(this.spawnCoords.x, this.spawnCoords.y, width * 2, height * 2, bgColor)
-            .setAlpha(0.6).setDepth(-1);
+        // 2. Global Shroud: Fixed to the camera so it covers the entire visible area
+        this.add.rectangle(width/2, height/2, width, height, bgColor)
+            .setAlpha(0.6).setDepth(-1).setScrollFactor(0);
         
-        this.add.text(this.spawnCoords.x - 180, this.spawnCoords.y - 120, `SECTOR ENGAGEMENT ${this.currentCell.row}:${this.currentCell.col}`, { fontSize: '18px', color: '#00ff00', fontStyle: 'bold' });
+        this.add.text(20, 20, `SECTOR ENGAGEMENT ${this.currentCell.row}:${this.currentCell.col}`, { fontSize: '18px', color: '#00ff00', fontStyle: 'bold' })
+            .setScrollFactor(0).setDepth(10);
 
         // Entities - SPAWN AT WORLD COORDS
         this.player = new Player(this, this.spawnCoords.x, this.spawnCoords.y, this.combatEngine, this.inputManager);
@@ -126,7 +127,13 @@ export class CombatScene extends Phaser.Scene {
         worldState.updateCell(this.currentCell.row, this.currentCell.col, Owner.HUMAN);
         hostManager.saveState();
 
-        // Close combat overlay (MainScene is already active and up-to-date)
+        // Sync final combat position back to main world player
+        const mainScene = this.scene.get('MainScene') as any;
+        if (mainScene && mainScene.syncPlayer) {
+            mainScene.syncPlayer(this.player.x, this.player.y);
+        }
+
+        // Close combat overlay
         this.scene.stop('CombatScene');
     }
 

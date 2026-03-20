@@ -25,6 +25,7 @@ export interface TerritoryCell {
     row: number;
     col: number;
     owner: Owner;
+    discovered: boolean;
     capturedAt: number; // Unix timestamp
 }
 

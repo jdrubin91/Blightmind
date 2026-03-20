@@ -101,8 +101,8 @@ export class HostManager {
                 let data: WorldStateData = JSON.parse(dataStr);
                 
                 // Robust Migration Detect
-                if (data.grid.length !== WorldState.GRID_SIZE) {
-                    console.log(`[HostManager] Grid Size Mismatch (${data.grid.length} vs ${WorldState.GRID_SIZE}). Migrating and centering old sector...`);
+                if (data.grid.length !== WorldState.GRID_SIZE || (data.grid[0][0] && data.grid[0][0].discovered === undefined)) {
+                    console.log(`[HostManager] Strategic Data Schema Update. Migrating sector data...`);
                     data = this.migrateGrid(data, data.grid.length, WorldState.GRID_SIZE);
                 }
 

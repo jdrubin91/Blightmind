@@ -37,8 +37,11 @@ export class Minimap extends Phaser.GameObjects.Container {
         for (let r = 0; r < WorldState.GRID_SIZE; r++) {
             for (let c = 0; c < WorldState.GRID_SIZE; c++) {
                 const cell = grid[r][c];
-                let color = 0x222222;
                 
+                // Fog of War on Minimap
+                if (!cell.discovered) continue;
+
+                let color = 0x222222;
                 if (cell.owner === Owner.HUMAN) color = 0x44ff44;
                 else if (cell.owner === Owner.BLIGHT) color = 0x880088;
                 else if (cell.owner === Owner.MOUNTAIN) color = 0x555555;
