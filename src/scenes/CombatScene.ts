@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { Player } from '../entities/Player';
 import { Squire } from '../entities/Squire';
-import { Stalker } from '../entities/Stalker';
+import { EnemyPool } from '../entities/EnemyPool';
 import { CombatEngine } from '../core/CombatEngine';
 import { InputManager } from '../core/InputManager';
 import { TelemetryBuffer } from '../core/TelemetryBuffer';
@@ -17,18 +17,21 @@ import { Owner, DamageType } from '../types';
 export class CombatScene extends Phaser.Scene {
     private player!: Player;
     private squire!: Squire;
-    private enemies: Phaser.GameObjects.Group | null = null;
+    private enemies!: EnemyPool;
     private combatEngine!: CombatEngine;
     private inputManager!: InputManager;
     private telemetryBuffer!: TelemetryBuffer;
     private currentCell: any;
 
+    private spawnCoords: { x: number, y: number } = { x: 0, y: 0 };
+
     constructor() {
         super('CombatScene');
     }
 
-    public init(data: { cell: any }) {
+    public init(data: { cell: any, spawnX: number, spawnY: number }) {
         this.currentCell = data.cell;
+        this.spawnCoords = { x: data.spawnX, y: data.spawnY };
         this.combatEngine = new CombatEngine(this);
         this.inputManager = new InputManager(this);
         const worldState = this.registry.get('worldState');
@@ -37,7 +40,10 @@ export class CombatScene extends Phaser.Scene {
 
     public create() {
         const { width, height } = this.scale;
+        
+        // Match Combat Camera to the World Map's initial deployment position
         this.cameras.main.setZoom(2);
+        this.cameras.main.centerOn(this.spawnCoords.x, this.spawnCoords.y);
 
         // Economic/Difficulty Context: Distance from Center
         const center = Math.floor(WorldState.GRID_SIZE / 2);
@@ -47,35 +53,38 @@ export class CombatScene extends Phaser.Scene {
         const enemyCount = Math.min(8, Math.max(2, Math.floor(dist / 3)));
         const difficultyMultiplier = 1 + (dist / 20);
 
-        // Visual Environment (Arena) based on cell owner/biome
-        let bgColor = 0x111111;
-        if (this.currentCell.owner === Owner.MOUNTAIN) bgColor = 0x222222;
-        else if (this.currentCell.owner === Owner.WATER) bgColor = 0x000022;
+        // Visual Environment (Arena) OVERLAY
+        let bgColor = 0x000000;
+        if (this.currentCell.owner === Owner.MOUNTAIN) bgColor = 0x333333;
+        else if (this.currentCell.owner === Owner.WATER) bgColor = 0x001133;
         
-        this.add.rectangle(width/2, height/2, width, height, bgColor);
-        this.add.text(20, 20, `SECTOR ${this.currentCell.row}:${this.currentCell.col} (DIFF: ${difficultyMultiplier.toFixed(1)})`, { fontSize: '18px', color: '#fff' });
+        // Semi-transparent shroud (Static background overlay)
+        this.add.rectangle(this.spawnCoords.x, this.spawnCoords.y, width * 2, height * 2, bgColor)
+            .setAlpha(0.6).setDepth(-1);
+        
+        this.add.text(this.spawnCoords.x - 180, this.spawnCoords.y - 120, `SECTOR ENGAGEMENT ${this.currentCell.row}:${this.currentCell.col}`, { fontSize: '18px', color: '#00ff00', fontStyle: 'bold' });
 
-        // Entities
-        this.player = new Player(this, width / 2, height / 2 + 100, this.combatEngine, this.inputManager);
-        this.squire = new Squire(this, width / 2 - 40, height / 2 + 120, this.player);
-        this.enemies = this.physics.add.group();
+        // Entities - SPAWN AT WORLD COORDS
+        this.player = new Player(this, this.spawnCoords.x, this.spawnCoords.y, this.combatEngine, this.inputManager);
+        this.squire = new Squire(this, this.spawnCoords.x - 40, this.spawnCoords.y + 20, this.player);
 
-        // Spawn adaptive Stalkers
+        this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
+
+        // Spawn adaptive Stalkers using Pooling
         const resistanceProfile = this.telemetryBuffer.getResistanceProfile();
+        this.enemies = new EnemyPool(this, this.player, resistanceProfile);
+        
         for (let i = 0; i < enemyCount; i++) {
-            const rx = Phaser.Math.Between(50, width - 50);
-            const ry = Phaser.Math.Between(50, height / 2);
-            const stalker = new Stalker(this, rx, ry, this.player, resistanceProfile);
-            
-            // Apply difficulty scaling to stalker base stats
-            (stalker as any).speed *= difficultyMultiplier;
-            this.enemies.add(stalker);
+            const rx = this.spawnCoords.x + Phaser.Math.Between(-200, 200);
+            const ry = this.spawnCoords.y + Phaser.Math.Between(-200, 100);
+            this.enemies.spawn(rx, ry, difficultyMultiplier);
         }
 
         // Logic Listeners
         this.physics.add.overlap(this.player, this.enemies, () => {
             this.player.takeDamage(0.05 * difficultyMultiplier);
         });
+
 
         this.setupEventListeners();
     }
@@ -117,12 +126,28 @@ export class CombatScene extends Phaser.Scene {
         worldState.updateCell(this.currentCell.row, this.currentCell.col, Owner.HUMAN);
         hostManager.saveState();
 
-        this.scene.start('MainScene');
+        // Close combat overlay (MainScene is already active and up-to-date)
+        this.scene.stop('CombatScene');
     }
 
     public update(time: number, delta: number) {
         this.player.update();
         this.squire.update(time, delta);
         this.enemies?.getChildren().forEach((e: any) => e.update(time, delta));
+
+        // CAMERA SYNC: Ensure the World Map (MainScene) background follows the active combat engagement
+        const mainScene = this.scene.get('MainScene') as any;
+        if (mainScene && mainScene.cameras.main) {
+            // Calculate the relative movement in the CombatScene and apply it to the MainScene
+            // Since the player is centered, we can just mirror the combat camera's scroll
+            // but we need an offset based on where we started the battle.
+            const cam = this.cameras.main;
+            const mainCam = mainScene.cameras.main;
+
+            // Simple 1:1 world coordinate sync
+            // Note: We use the player's world delta to push the background
+            mainCam.scrollX = cam.scrollX;
+            mainCam.scrollY = cam.scrollY;
+        }
     }
 }

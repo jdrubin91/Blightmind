@@ -100,10 +100,10 @@ export class HostManager {
             try {
                 let data: WorldStateData = JSON.parse(dataStr);
                 
-                // DATA MIGRATION: 10x10 -> 50x50
-                if (data.grid.length === 10) {
-                    console.log('[HostManager] Legacy Save Detected (10x10). Migrating to 50x50 Matrix...');
-                    data = this.migrate10to50(data);
+                // Robust Migration Detect
+                if (data.grid.length !== WorldState.GRID_SIZE) {
+                    console.log(`[HostManager] Grid Size Mismatch (${data.grid.length} vs ${WorldState.GRID_SIZE}). Migrating and centering old sector...`);
+                    data = this.migrateGrid(data, data.grid.length, WorldState.GRID_SIZE);
                 }
 
                 this.worldState.deserialize(data);
@@ -116,13 +116,13 @@ export class HostManager {
         }
     }
 
-    private migrate10to50(oldData: any): WorldStateData {
-        const newState = new WorldState(); // Default 50x50
+    private migrateGrid(oldData: any, oldSize: number, newSize: number): WorldStateData {
+        const newState = new WorldState(); 
         const newGrid = newState.getGrid();
-        const offset = 20; // (50-10)/2
+        const offset = Math.floor((newSize - oldSize) / 2);
 
-        for (let r = 0; r < 10; r++) {
-            for (let c = 0; c < 10; c++) {
+        for (let r = 0; r < oldSize; r++) {
+            for (let c = 0; c < oldSize; c++) {
                 newGrid[r + offset][c + offset] = {
                     ...oldData.grid[r][c],
                     row: r + offset,

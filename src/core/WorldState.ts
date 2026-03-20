@@ -13,7 +13,7 @@ export class WorldState {
         'slash': 0, 'pierce': 0, 'blunt': 0, 'fire': 0, 'holy': 0
     };
 
-    public static readonly GRID_SIZE = 50;
+    public static readonly GRID_SIZE = 100;
 
     constructor() {
         this.initializeDefaultGrid();

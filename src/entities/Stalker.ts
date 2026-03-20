@@ -30,8 +30,17 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
         this.setTint(0x660066); // Blight purple
     }
 
-    public update(time: number, delta: number) {
-        if (!this.active || !this.target.active) return;
+    public update(time: number) {
+        if (!this.active) return;
+        
+        // Frustum Culler: Skip AI logic if off-screen
+        const cam = this.scene.cameras.main;
+        if (!cam.worldView.contains(this.x, this.y)) {
+            this.setVelocity(0, 0);
+            return;
+        }
+
+        if (!this.target.active) return; // Ensure target is active after culling check
 
         const distance = Phaser.Math.Distance.Between(this.x, this.y, this.target.x, this.target.y);
 
