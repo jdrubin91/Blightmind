@@ -16,6 +16,8 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
     private lastAttackTime: number = 0;
     private speed: number = 80;
 
+    private isStunned: boolean = false;
+
     constructor(scene: Phaser.Scene, x: number, y: number, target: Phaser.GameObjects.Sprite, resistanceProfile: any) {
         super(scene, x, y, 'stalker');
         this.target = target;
@@ -31,7 +33,7 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
     }
 
     public update(time: number) {
-        if (!this.active) return;
+        if (!this.active || this.isStunned) return;
         
         // Frustum Culler: Skip AI logic if off-screen
         const cam = this.scene.cameras.main;
@@ -40,38 +42,53 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
             return;
         }
 
-        if (!this.target.active) return; // Ensure target is active after culling check
+        if (!this.target.active) return;
 
         const distance = Phaser.Math.Distance.Between(this.x, this.y, this.target.x, this.target.y);
 
-        if (distance < 300) {
-            this.flankLogic(time);
+        if (distance < 450) {
+            this.predictivePathing(time);
         } else {
             this.setVelocity(0, 0);
         }
     }
 
-    private flankLogic(time: number) {
-        // Calculate lateral offset (flank)
-        const dx = this.target.x - this.x;
-        const dy = this.target.y - this.y;
-        const angle = Math.atan2(dy, dx);
+    private predictivePathing(time: number) {
+        // Calculate intercept: Target player's future position based on velocity
+        const tPlayer = this.target as any;
+        const pVel = tPlayer.body?.velocity || { x: 0, y: 0 };
+        
+        // Aim 1.0 second ahead
+        const targetX = this.target.x + (pVel.x * 1.0);
+        const targetY = this.target.y + (pVel.y * 1.0);
 
-        // Flank shift (e.g., angle + 45 degrees offset)
-        const flankAngle = angle + (Math.sin(time / 500) * 0.5);
+        const angle = Phaser.Math.Angle.Between(this.x, this.y, targetX, targetY);
+        const flankShift = Math.sin(time / 500) * 0.4; // Subtle lateral shift
 
-        const vx = Math.cos(flankAngle) * this.speed;
-        const vy = Math.sin(flankAngle) * this.speed;
+        const vx = Math.cos(angle + flankShift) * this.speed;
+        const vy = Math.sin(angle + flankShift) * this.speed;
 
         this.setVelocity(vx, vy);
 
-        // Attack if close enough
-        if (Phaser.Math.Distance.Between(this.x, this.y, this.target.x, this.target.y) < 40) {
+        // Attack if close enough to REAL player position
+        if (Phaser.Math.Distance.Between(this.x, this.y, this.target.x, this.target.y) < 45) {
             if (time - this.lastAttackTime > 1500) {
                 this.performAttack();
                 this.lastAttackTime = time;
             }
         }
+    }
+
+    public stun(duration: number) {
+        this.isStunned = true;
+        this.setVelocity(0, 0);
+        this.setTint(0x00ffff);
+        this.scene.time.delayedCall(duration, () => {
+            if (this.active) {
+                this.isStunned = false;
+                this.setTint(0x660066);
+            }
+        });
     }
 
     private performAttack() {

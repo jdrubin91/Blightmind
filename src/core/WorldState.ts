@@ -60,8 +60,27 @@ export class WorldState {
             this.grid[row][col].owner = owner;
             this.grid[row][col].capturedAt = Date.now();
             
-            // Economy: Conquest yields supplies
             if (owner === Owner.HUMAN) this.inventory.supplies += 10;
+        }
+    }
+
+    public blightSurge() {
+        // Collect all human-owned cells
+        const humanCells: TerritoryCell[] = [];
+        for (let r = 0; r < WorldState.GRID_SIZE; r++) {
+            for (let c = 0; c < WorldState.GRID_SIZE; c++) {
+                if (this.grid[r][c].owner === Owner.HUMAN) {
+                    humanCells.push(this.grid[r][c]);
+                }
+            }
+        }
+
+        // Flip 3 random ones (if possible)
+        for (let i = 0; i < 3 && humanCells.length > 0; i++) {
+            const idx = Math.floor(Math.random() * humanCells.length);
+            const cell = humanCells.splice(idx, 1)[0];
+            cell.owner = Owner.BLIGHT;
+            console.log(`[WorldState] Blight Surge: Sector [${cell.row}:${cell.col}] has been consumed!`);
         }
     }
 

@@ -21,6 +21,8 @@ export class MainScene extends Phaser.Scene {
     private gridGraphics: Phaser.GameObjects.Graphics | null = null;
     private cellSize: number = 40;
     private margin: number = 80;
+    private fragment: Phaser.GameObjects.Arc | null = null;
+    private fragmentPos: { x: number, y: number } | null = null;
 
     constructor() {
         super('MainScene');
@@ -133,6 +135,17 @@ export class MainScene extends Phaser.Scene {
             this.minimap.updateMap();
         }
 
+        // 3. Scarf Fragment Check
+        if (this.fragmentPos) {
+            const dist = Phaser.Math.Distance.Between(this.player.x, this.player.y, this.fragmentPos.x, this.fragmentPos.y);
+            if (dist < 40) {
+                this.player.recoverFragment();
+                this.fragment?.destroy();
+                this.fragment = null;
+                this.fragmentPos = null;
+            }
+        }
+
         this.renderGrid();
     }
 
@@ -203,12 +216,25 @@ export class MainScene extends Phaser.Scene {
         }
     }
 
-    public syncPlayer(x: number, y: number) {
+    public syncPlayer(x: number, y: number, isDeath: boolean = false) {
         if (this.player) {
             this.player.setPosition(x, y);
             this.player.setVisible(true);
             this.player.setActive(true);
             
+            if (isDeath) {
+                // Drop a fragment at death position
+                this.fragmentPos = { x, y };
+                this.fragment = this.add.circle(x, y, 10, 0xff0000).setDepth(4);
+                this.add.tween({
+                    targets: this.fragment,
+                    alpha: 0.3,
+                    duration: 500,
+                    yoyo: true,
+                    repeat: -1
+                });
+            }
+
             // Force a camera snap to avoid lerp lag after teleport
             this.cameras.main.centerOn(x, y);
         }

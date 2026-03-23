@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Player } from '../entities/Player';
-import { Squire } from '../entities/Squire';
+import { SpiderBot } from '../entities/SpiderBot';
 import { EnemyPool } from '../entities/EnemyPool';
 import { CombatEngine } from '../core/CombatEngine';
 import { InputManager } from '../core/InputManager';
@@ -11,17 +11,18 @@ import { Owner, DamageType } from '../types';
 /**
  * CombatScene (Heroic Action)
  * 
- * Active gameplay arena where the player & squire fight off Stalkers
- * to capture cells from the Blightmind.
+ * Active gameplay arena where the child & spider-bot fight off Stalkers.
  */
 export class CombatScene extends Phaser.Scene {
     private player!: Player;
-    private squire!: Squire;
+    private spiderBot!: SpiderBot;
     private enemies!: EnemyPool;
     private combatEngine!: CombatEngine;
     private inputManager!: InputManager;
     private telemetryBuffer!: TelemetryBuffer;
+    private worldState!: WorldState;
     private currentCell: any;
+    private hud!: Phaser.GameObjects.Text;
 
     private spawnCoords: { x: number, y: number } = { x: 0, y: 0 };
 
@@ -34,127 +35,135 @@ export class CombatScene extends Phaser.Scene {
         this.spawnCoords = { x: data.spawnX, y: data.spawnY };
         this.combatEngine = new CombatEngine(this);
         this.inputManager = new InputManager(this);
-        const worldState = this.registry.get('worldState');
-        this.telemetryBuffer = new TelemetryBuffer(worldState.getTelemetry());
+        this.worldState = this.registry.get('worldState');
+        this.telemetryBuffer = new TelemetryBuffer(this.worldState.getTelemetry());
     }
 
     public create() {
         const { width, height } = this.scale;
-        
-        // 1. Zoom Sync: Match the world map scale (Zoom 1.0)
         this.cameras.main.setZoom(1);
         this.cameras.main.centerOn(this.spawnCoords.x, this.spawnCoords.y);
 
-        // Economic/Difficulty Context: Distance from Center
+        // Difficulty Context
         const center = Math.floor(WorldState.GRID_SIZE / 2);
-        const dist = Math.sqrt(Math.pow(this.currentCell.row - center, 2) + Math.pow(this.currentCell.col - center, 2));
-        
-        // Lethality Scaling (Data Science: Linear growth with distance)
-        const enemyCount = Math.min(8, Math.max(2, Math.floor(dist / 3)));
-        const difficultyMultiplier = 1 + (dist / 20);
+        const dist = Math.sqrt(Math.pow(this.currentCell.row-center, 2) + Math.pow(this.currentCell.col-center, 2));
+        const enemyCount = Math.min(10, Math.max(2, Math.floor(dist / 3)));
+        const difficultyMultiplier = 1 + (dist / 15);
 
-        // Visual Environment (Arena) OVERLAY
+        // Environment
         let bgColor = 0x000000;
-        if (this.currentCell.owner === Owner.MOUNTAIN) bgColor = 0x333333;
-        else if (this.currentCell.owner === Owner.WATER) bgColor = 0x001133;
+        if (this.currentCell.owner === Owner.MOUNTAIN) bgColor = 0x222222;
+        this.add.rectangle(width/2, height/2, width, height, bgColor).setAlpha(0.6).setDepth(-1).setScrollFactor(0);
         
-        // 2. Global Shroud: Fixed to the camera so it covers the entire visible area
-        this.add.rectangle(width/2, height/2, width, height, bgColor)
-            .setAlpha(0.6).setDepth(-1).setScrollFactor(0);
-        
-        this.add.text(20, 20, `SECTOR ENGAGEMENT ${this.currentCell.row}:${this.currentCell.col}`, { fontSize: '18px', color: '#00ff00', fontStyle: 'bold' })
-            .setScrollFactor(0).setDepth(10);
+        this.hud = this.add.text(20, 20, '', { fontSize: '18px', color: '#00ff00', fontStyle: 'bold' })
+            .setScrollFactor(0).setDepth(20);
 
-        // Entities - SPAWN AT WORLD COORDS
+        // Entities
         this.player = new Player(this, this.spawnCoords.x, this.spawnCoords.y, this.combatEngine, this.inputManager);
-        this.squire = new Squire(this, this.spawnCoords.x - 40, this.spawnCoords.y + 20, this.player);
+        this.spiderBot = new SpiderBot(this, this.spawnCoords.x - 40, this.spawnCoords.y + 20, this.player);
 
         this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
 
-        // Spawn adaptive Stalkers using Pooling
         const resistanceProfile = this.telemetryBuffer.getResistanceProfile();
         this.enemies = new EnemyPool(this, this.player, resistanceProfile);
         
         for (let i = 0; i < enemyCount; i++) {
-            const rx = this.spawnCoords.x + Phaser.Math.Between(-200, 200);
-            const ry = this.spawnCoords.y + Phaser.Math.Between(-200, 100);
+            const rx = this.spawnCoords.x + Phaser.Math.Between(-250, 250);
+            const ry = this.spawnCoords.y + Phaser.Math.Between(-200, 200);
             this.enemies.spawn(rx, ry, difficultyMultiplier);
         }
 
         // Logic Listeners
         this.physics.add.overlap(this.player, this.enemies, () => {
-            this.player.takeDamage(0.05 * difficultyMultiplier);
+            if (this.player.active) this.player.takeDamage(0.1 * difficultyMultiplier);
         });
-
 
         this.setupEventListeners();
     }
 
-
     private setupEventListeners() {
-        // Player Attack Hit Check
         this.events.on('player_attack', (hitbox: any) => {
             this.enemies?.getChildren().forEach((enemy: any) => {
                 if (this.combatEngine.checkHitbox(hitbox, enemy)) {
-                    // Record Slash damage for telemetry
                     enemy.takeDamage(15, DamageType.SLASH);
                     this.telemetryBuffer.logDamage(DamageType.SLASH, 15);
                 }
             });
         });
 
-        // Stalker Defeat logic
-        this.events.on('stalker_defeated', (enemy: any) => {
-            // Random chance for Squire to take a swing if near (Visual only for now)
-            console.log(`[Combat] Stalker ${enemy.id} neutralized.`);
-            if (this.enemies?.countActive() === 0) {
-                this.victory();
+        this.events.on('player_request_stun', (time: number) => {
+            if (this.spiderBot.triggerPanicStun(time)) {
+                console.log('[Combat] PANIC STUN TRIGGERED.');
             }
         });
 
-        // Squire Requesting Target
-        this.events.on('squire_request_target', (s: Squire) => {
+        this.events.on('panic_stun', (data: { x: number, y: number, radius: number }) => {
+            this.enemies?.getChildren().forEach((enemy: any) => {
+                const dist = Phaser.Math.Distance.Between(data.x, data.y, enemy.x, enemy.y);
+                if (dist <= data.radius) {
+                    (enemy as any).stun(3000);
+                }
+            });
+        });
+
+        this.events.on('squire_request_target', (s: SpiderBot) => {
             const nearest = this.physics.closest(s, this.enemies?.getChildren() as any);
             if (nearest) s.performAttack(nearest, this.time.now);
+        });
+
+        this.events.on('stalker_defeated', () => {
+            if (this.enemies?.countActive() === 0) this.victory();
+        });
+
+        this.events.on('player_death', (data: { x: number, y: number }) => {
+            this.handlePlayerDeath(data);
+        });
+    }
+
+    private handlePlayerDeath(data: { x: number, y: number }) {
+        this.worldState.blightSurge(); // Re-infect world
+        const hostManager = this.registry.get('hostManager');
+        hostManager.saveState();
+        
+        // Visual feedback
+        this.add.text(this.player.x, this.player.y - 40, 'SCARF TORN - RETREAT', { fontSize: '20px', color: '#ff0000' })
+            .setOrigin(0.5).setDepth(20);
+
+        this.time.delayedCall(2000, () => {
+            this.scene.stop('CombatScene');
+            const mainScene = this.scene.get('MainScene') as any;
+            if (mainScene) mainScene.syncPlayer(data.x, data.y);
         });
     }
 
     private victory() {
-        console.log('[Combat] Sector Secured! Returning to Strategic Command.');
-        const worldState = this.registry.get('worldState');
+        this.worldState.updateCell(this.currentCell.row, this.currentCell.col, Owner.HUMAN);
         const hostManager = this.registry.get('hostManager');
-        
-        worldState.updateCell(this.currentCell.row, this.currentCell.col, Owner.HUMAN);
         hostManager.saveState();
 
-        // Sync final combat position back to main world player
         const mainScene = this.scene.get('MainScene') as any;
         if (mainScene && mainScene.syncPlayer) {
             mainScene.syncPlayer(this.player.x, this.player.y);
         }
-
-        // Close combat overlay
         this.scene.stop('CombatScene');
     }
 
     public update(time: number, delta: number) {
-        this.player.update();
-        this.squire.update(time, delta);
+        if (this.player.active) this.player.update();
+        this.spiderBot.update(time, delta);
         this.enemies?.getChildren().forEach((e: any) => e.update(time, delta));
 
-        // CAMERA SYNC: Ensure the World Map (MainScene) background follows the active combat engagement
+        // Background update for main scene
         const mainScene = this.scene.get('MainScene') as any;
         if (mainScene && mainScene.cameras.main) {
-            // Calculate the relative movement in the CombatScene and apply it to the MainScene
-            // Since the player is centered, we can just mirror the combat camera's scroll
-            // but we need an offset based on where we started the battle.
-            const cam = this.cameras.main;
-            const mainCam = mainScene.cameras.main;
-
-            // Simple 1:1 world coordinate sync
-            // Note: We use the player's world delta to push the background
-            mainCam.scrollX = cam.scrollX;
-            mainCam.scrollY = cam.scrollY;
+            mainScene.cameras.main.scrollX = this.cameras.main.scrollX;
+            mainScene.cameras.main.scrollY = this.cameras.main.scrollY;
         }
+
+        // HUD Update
+        const cd = Math.ceil(this.spiderBot.getCooldownRemaining(time) / 1000);
+        const hp = Math.ceil(this.player.getHealth());
+        const mhp = this.player.getMaxHealth();
+        this.hud.setText(`SCARF: ${hp}/${mhp} | STUN: ${cd > 0 ? cd + 's' : 'READY'}`);
     }
 }

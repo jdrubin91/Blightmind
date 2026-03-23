@@ -28,7 +28,8 @@ export class BootScene extends Phaser.Scene {
 
     public preload() {
         console.log('[BootScene] Filling asset buffer...');
-        this.load.image('squire', 'assets/sprites/squire.png');
+        this.load.image('child', 'assets/sprites/child.png');
+        this.load.image('spider_bot', 'assets/sprites/spider_bot.png');
         this.load.image('stalker', 'assets/sprites/stalker.png');
         this.load.image('tileset', 'assets/tiles/tileset.png');
     }

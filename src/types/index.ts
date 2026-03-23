@@ -44,6 +44,7 @@ export interface InputState {
     moveX: number;
     moveY: number;
     attack: boolean;
+    stun: boolean;
     interact: boolean;
     map: boolean;
 }

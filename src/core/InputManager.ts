@@ -25,7 +25,8 @@ export class InputManager {
             down: Phaser.Input.Keyboard.KeyCodes.S,
             left: Phaser.Input.Keyboard.KeyCodes.A,
             right: Phaser.Input.Keyboard.KeyCodes.D,
-            attack: Phaser.Input.Keyboard.KeyCodes.SPACE,
+            attack: Phaser.Input.Keyboard.KeyCodes.F,
+            stun: Phaser.Input.Keyboard.KeyCodes.SPACE,
             interact: Phaser.Input.Keyboard.KeyCodes.E,
             map: Phaser.Input.Keyboard.KeyCodes.M
         }) as any;
@@ -36,11 +37,12 @@ export class InputManager {
             moveX: 0,
             moveY: 0,
             attack: false,
+            stun: false,
             interact: false,
             map: false
         };
 
-        // 1. Keyboard Polling (Standard Dev Experience)
+        // 1. Keyboard & Mouse Polling
         if (this.wasd) {
             if (this.wasd.left?.isDown) state.moveX = -1;
             else if (this.wasd.right?.isDown) state.moveX = 1;
@@ -48,7 +50,8 @@ export class InputManager {
             if (this.wasd.up?.isDown) state.moveY = -1;
             else if (this.wasd.down?.isDown) state.moveY = 1;
 
-            if (this.wasd.attack?.isDown) state.attack = true;
+            if (this.wasd.attack?.isDown || this.scene.input.activePointer.isDown) state.attack = true;
+            if (this.wasd.stun?.isDown) state.stun = true;
             if (this.wasd.interact?.isDown) state.interact = true;
             if (this.wasd.map?.isDown) state.map = true;
         }
@@ -62,6 +65,7 @@ export class InputManager {
                 state.moveY = pad.leftStick.y;
             }
             if (pad.buttons[0].pressed) state.attack = true; // 'A' button
+            if (pad.buttons[2].pressed) state.stun = true;   // 'X' button
             if (pad.buttons[1].pressed) state.interact = true; // 'B' button
             if (pad.buttons[8].pressed) state.map = true; // 'Menu/Map' button
         }
