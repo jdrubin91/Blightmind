@@ -106,9 +106,19 @@ export class CombatScene extends Phaser.Scene {
             });
         });
 
-        this.events.on('squire_request_target', (s: SpiderBot) => {
+        this.events.on('spider_bot_request_target', (s: SpiderBot) => {
             const nearest = this.physics.closest(s, this.enemies?.getChildren() as any);
             if (nearest) s.performAttack(nearest, this.time.now);
+        });
+
+        this.events.on('spider_bot_attack', (enemy: any) => {
+             // Rebalancing: Sparky no longer deals direct damage. 
+             // This is to prevent confusion about 'disappearing' enemies.
+             // Sparky remains vital for the Panic Stun and Thread harvesting.
+             if (enemy && enemy.active) {
+                enemy.setTint(0xffcc00); // Visual targeting feedback only
+                this.time.delayedCall(100, () => { if (enemy.active) enemy.setTint(0x660066); });
+             }
         });
 
         this.events.on('stalker_defeated', () => {
@@ -132,7 +142,7 @@ export class CombatScene extends Phaser.Scene {
         this.time.delayedCall(2000, () => {
             this.scene.stop('CombatScene');
             const mainScene = this.scene.get('MainScene') as any;
-            if (mainScene) mainScene.syncPlayer(data.x, data.y);
+            if (mainScene) mainScene.syncPlayer(data.x, data.y, true);
         });
     }
 
@@ -149,13 +159,19 @@ export class CombatScene extends Phaser.Scene {
     }
 
     public update(time: number, delta: number) {
+        if (!this.scene.isActive('CombatScene')) return;
+
         if (this.player.active) this.player.update();
-        this.spiderBot.update(time, delta);
-        this.enemies?.getChildren().forEach((e: any) => e.update(time, delta));
+        if (this.spiderBot.active) this.spiderBot.update(time, delta);
+        
+        // Safety: Iterate a COPY of the children to avoid mutation crashes during destroy()
+        this.enemies?.getChildren().slice().forEach((e: any) => {
+            if (e.active) e.update(time, delta);
+        });
 
         // Background update for main scene
         const mainScene = this.scene.get('MainScene') as any;
-        if (mainScene && mainScene.cameras.main) {
+        if (mainScene && mainScene.cameras && mainScene.cameras.main) {
             mainScene.cameras.main.scrollX = this.cameras.main.scrollX;
             mainScene.cameras.main.scrollY = this.cameras.main.scrollY;
         }

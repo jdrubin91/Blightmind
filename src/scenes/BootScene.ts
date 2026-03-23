@@ -13,13 +13,10 @@ export class BootScene extends Phaser.Scene {
         super('BootScene');
     }
 
-    public async init() {
+    public init() {
         console.log('[BootScene] Initializing Heart of the Machine...');
         this.worldState = new WorldState();
         this.hostManager = new HostManager(this.worldState);
-
-        // Run persistence and simulation logic
-        await this.hostManager.initialize();
 
         // Pass global world data to registry for scene accessibility
         this.registry.set('worldState', this.worldState);
@@ -32,6 +29,12 @@ export class BootScene extends Phaser.Scene {
         this.load.image('spider_bot', 'assets/sprites/spider_bot.png');
         this.load.image('stalker', 'assets/sprites/stalker.png');
         this.load.image('tileset', 'assets/tiles/tileset.png');
+        
+        // Ensure HostManager (Persistence) completes before we proceed
+        // NOTE: This will delay the 'create' call until the promise resolves
+        this.load.once('complete', async () => {
+             await this.hostManager.initialize();
+        });
     }
 
     public create() {

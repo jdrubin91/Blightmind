@@ -16,6 +16,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     private maxHealth: number = 100;
     private currentMaxHealth: number = 100; // Can be reduced on death
     private healthScarf: Phaser.GameObjects.Graphics;
+    private isDead: boolean = false;
 
     constructor(scene: Phaser.Scene, x: number, y: number, combatEngine: CombatEngine, inputManager: InputManager) {
         super(scene, x, y, 'child');
@@ -115,6 +116,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     }
 
     public takeDamage(amount: number) {
+        if (this.isDead) return;
+
         this.health -= amount;
         this.scene.cameras.main.shake(100, 0.01);
         if (this.health <= 0) {
@@ -123,6 +126,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     }
 
     private onDeath() {
+        if (this.isDead) return;
+        this.isDead = true;
+
         console.log('[Player] Hero has fallen. Blight Surge incoming!');
         this.currentMaxHealth = Math.max(30, this.currentMaxHealth - 20); // Penalty
         this.health = 0;
@@ -134,8 +140,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     }
 
     public recoverFragment() {
+        this.isDead = false;
         this.currentMaxHealth = this.maxHealth;
         this.health = this.maxHealth;
+        this.setActive(true);
+        this.setVisible(true);
         console.log('[Player] Scarf Fragment retrieved. Purity restored.');
     }
 

@@ -26,10 +26,8 @@ export class EnemyPool extends Phaser.Physics.Arcade.Group {
         const stalker = this.getFirstDead(false) as Stalker;
         
         if (stalker) {
-            stalker.setActive(true);
-            stalker.setVisible(true);
+            stalker.rejuvenate();
             stalker.setPosition(x, y);
-            (stalker.body as Phaser.Physics.Arcade.Body).setEnable(true);
             
             // Adjust stats based on local difficulty
             (stalker as any).speed = 100 * difficultyMultiplier;

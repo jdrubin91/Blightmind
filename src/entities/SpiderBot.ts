@@ -37,12 +37,12 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
         }
 
         // Auto-attack remains the same as Squire
-        this.scene.events.emit('squire_request_target', this);
+        this.scene.events.emit('spider_bot_request_target', this);
     }
 
     public performAttack(enemy: any, time: number) {
         if (time - this.lastAttackTime > 1000) {
-            this.scene.events.emit('squire_attack', enemy);
+            this.scene.events.emit('spider_bot_attack', enemy);
             this.lastAttackTime = time;
             this.setTint(0x00ffff);
             this.scene.time.delayedCall(100, () => this.clearTint());

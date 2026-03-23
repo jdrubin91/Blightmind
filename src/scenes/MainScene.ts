@@ -95,6 +95,8 @@ export class MainScene extends Phaser.Scene {
         });
 
         this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+            if (this.scene.isActive('CombatScene')) return; // Critical Input Lockout
+
             const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
             const rx = Math.floor((worldPoint.x - this.margin) / this.cellSize);
             const ry = Math.floor((worldPoint.y - this.margin) / this.cellSize);
@@ -105,12 +107,12 @@ export class MainScene extends Phaser.Scene {
         });
 
         this.events.on('wake', () => {
-            if (this.renderGrid) this.renderGrid();
+            if (this.gridGraphics) this.renderGrid();
             if (this.minimap) this.minimap.updateMap();
         });
 
         this.events.on('resume', () => {
-            if (this.renderGrid) this.renderGrid();
+            if (this.gridGraphics) this.renderGrid();
             if (this.minimap) this.minimap.updateMap();
         });
     }

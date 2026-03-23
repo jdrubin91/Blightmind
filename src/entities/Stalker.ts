@@ -35,17 +35,16 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
     public update(time: number) {
         if (!this.active || this.isStunned) return;
         
-        // Frustum Culler: Skip AI logic if off-screen
-        const cam = this.scene.cameras.main;
-        if (!cam.worldView.contains(this.x, this.y)) {
+        const cam = this.scene?.cameras?.main;
+        if (!cam || !cam.worldView.contains(this.x, this.y)) {
             this.setVelocity(0, 0);
             return;
         }
 
         if (!this.target.active) return;
-
+        
         const distance = Phaser.Math.Distance.Between(this.x, this.y, this.target.x, this.target.y);
-
+        
         if (distance < 450) {
             this.predictivePathing(time);
         } else {
@@ -56,7 +55,8 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
     private predictivePathing(time: number) {
         // Calculate intercept: Target player's future position based on velocity
         const tPlayer = this.target as any;
-        const pVel = tPlayer.body?.velocity || { x: 0, y: 0 };
+        const pBody = tPlayer.body as Phaser.Physics.Arcade.Body;
+        const pVel = pBody?.velocity || { x: 0, y: 0 };
         
         // Aim 1.0 second ahead
         const targetX = this.target.x + (pVel.x * 1.0);
@@ -92,6 +92,7 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
     }
 
     private performAttack() {
+        if (!this.scene) return;
         this.scene.events.emit('stalker_attack', this);
     }
 
@@ -101,12 +102,28 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
 
         this.health -= finalDmg;
         this.setTint(0xffffff); // Blink white
-        this.scene.time.delayedCall(100, () => this.setTint(0x660066));
+        this.scene.time.delayedCall(100, () => {
+             if (this.active) this.setTint(0x660066);
+        });
 
         if (this.health <= 0) {
-            this.destroy();
+            // CRITICAL FIX: Emit BEFORE deactivating to notify listeners
             this.scene.events.emit('stalker_defeated', this);
+            
+            // Safety: Instead of destroy(), we deactivate for Pool recycling
+            this.setActive(false);
+            this.setVisible(false);
+            if (this.body) (this.body as Phaser.Physics.Arcade.Body).setEnable(false);
         }
+    }
+
+    public rejuvenate() {
+        this.health = 30;
+        this.setActive(true);
+        this.setVisible(true);
+        if (this.body) (this.body as Phaser.Physics.Arcade.Body).setEnable(true);
+        this.isStunned = false;
+        this.setTint(0x660066);
     }
 
     public getResistances() { return this.resistances; }
