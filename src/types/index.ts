@@ -37,7 +37,9 @@ export interface WorldStateData {
     grid: TerritoryCell[][];
     lastSaved: number;
     telemetry: DamageTelemetry;
-    inventory: { supplies: number, relics: number };
+    inventory: { threads: number, relics: number };
+    beacons: { r: number, c: number }[];
+    tunnels: { r: number, c: number }[];
 }
 
 export interface InputState {

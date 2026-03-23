@@ -89,10 +89,19 @@ Centralizes all control schemes into a unified `InputState` polled continuously 
 * **Interact:** `E` key / Gamepad B
 * **Map Screen:** `M` key / Gamepad Start
 
+9. **Continuous Testing:** All strategic and tactical logic (WorldState, Telemetry, Combat math) MUST have a corresponding `.test.ts` file in `src/core/__tests__`. Use `npm run test` to verify the state machines before pushing rendering changes.
+
 ---
 
-## ⚠️ Critical Rule & Gotcha Reference
-1. **Never use local offset rendering for the Strategic Grid:** Always use absolute world coordinates and the Camera `viewport` bounds. If the `MainScene` background goes black during combat, the `cx/cy` logic in `renderGrid()` has drifted off the combat coordinates.
-2. **Combat transitions must be state-safe:** When leaving combat, `mainScene.syncPlayer(finalX, finalY)` *must* be called to teleport the hidden strategic actor to the exact point the fight ended before unhiding them.
-3. **Scarf Fragment Persistence:** The fragment dropped on death is an ethereal Phaser graphical object in `MainScene`. If the game is refreshed before retrieving it, the max HP penalty is currently permanent for that save file.
-4. **Enemy Scaling:** Spawns are dynamically determined by `distance = Math.sqrt(...)` from cell `[50, 50]`. Outer rim sectors will spawn significantly faster, harder-hitting mobs. Ensure pooled enemies (`EnemyPool`) are reset appropriately when pushing deep into Blight territory.
+## 🧪 Automated Testing Suite (`vitest`)
+
+We use **Vitest** for modular, high-speed unit testing. Core logic is decoupled from Phaser’s canvas to allow for headless verification of game-critical systems.
+
+### 1. Logic Isolation
+*   **`WorldState.test.ts`**: Verifies grid generation, safe-zone offsets, and deterministic terrain noise.
+*   **`TelemetryBuffer.test.ts`**: Validates the adaptive resistance curves and damage frequency logging.
+*   **`CombatEngine.test.ts`**: Headless checking of high-lethality damage multipliers and collision math.
+
+### 2. Mocking Guidelines
+*   **Phaser Dependencies**: When testing classes that interact with the engine (like `InputManager`), use `vi.fn()` to mock the scene hierarchy.
+*   **State Verification**: Tests should focus on state transitions (e.g., "threads" increasing after capture) rather than visual pixel correctness.

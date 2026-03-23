@@ -164,6 +164,7 @@ export class CombatScene extends Phaser.Scene {
         const cd = Math.ceil(this.spiderBot.getCooldownRemaining(time) / 1000);
         const hp = Math.ceil(this.player.getHealth());
         const mhp = this.player.getMaxHealth();
-        this.hud.setText(`SCARF: ${hp}/${mhp} | STUN: ${cd > 0 ? cd + 's' : 'READY'}`);
+        const threads = this.worldState.getInventory().threads;
+        this.hud.setText(`SCARF: ${hp}/${mhp} | STUN: ${cd > 0 ? cd + 's' : 'READY'} | THREADS: ${threads}`);
     }
 }

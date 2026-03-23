@@ -8,7 +8,9 @@ import { Owner, TerritoryCell, WorldStateData, DamageTelemetry } from '../types'
 export class WorldState {
     private grid: TerritoryCell[][] = [];
     private lastSaved: number = Date.now();
-    private inventory = { supplies: 0, relics: 0 };
+    private inventory = { threads: 0, relics: 0 };
+    private beacons: { r: number, c: number }[] = [];
+    private tunnels: { r: number, c: number }[] = [];
     private telemetry: DamageTelemetry = {
         'slash': 0, 'pierce': 0, 'blunt': 0, 'fire': 0, 'holy': 0
     };
@@ -42,6 +44,14 @@ export class WorldState {
                 };
             }
         }
+
+        // DESIGN: Designation of 3 Echo-Mind tunnels deep in the grid
+        for (let i = 0; i < 3; i++) {
+            this.tunnels.push({
+                r: Math.random() > 0.5 ? 10 : 90,
+                c: Math.random() > 0.5 ? 10 : 90
+            });
+        }
     }
 
     public discoverCell(row: number, col: number) {
@@ -60,9 +70,18 @@ export class WorldState {
             this.grid[row][col].owner = owner;
             this.grid[row][col].capturedAt = Date.now();
             
-            if (owner === Owner.HUMAN) this.inventory.supplies += 10;
+            if (owner === Owner.HUMAN) this.inventory.threads += 10;
         }
     }
+
+    public addBeacon(r: number, c: number) {
+        if (!this.beacons.some(b => b.r === r && b.c === c)) {
+            this.beacons.push({ r, c });
+        }
+    }
+
+    public getBeacons() { return this.beacons; }
+    public getTunnels() { return this.tunnels; }
 
     public blightSurge() {
         // Collect all human-owned cells
@@ -98,7 +117,9 @@ export class WorldState {
             grid: this.grid,
             lastSaved: this.lastSaved,
             telemetry: this.telemetry,
-            inventory: this.inventory as any // Cast for now, will update data-science-doc later
+            inventory: this.inventory as any,
+            beacons: this.beacons,
+            tunnels: this.tunnels
         };
     }
 
@@ -107,6 +128,8 @@ export class WorldState {
         this.lastSaved = data.lastSaved;
         this.telemetry = data.telemetry || this.telemetry;
         this.inventory = data.inventory || this.inventory;
+        this.beacons = data.beacons || [];
+        this.tunnels = data.tunnels || this.tunnels;
     }
 }
 

@@ -69,24 +69,29 @@ export class MainScene extends Phaser.Scene {
         this.events.on('update', () => {
              const px = Math.floor((this.player.x - this.margin) / this.cellSize);
              const py = Math.floor((this.player.y - this.margin) / this.cellSize);
-             debugText.setText(`POS: [${px}:${py}] INV: [${this.worldState.getInventory().supplies}]`);
+             debugText.setText(`POS: [${px}:${py}] THREADS: [${this.worldState.getInventory().threads}]`);
+
+             // Deep-Pulse Vignette: Distance to nearest tunnel
+             this.updateDeepPulse();
+        });
+
+        // 6. The Unravelling (60s Real-time siege)
+        this.time.addEvent({
+            delay: 60000,
+            callback: () => this.executeUnravelling(),
+            loop: true
         });
 
         this.renderGrid();
 
-        this.events.on('wake', () => {
-            this.renderGrid();
-            this.minimap.updateMap();
-        });
-
-        this.events.on('resume', () => {
-            this.renderGrid();
-            this.minimap.updateMap();
-        });
-        
+        // 7. Input Listeners
         this.input.keyboard?.on('keydown-R', () => {
             localStorage.clear();
             window.location.reload();
+        });
+
+        this.input.keyboard?.on('keydown-E', () => {
+            this.tryBuildBeacon();
         });
 
         this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
@@ -98,6 +103,99 @@ export class MainScene extends Phaser.Scene {
                 this.deployCombat(rx, ry);
             }
         });
+
+        this.events.on('wake', () => {
+            if (this.renderGrid) this.renderGrid();
+            if (this.minimap) this.minimap.updateMap();
+        });
+
+        this.events.on('resume', () => {
+            if (this.renderGrid) this.renderGrid();
+            if (this.minimap) this.minimap.updateMap();
+        });
+    }
+
+    private tryBuildBeacon() {
+        const px = Math.floor((this.player.x - this.margin) / this.cellSize);
+        const py = Math.floor((this.player.y - this.margin) / this.cellSize);
+        const cell = this.worldState.getCell(py, px);
+        const inv = this.worldState.getInventory();
+
+        if (cell && cell.owner === Owner.HUMAN && inv.threads >= 50) {
+            (this.worldState as any).inventory.threads -= 50;
+            this.worldState.addBeacon(py, px);
+            console.log(`[MainScene] Heart-Beacon deployed at [${py}:${px}]`);
+            this.cameras.main.flash(500, 255, 255, 200);
+            this.renderGrid();
+        } else {
+            console.log('[MainScene] Insufficient threads or invalid location for Beacon.');
+        }
+    }
+
+    private updateDeepPulse() {
+        const tunnels = this.worldState.getTunnels();
+        const px = this.player.x;
+        const py = this.player.y;
+        
+        let minDist = 99999;
+        tunnels.forEach(t => {
+            const tx = this.margin + t.c * this.cellSize;
+            const ty = this.margin + t.r * this.cellSize;
+            const d = Phaser.Math.Distance.Between(px, py, tx, ty) / this.cellSize;
+            if (d < minDist) minDist = d;
+        });
+
+        // Threshold 15 cells
+        if (minDist < 15) {
+            const intensity = 1 - (minDist / 15);
+            const pulse = (Math.sin(this.time.now / 300) + 1) / 2; // Rhythmic beat
+            this.cameras.main.setBackgroundColor(`rgba(20, 0, 10, ${intensity * pulse * 0.5})`);
+        } else {
+            this.cameras.main.setBackgroundColor('#1a1a1a');
+        }
+    }
+
+    private executeUnravelling() {
+        const grid = this.worldState.getGrid();
+        const beacons = this.worldState.getBeacons();
+        const candidates: { r: number, c: number }[] = [];
+
+        // Find boundary human cells
+        for (let r = 0; r < WorldState.GRID_SIZE; r++) {
+            for (let c = 0; c < WorldState.GRID_SIZE; c++) {
+                if (grid[r][c].owner === Owner.HUMAN && this.isAdjacentToBlight(r, c)) {
+                    candidates.push({ r, c });
+                }
+            }
+        }
+
+        if (candidates.length > 0) {
+            const target = candidates[Math.floor(Math.random() * candidates.length)];
+            
+            // Check Beacon Protection (Radius 3)
+            const isProtected = beacons.some(b => 
+                Math.abs(b.r - target.r) <= 3 && Math.abs(b.c - target.c) <= 3
+            );
+
+            if (isProtected) {
+                console.log(`[MainScene] Beacon protected sector [${target.r}:${target.c}] from the Unravelling.`);
+                this.cameras.main.flash(200, 255, 255, 255);
+            } else {
+                this.worldState.updateCell(target.r, target.c, Owner.BLIGHT);
+                console.log(`[MainScene] The Unravelling has consumed sector [${target.r}:${target.c}]!`);
+                this.cameras.main.shake(300, 0.005);
+            }
+            this.renderGrid();
+            this.minimap.updateMap();
+        }
+    }
+
+    private isAdjacentToBlight(r: number, c: number): boolean {
+        const neighbors = [[r-1, c], [r+1, c], [r, c-1], [r, c+1]];
+        for (const [nr, nc] of neighbors) {
+            if (this.worldState.getCell(nr, nc)?.owner === Owner.BLIGHT) return true;
+        }
+        return false;
     }
 
     public update() {
@@ -185,6 +283,14 @@ export class MainScene extends Phaser.Scene {
                 this.gridGraphics!.fillStyle(color, 1.0);
                 this.gridGraphics!.fillRect(x, y, this.cellSize - 1, this.cellSize - 1);
                 
+                // Render Heart-Beacons
+                if (this.worldState.getBeacons().some(b => b.r === r && b.c === c)) {
+                    this.gridGraphics!.lineStyle(3, 0xffcc00);
+                    this.gridGraphics!.strokeCircle(x + this.cellSize/2, y + this.cellSize/2, this.cellSize/3);
+                    this.gridGraphics!.fillStyle(0xffffff, 0.8);
+                    this.gridGraphics!.fillCircle(x + this.cellSize/2, y + this.cellSize/2, this.cellSize/6);
+                }
+
                 if (cell.owner === Owner.BLIGHT && this.isAdjacentToHuman(r, c)) {
                     this.gridGraphics!.lineStyle(2, 0xffff00);
                     this.gridGraphics!.strokeRect(x, y, this.cellSize - 1, this.cellSize - 1);
