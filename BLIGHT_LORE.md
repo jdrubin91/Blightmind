@@ -11,7 +11,6 @@ The world did not end with a bang, but with a rhythmic, pulsing silence. The gre
 * **The Atmosphere:** A permanent, thick twilight. The air is heavy with "Blight-Dust" (spores) that catches the light like falling ash.
 * **The Safe Zones:** Small patches of earth where "White-Root" trees still grow. These trees emit a faint, natural light that repels the Blight.
 * **Environmental Storytelling:** You find empty sets of rusted armor and abandoned tools, but never remains. The Blight does not kill; it *assimilates*.
-* **The Location:** The epicenter of the Unravelling is centered around the **Blue Heron Estates** neighborhood in **Lafayette, Colorado**. The once-manicured suburbs are now a sprawling maze of violet vines and crystalline "Blight-Veins."
 
 ---
 

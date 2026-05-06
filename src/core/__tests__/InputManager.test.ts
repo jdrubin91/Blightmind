@@ -1,19 +1,28 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { InputManager } from '../InputManager';
 
-describe('InputManager', () => {
-    it('should poll correct state based on mocks', () => {
-        // Complex mock to satisfy the dependency tree without loading Phaser
-        const mockWasd = {
-            left: { isDown: true },
-            up: { isDown: true },
-            attack: { isDown: false },
-            stun: { isDown: true },
-            interact: { isDown: false },
-            map: { isDown: false }
-        };
+/**
+ * InputManager Tests (V1.2)
+ * 
+ * Validates that all new action mappings produce the correct InputState.
+ * Phaser dependencies are mocked via vi.fn().
+ * 
+ * Covered:
+ *  - WASD movement
+ *  - drawHeld (bow charged)
+ *  - drawRelease (bow fires on key-up)
+ *  - dodge (single-frame Shift press)
+ *  - watch (single-frame Tab press)
+ *  - interact, map
+ *  - stun is NOT present (Panic Stun is passive — no key binding)
+ */
 
-        const mockScene: any = {
+function buildMockScene(overrides: Partial<ReturnType<typeof defaultMockWasd>> = {}) {
+    const mockWasd = { ...defaultMockWasd(), ...overrides };
+
+    return {
+        wasd: mockWasd,
+        scene: {
             input: {
                 keyboard: {
                     createCursorKeys: () => ({}),
@@ -22,14 +31,113 @@ describe('InputManager', () => {
                 activePointer: { isDown: false },
                 gamepad: { gamepads: [] }
             }
-        };
+        } as any
+    };
+}
 
-        const manager = new InputManager(mockScene);
+function defaultMockWasd() {
+    return {
+        left:     { isDown: false },
+        right:    { isDown: false },
+        up:       { isDown: false },
+        down:     { isDown: false },
+        draw:     { isDown: false },
+        dodge:    { isDown: false },
+        interact: { isDown: false },
+        watch:    { isDown: false },
+        map:      { isDown: false }
+    };
+}
+
+// Phaser.Input.Keyboard.JustDown requires a stateful key object.
+// We mock it globally so InputManager can call it without a real Phaser instance.
+vi.mock('phaser', () => ({
+    default: {
+        Physics: { Arcade: { Sprite: class {} } },
+        Input: {
+            Keyboard: {
+                KeyCodes: {
+                    W: 87, S: 83, A: 65, D: 68,
+                    F: 70, SHIFT: 16, E: 69, TAB: 9, M: 77
+                },
+                // JustDown returns true if the key's isDown flag is set (simplified for tests)
+                JustDown: (key: any) => key?.isDown ?? false
+            }
+        }
+    }
+}));
+
+describe('InputManager (V1.2)', () => {
+    it('reports correct movement from WASD', () => {
+        const { scene } = buildMockScene({ left: { isDown: true }, up: { isDown: true } });
+        const manager = new InputManager(scene);
         const state = manager.poll();
 
         expect(state.moveX).toBe(-1);
         expect(state.moveY).toBe(-1);
-        expect(state.stun).toBe(true);
-        expect(state.attack).toBe(false);
+    });
+
+    it('reports drawHeld=true while F key is held', () => {
+        const { scene } = buildMockScene({ draw: { isDown: true } });
+        const manager = new InputManager(scene);
+        const state = manager.poll();
+
+        expect(state.drawHeld).toBe(true);
+        expect(state.drawRelease).toBe(false);
+    });
+
+    it('reports drawRelease=true on the frame the draw key is released', () => {
+        const { scene, wasd } = buildMockScene({ draw: { isDown: true } });
+        const manager = new InputManager(scene);
+
+        // Frame 1: key held
+        manager.poll();
+
+        // Frame 2: key released
+        wasd.draw.isDown = false;
+        const state = manager.poll();
+
+        expect(state.drawHeld).toBe(false);
+        expect(state.drawRelease).toBe(true); // release edge detected
+    });
+
+    it('reports dodge=true when Shift is pressed', () => {
+        const { scene } = buildMockScene({ dodge: { isDown: true } });
+        const manager = new InputManager(scene);
+        const state = manager.poll();
+
+        expect(state.dodge).toBe(true);
+    });
+
+    it('reports watch=true when Tab is pressed', () => {
+        const { scene } = buildMockScene({ watch: { isDown: true } });
+        const manager = new InputManager(scene);
+        const state = manager.poll();
+
+        expect(state.watch).toBe(true);
+    });
+
+    it('does NOT have a stun binding (Panic Stun is passive)', () => {
+        const { scene } = buildMockScene();
+        const manager = new InputManager(scene);
+        const state = manager.poll();
+
+        // The InputState type no longer has a `stun` field
+        expect((state as any).stun).toBeUndefined();
+    });
+
+    it('defaults all actions to false/zero when no input is active', () => {
+        const { scene } = buildMockScene();
+        const manager = new InputManager(scene);
+        const state = manager.poll();
+
+        expect(state.moveX).toBe(0);
+        expect(state.moveY).toBe(0);
+        expect(state.drawHeld).toBe(false);
+        expect(state.drawRelease).toBe(false);
+        expect(state.dodge).toBe(false);
+        expect(state.interact).toBe(false);
+        expect(state.watch).toBe(false);
+        expect(state.map).toBe(false);
     });
 });

@@ -46,8 +46,14 @@ export interface WorldStateData {
 export interface InputState {
     moveX: number;
     moveY: number;
-    attack: boolean;
-    stun: boolean;
+    /** True while the bow draw key is held down. */
+    drawHeld: boolean;
+    /** True on the frame the bow draw key is released (fires arrow). */
+    drawRelease: boolean;
+    /** True on the frame the dodge key is pressed. */
+    dodge: boolean;
     interact: boolean;
+    /** Opens the Weaver's Watch UI. */
+    watch: boolean;
     map: boolean;
 }

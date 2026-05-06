@@ -1,0 +1,204 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { SpiderBot } from '../../entities/SpiderBot';
+
+/**
+ * SpiderBot Tests (V1.2)
+ *
+ * Validates the Passive Guardian mechanic, UTC cooldown math,
+ * boss-lock, detached-proximity rule, upgrade effects, and serialization.
+ *
+ * Phaser is mocked to keep this headless.
+ */
+
+vi.mock('phaser', () => ({
+    default: {
+        Physics: {
+            Arcade: {
+                Sprite: class {
+                    x = 100; y = 100;
+                    active = true;
+                    scene: any;
+                    constructor(_s: any, x: number, y: number) { this.x = x; this.y = y; }
+                    setCollideWorldBounds = vi.fn().mockReturnThis();
+                    setBodySize           = vi.fn().mockReturnThis();
+                    setDisplaySize        = vi.fn().mockReturnThis();
+                    setVelocity           = vi.fn().mockReturnThis();
+                    setTint               = vi.fn().mockReturnThis();
+                    clearTint             = vi.fn().mockReturnThis();
+                    destroy               = vi.fn();
+                }
+            }
+        },
+        Math: {
+            Distance: {
+                Between: (x1: number, y1: number, x2: number, y2: number) =>
+                    Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2)
+            }
+        }
+    }
+}));
+
+function buildSpiderBot(overrides: { botX?: number; botY?: number; targetX?: number; targetY?: number } = {}) {
+    const { botX = 100, botY = 100, targetX = 100, targetY = 100 } = overrides;
+
+    const emitSpy = vi.fn();
+    const mockScene: any = {
+        add: {
+            existing: vi.fn(),
+            circle: vi.fn(() => ({
+                destroy: vi.fn()
+            }))
+        },
+        physics: { add: { existing: vi.fn() } },
+        events:  { emit: emitSpy },
+        tweens:  { add: vi.fn() },
+        time:    { delayedCall: vi.fn() }
+    };
+
+    const mockTarget: any = { x: targetX, y: targetY, active: true };
+    const bot = new SpiderBot(mockScene, botX, botY, mockTarget);
+    // Manually attach scene (Phaser normally does this)
+    (bot as any).scene = mockScene;
+
+    return { bot, emitSpy, mockTarget };
+}
+
+// ── Passive Guardian ──────────────────────────────────────────────────────────
+
+describe('SpiderBot — Passive Guardian (checkPreLethalIntercept)', () => {
+
+    it('fires stun when hit would be lethal and cooldown is ready', () => {
+        const { bot, emitSpy } = buildSpiderBot();
+
+        const intercepted = bot.checkPreLethalIntercept(30, 30); // exactly lethal
+
+        expect(intercepted).toBe(true);
+        expect(emitSpy).toHaveBeenCalledWith('panic_stun', expect.objectContaining({ radius: 200 }));
+        expect(emitSpy).toHaveBeenCalledWith('panic_stun_speed_buff', { multiplier: 1.5 });
+    });
+
+    it('does NOT fire when the hit is non-lethal', () => {
+        const { bot, emitSpy } = buildSpiderBot();
+
+        const intercepted = bot.checkPreLethalIntercept(30, 10); // survives with 20hp
+
+        expect(intercepted).toBe(false);
+        expect(emitSpy).not.toHaveBeenCalledWith('panic_stun', expect.anything());
+    });
+
+    it('does NOT fire during a boss encounter', () => {
+        const { bot } = buildSpiderBot();
+        bot.isBossEncounterActive = true;
+
+        const intercepted = bot.checkPreLethalIntercept(10, 10);
+        expect(intercepted).toBe(false);
+    });
+
+    it('does NOT fire again while on cooldown', () => {
+        const { bot } = buildSpiderBot();
+
+        bot.checkPreLethalIntercept(10, 10); // fires once
+        const secondTry = bot.checkPreLethalIntercept(10, 10); // still on cooldown
+
+        expect(secondTry).toBe(false);
+    });
+});
+
+// ── Cooldown — UTC timestamp math ─────────────────────────────────────────────
+
+describe('SpiderBot — Cooldown (UTC timestamp)', () => {
+
+    it('is ready at game start (lastStunTriggeredAt = 0)', () => {
+        const { bot } = buildSpiderBot();
+        expect(bot.isStunReady()).toBe(true);
+    });
+
+    it('base cooldown duration is 4 hours (14,400,000 ms)', () => {
+        const { bot } = buildSpiderBot();
+        expect(bot.getCooldownDurationMs()).toBe(4 * 60 * 60 * 1000);
+    });
+
+    it('getCooldownRemainingMs() returns ~0 when ready', () => {
+        const { bot } = buildSpiderBot();
+        expect(bot.getCooldownRemainingMs()).toBe(0);
+    });
+
+    it('getCooldownRemainingMs() is > 0 immediately after firing', () => {
+        const { bot } = buildSpiderBot();
+        bot.checkPreLethalIntercept(10, 10);
+        expect(bot.getCooldownRemainingMs()).toBeGreaterThan(0);
+    });
+
+    it('is NOT ready immediately after firing', () => {
+        const { bot } = buildSpiderBot();
+        bot.checkPreLethalIntercept(10, 10);
+        expect(bot.isStunReady()).toBe(false);
+    });
+});
+
+// ── Capacitor Tweak upgrade ───────────────────────────────────────────────────
+
+describe('SpiderBot — Capacitor Tweak upgrade', () => {
+
+    it('reduces cooldown by 30 min per level', () => {
+        const { bot } = buildSpiderBot();
+        bot.upgrades.capacitorTweak = 2;
+
+        const expected = (4 * 60 * 60 * 1000) - (2 * 30 * 60 * 1000);
+        expect(bot.getCooldownDurationMs()).toBe(expected);
+    });
+
+    it('caps reduction at 3 levels (max 90 min off)', () => {
+        const { bot } = buildSpiderBot();
+        bot.upgrades.capacitorTweak = 99; // beyond max
+
+        const expected = (4 * 60 * 60 * 1000) - (3 * 30 * 60 * 1000);
+        expect(bot.getCooldownDurationMs()).toBe(expected);
+    });
+});
+
+// ── Proximity rule when detached ──────────────────────────────────────────────
+
+describe('SpiderBot — Detached proximity rule', () => {
+
+    it('fires stun when detached but within proximity (< 150px)', () => {
+        // Bot at (100,100), target at (100,100) — distance = 0
+        const { bot } = buildSpiderBot({ botX: 100, botY: 100, targetX: 100, targetY: 100 });
+        bot.isDetached = true;
+
+        const intercepted = bot.checkPreLethalIntercept(10, 10);
+        expect(intercepted).toBe(true);
+    });
+
+    it('does NOT fire stun when detached and too far (> 150px)', () => {
+        // Bot at (0,0), target at (300,0) — distance = 300 > 150
+        const { bot } = buildSpiderBot({ botX: 0, botY: 0, targetX: 300, targetY: 0 });
+        bot.isDetached = true;
+
+        const intercepted = bot.checkPreLethalIntercept(10, 10);
+        expect(intercepted).toBe(false);
+    });
+});
+
+// ── Serialize / Deserialize ───────────────────────────────────────────────────
+
+describe('SpiderBot — Serialize / Deserialize', () => {
+
+    it('round-trips lastStunTriggeredAt and upgrades correctly', () => {
+        const { bot } = buildSpiderBot();
+        bot.upgrades.legServos      = 2;
+        bot.upgrades.capacitorTweak = 1;
+        bot.upgrades.deepScan       = true;
+        bot.checkPreLethalIntercept(10, 10); // sets a real timestamp
+
+        const data = bot.serialize();
+
+        const { bot: bot2 } = buildSpiderBot();
+        bot2.deserialize(data);
+
+        expect(bot2.upgrades.legServos).toBe(2);
+        expect(bot2.upgrades.capacitorTweak).toBe(1);
+        expect(bot2.upgrades.deepScan).toBe(true);
+        expect(bot2.isStunReady()).toBe(false); // cooldown carried over
+    });
+});
