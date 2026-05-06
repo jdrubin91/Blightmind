@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { BootScene } from './scenes/BootScene';
 import { MainScene } from './scenes/MainScene';
 import { CombatScene } from './scenes/CombatScene';
+import { NexusScene } from './scenes/NexusScene';
 import { NetworkManager } from './network/NetworkManager';
 
 const config: Phaser.Types.Core.GameConfig = {
@@ -20,7 +21,7 @@ const config: Phaser.Types.Core.GameConfig = {
             height: 4400
         }
     },
-    scene: [BootScene, MainScene, CombatScene],
+    scene: [BootScene, MainScene, CombatScene, NexusScene],
     input: { gamepad: true }
 };
 

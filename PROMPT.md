@@ -27,6 +27,7 @@ Every piece of text, logging, variable naming (when sensible), and visual design
 
 ## 4. Automated Testing Philosophy
 *   **Modular Unit Testing:** When making changes to non-rendering architectural logic (like `WorldState.ts`, `TelemetryBuffer.ts`, or math engines), you **MUST** write or update the corresponding Vitest suites in `src/core/__tests__/`. We decouple logic from visual engines to maintain high code confidence in survival aspects. It is imperative that game-breaking logic is caught statically before the canvas engine spins up.
+*   **Regression-Proofing:** For every encountered bug, you **MUST** create a new test case within the relevant `.test.ts` file (or a new one) that specifically replicates the failure state and ensures it does not return.
 *   **Mandatory Verification:** After completing any task involving core logic, you **MUST** execute the test suite (`npm run test`) and verify that all systems are stable. Failure to run tests after a logic modification is considered a failure of architectural integrity.
 
 By reading this prompt, you acknowledge the fusion of high-performance rendering logic and deep atmospheric storytelling required to build this world.

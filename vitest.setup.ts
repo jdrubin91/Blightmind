@@ -3,10 +3,79 @@ import { vi } from 'vitest';
 vi.mock('phaser', () => ({
     default: {
         Scene: class {},
+        Physics: {
+            Arcade: {
+                Sprite: class {
+                    public scene: any;
+                    public body: any;
+                    public x: number;
+                    public y: number;
+                    public anims: any;
+                    constructor(scene: any, x: number = 0, y: number = 0) { 
+                        this.scene = scene || { anims: { exists: vi.fn(() => false), create: vi.fn(), generateFrameNumbers: vi.fn(() => []) } };
+                        if (!this.scene.anims) {
+                            this.scene.anims = { exists: vi.fn(() => false), create: vi.fn(), generateFrameNumbers: vi.fn(() => []) };
+                        }
+                        this.x = x;
+                        this.y = y;
+                        this.body = { setEnable: vi.fn(), setAllowGravity: vi.fn(), velocity: { x: 0, y: 0 } }; 
+                        (this as any).active = true;
+                        (this as any).visible = true;
+                        this.anims = { play: vi.fn(), stop: vi.fn() };
+                    }
+                    setActive(v: boolean) { (this as any).active = v; return this; }
+                    setVisible(v: boolean) { (this as any).visible = v; return this; }
+                    setOrigin() { return this; }
+                    setFrame() { return this; }
+                    setOffset() { return this; }
+                    setPosition(x: number, y: number) { this.x = x; this.y = y; return this; }
+                    setCollideWorldBounds() { return this; }
+                    setBodySize() { return this; }
+                    setDisplaySize() { return this; }
+                    setScale() { return this; }
+                    setTint() { return this; }
+                    clearTint() { return this; }
+                    destroy() {}
+                },
+                Group: class {
+                    constructor() { (this as any).children = { entries: [] }; }
+                    add(item: any) { (this as any).children.entries.push(item); }
+                    getChildren() { return (this as any).children.entries; }
+                    getFirstDead() { return (this as any).children.entries.find((e: any) => !e.active); }
+                }
+            }
+        },
         GameObjects: {
-            Rectangle: class { getBounds = () => ({ x: 0, y: 0, width: 32, height: 32 }) },
+            Graphics: class {
+                clear() {}
+                lineStyle() {}
+                beginPath() {}
+                moveTo() {}
+                lineTo() {}
+                strokePath() {}
+                setDepth() {}
+                fillStyle() {}
+                fillRect() {}
+                strokeRect() {}
+                strokeCircle() {}
+                fillCircle() {}
+            },
+            Rectangle: class { 
+                public body: any;
+                constructor() { this.body = { setAllowGravity: vi.fn(), setEnable: vi.fn() }; }
+                getBounds = () => ({ x: 0, y: 0, width: 32, height: 32 })
+                setPosition() {}
+                setVisible() { return this; }
+            },
             Sprite: class { getBounds = () => ({ x: 0, y: 0, width: 32, height: 32 }) },
-            Image: class { getBounds = () => ({ x: 0, y: 0, width: 32, height: 32 }) }
+            Image: class { getBounds = () => ({ x: 0, y: 0, width: 32, height: 32 }) },
+            Container: class { 
+                constructor() { (this as any).list = []; }
+                add(item: any) { (this as any).list.push(item); return this; }
+                setScrollFactor() { return this; }
+                setDepth() { return this; }
+                setPosition() { return this; }
+            }
         },
         Input: {
             Keyboard: {
@@ -15,8 +84,12 @@ vi.mock('phaser', () => ({
         },
         Math: {
             Distance: {
-                Between: (x1, y1, x2, y2) => Math.sqrt((x2-x1)**2 + (y2-y1)**2)
-            }
+                Between: (x1: number, y1: number, x2: number, y2: number) => Math.sqrt((x2-x1)**2 + (y2-y1)**2)
+            },
+            Angle: {
+                Between: () => 0
+            },
+            Between: (min: number, max: number) => Math.floor(Math.random() * (max - min + 1) + min)
         },
         Geom: {
             Intersects: {

@@ -8,19 +8,19 @@ import Phaser from 'phaser';
 export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
     private target: Phaser.GameObjects.Sprite;
     private followDistance: number = 50;
-    private speed: number = 160;
+    private speed: number = 112; // 0.7x player speed (160 * 0.7 = 112)
     private lastAttackTime: number = 0;
     private lastStunTime: number = -180000; // Ready at start
 
     constructor(scene: Phaser.Scene, x: number, y: number, target: Phaser.GameObjects.Sprite) {
-        super(scene, x, y, 'spider_bot');
+        super(scene, x, y, 'player_atlas', 32);
         this.target = target;
 
         scene.add.existing(this);
         scene.physics.add.existing(this);
 
         this.setCollideWorldBounds(true);
-        this.setBodySize(24, 24);
+        this.setBodySize(64, 64);
         this.setDisplaySize(32, 32);
     }
 

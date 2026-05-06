@@ -11,6 +11,7 @@ export class WorldState {
     private inventory = { threads: 0, relics: 0 };
     private beacons: { r: number, c: number }[] = [];
     private tunnels: { r: number, c: number }[] = [];
+    private purifiedZones: { r: number, c: number }[] = [];
     private telemetry: DamageTelemetry = {
         'slash': 0, 'pierce': 0, 'blunt': 0, 'fire': 0, 'holy': 0
     };
@@ -46,12 +47,15 @@ export class WorldState {
         }
 
         // DESIGN: Designation of 3 Echo-Mind tunnels deep in the grid
-        for (let i = 0; i < 3; i++) {
+        this.tunnels.push({ r: 55, c: 55 }); // TESTING TUNNEL
+        for (let i = 0; i < 2; i++) {
             this.tunnels.push({
                 r: Math.random() > 0.5 ? 10 : 90,
                 c: Math.random() > 0.5 ? 10 : 90
             });
         }
+        // Discover tunnels automatically for testing
+        this.tunnels.forEach(t => this.discoverCell(t.r, t.c));
     }
 
     public discoverCell(row: number, col: number) {
@@ -82,6 +86,32 @@ export class WorldState {
 
     public getBeacons() { return this.beacons; }
     public getTunnels() { return this.tunnels; }
+
+    /**
+     * Permanent Purification: Converts 5x5 radius to Human and 
+     * prevents reclamation.
+     */
+    public purifyNexus(r: number, c: number) {
+        if (!this.purifiedZones.some(z => z.r === r && z.c === c)) {
+            this.purifiedZones.push({ r, c });
+        }
+
+        for (let dr = -2; dr <= 2; dr++) {
+            for (let dc = -2; dc <= 2; dc++) {
+                const tr = r + dr;
+                const tc = c + dc;
+                if (this.grid[tr] && this.grid[tr][tc]) {
+                    this.grid[tr][tc].owner = Owner.HUMAN;
+                    this.grid[tr][tc].discovered = true;
+                }
+            }
+        }
+        console.log(`[WorldState] Deep Purification active at [${r}:${c}] (5x5 Zone)`);
+    }
+
+    public isPurified(r: number, c: number): boolean {
+        return this.purifiedZones.some(z => Math.abs(z.r - r) <= 2 && Math.abs(z.c - c) <= 2);
+    }
 
     public blightSurge() {
         // Collect all human-owned cells
@@ -119,7 +149,8 @@ export class WorldState {
             telemetry: this.telemetry,
             inventory: this.inventory as any,
             beacons: this.beacons,
-            tunnels: this.tunnels
+            tunnels: this.tunnels,
+            purifiedZones: this.purifiedZones
         };
     }
 
@@ -129,7 +160,8 @@ export class WorldState {
         this.telemetry = data.telemetry || this.telemetry;
         this.inventory = data.inventory || this.inventory;
         this.beacons = data.beacons || [];
-        this.tunnels = data.tunnels || this.tunnels;
+        this.tunnels = data.tunnels || data.tunnels;
+        this.purifiedZones = data.purifiedZones || [];
     }
 }
 

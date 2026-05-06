@@ -40,6 +40,7 @@ export interface WorldStateData {
     inventory: { threads: number, relics: number };
     beacons: { r: number, c: number }[];
     tunnels: { r: number, c: number }[];
+    purifiedZones: { r: number, c: number }[];
 }
 
 export interface InputState {

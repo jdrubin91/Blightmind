@@ -44,16 +44,29 @@ describe('WorldState', () => {
         expect(ws.getInventory().threads).toBe(initialThreads + 10);
     });
 
-    it('should trigger a Blight Surge and flip 3 human cells on death', () => {
-        // Ensure we have some captive cells
-        ws.updateCell(5, 5, Owner.HUMAN);
-        ws.updateCell(5, 6, Owner.HUMAN);
-        ws.updateCell(5, 7, Owner.HUMAN);
-        
-        const initialBlightCount = ws.getGrid().flat().filter(c => c.owner === Owner.BLIGHT).length;
+    it('should flip 3 random one to BlIGHT during a Blight Surge', () => {
+        const grid = ws.getGrid();
+        for (let r = 0; r < 100; r++) {
+            for (let c = 0; c < 100; c++) {
+                grid[r][c].owner = Owner.HUMAN;
+            }
+        }
         ws.blightSurge();
         const finalBlightCount = ws.getGrid().flat().filter(c => c.owner === Owner.BLIGHT).length;
-        
-        expect(finalBlightCount).toBe(initialBlightCount + 3);
+        expect(finalBlightCount).toBe(3);
+    });
+
+    it('BUG FIX: should permanently purify a 5x5 zone and report as purified', () => {
+        ws.purifyNexus(20, 20);
+        expect(ws.isPurified(20, 20)).toBe(true);
+        expect(ws.isPurified(22, 22)).toBe(true);
+        expect(ws.isPurified(23, 23)).toBe(false); // Outside 5x5
+
+        const cell = ws.getCell(20, 20);
+        expect(cell?.owner).toBe(Owner.HUMAN);
+        expect(cell?.discovered).toBe(true);
+
+        const cornerCell = ws.getCell(22, 22);
+        expect(cornerCell?.owner).toBe(Owner.HUMAN);
     });
 });

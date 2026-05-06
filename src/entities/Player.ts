@@ -19,7 +19,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     private isDead: boolean = false;
 
     constructor(scene: Phaser.Scene, x: number, y: number, combatEngine: CombatEngine, inputManager: InputManager) {
-        super(scene, x, y, 'child');
+        super(scene, x, y, 'player_atlas', 0);
         this.combatEngine = combatEngine;
         this.inputManager = inputManager;
 
@@ -27,8 +27,12 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         scene.physics.add.existing(this);
 
         this.setCollideWorldBounds(true);
-        this.setBodySize(32, 32);
-        this.setDisplaySize(32, 32);
+        this.setOrigin(0.35, 0.65); // Recalibrated for internal atlas offset
+        this.setBodySize(64, 64); // Larger local hull for stability
+        this.setOffset(24, 48); // Compensate for upper-left push
+        this.setDisplaySize(32, 32); 
+
+        this.createAnimations();
 
         // Dynamic Scarf Visual
         this.healthScarf = scene.add.graphics();
@@ -40,16 +44,54 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         (this.attackHitbox.body as Phaser.Physics.Arcade.Body).setAllowGravity(false);
     }
 
+    private createAnimations() {
+        if (this.scene.anims.exists('walk_front')) return;
+
+        this.scene.anims.create({
+            key: 'walk_front',
+            frames: this.scene.anims.generateFrameNumbers('player_atlas', { start: 0, end: 5 }),
+            frameRate: 10,
+            repeat: -1
+        });
+        this.scene.anims.create({
+            key: 'walk_back',
+            frames: this.scene.anims.generateFrameNumbers('player_atlas', { start: 11, end: 16 }),
+            frameRate: 10,
+            repeat: -1
+        });
+        this.scene.anims.create({
+            key: 'walk_side',
+            frames: this.scene.anims.generateFrameNumbers('player_atlas', { start: 22, end: 27 }),
+            frameRate: 10,
+            repeat: -1
+        });
+    }
+
     public update() {
         if (!this.active) return;
 
         const input = this.inputManager.poll();
 
-        // 1. Movement
+        // 1. Movement & Animation
         if (!this.isAttacking) {
             this.combatEngine.applyVelocity(this as any, input.moveX, input.moveY, 160);
+            
+            if (input.moveY > 0) {
+                this.anims.play('walk_front', true);
+                this.setFlipX(false);
+            } else if (input.moveY < 0) {
+                this.anims.play('walk_back', true);
+                this.setFlipX(false);
+            } else if (input.moveX !== 0) {
+                this.anims.play('walk_side', true);
+                this.setFlipX(input.moveX < 0);
+            } else {
+                this.anims.stop();
+                this.setFrame(0);
+            }
         } else {
             this.setVelocity(0, 0);
+            this.anims.stop();
         }
 
         // 2. Attack Logic
@@ -73,7 +115,6 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         // Scarf length scales with current health / max health
         const scarfLength = 40 * (this.health / this.currentMaxHealth);
         const segments = 5;
-        const pts: Phaser.Math.Vector2[] = [];
         
         // Trail slightly behind player movement
         const v = this.body?.velocity || { x: 0, y: 0 };
@@ -146,6 +187,13 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         this.setActive(true);
         this.setVisible(true);
         console.log('[Player] Scarf Fragment retrieved. Purity restored.');
+    }
+
+    public expandScarf(amount: number) {
+        this.maxHealth += amount;
+        this.currentMaxHealth = this.maxHealth;
+        this.health = this.maxHealth;
+        console.log(`[Player] Scarf expanded by ${amount}. Total Max Health: ${this.maxHealth}`);
     }
 
     public getHealth() { return this.health; }

@@ -25,9 +25,11 @@ export class BootScene extends Phaser.Scene {
 
     public preload() {
         console.log('[BootScene] Filling asset buffer...');
+        this.load.spritesheet('player_atlas', 'assets/sprites/player_atlas.png', { frameWidth: 128, frameHeight: 128 });
         this.load.image('child', 'assets/sprites/child.png');
         this.load.image('spider_bot', 'assets/sprites/spider_bot.png');
         this.load.image('stalker', 'assets/sprites/stalker.png');
+        this.load.image('weeping_mass', 'assets/sprites/weeping_mass.png');
         this.load.image('tileset', 'assets/tiles/tileset.png');
         
         // Ensure HostManager (Persistence) completes before we proceed
