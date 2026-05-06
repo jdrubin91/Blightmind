@@ -67,14 +67,14 @@ The following systems **already exist** and must be preserved/extended, not repl
 - [x] Update `drawScarf()` to fade colour at low health.
 - [x] Write/update player tests: neural skill clearing on death, stumble state from dodge spam.
 
-### 1.4 — Fix `WorldState.ts`
-- [ ] Add `heartStoneHp: number = 100` property.
-- [ ] Add `isHeartStoneFallen: boolean = false` flag.
-- [ ] Add `totalBlightPopulation: number` — initialize based on grid analysis. This is the **finite** enemy count cap.
-- [ ] Add `taggedEnemyIds: Set<string>` for tracking arrow targets.
-- [ ] Add `worldAgeMs: number` — increments offline during `HostManager` simulation. Used for Blight Night difficulty scaling.
-- [ ] Update `serialize()` / `deserialize()` to include all new fields.
-- [ ] Write tests for Heart-Stone state, finite population counting, serialize round-trip.
+### 1.4 — Fix `WorldState.ts` ✅
+- [x] Add `heartStoneHp: number = 100` property.
+- [x] Add `isHeartStoneFallen: boolean = false` flag.
+- [x] Add `totalBlightPopulation: number` — initialize based on grid analysis. This is the **finite** enemy count cap.
+- [x] Add `taggedEnemyIds: Set<string>` for tracking arrow targets.
+- [x] Add `worldAgeMs: number` — increments offline during `HostManager` simulation. Used for Blight Night difficulty scaling.
+- [x] Update `serialize()` / `deserialize()` to include all new fields.
+- [x] Write tests for Heart-Stone state, finite population counting, serialize round-trip.
 
 ---
 

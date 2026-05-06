@@ -41,6 +41,12 @@ export interface WorldStateData {
     beacons: { r: number, c: number }[];
     tunnels: { r: number, c: number }[];
     purifiedZones: { r: number, c: number }[];
+    // V1.2 additions
+    heartStoneHp: number;
+    isHeartStoneFallen: boolean;
+    totalBlightPopulation: number;
+    taggedEnemyIds: string[];
+    worldAgeMs: number;
 }
 
 export interface InputState {

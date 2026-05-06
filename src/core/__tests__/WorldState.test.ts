@@ -60,7 +60,7 @@ describe('WorldState', () => {
         ws.purifyNexus(20, 20);
         expect(ws.isPurified(20, 20)).toBe(true);
         expect(ws.isPurified(22, 22)).toBe(true);
-        expect(ws.isPurified(23, 23)).toBe(false); // Outside 5x5
+        expect(ws.isPurified(23, 23)).toBe(false);
 
         const cell = ws.getCell(20, 20);
         expect(cell?.owner).toBe(Owner.HUMAN);
@@ -70,3 +70,164 @@ describe('WorldState', () => {
         expect(cornerCell?.owner).toBe(Owner.HUMAN);
     });
 });
+
+// ─── V1.2: Heart-Stone ────────────────────────────────────────────────────────
+
+describe('WorldState — Heart-Stone (V1.2)', () => {
+    let ws: WorldState;
+    beforeEach(() => { ws = new WorldState(); });
+
+    it('starts at full HP and not fallen', () => {
+        expect(ws.getHeartStoneHp()).toBe(100);
+        expect(ws.getIsHeartStoneFallen()).toBe(false);
+    });
+
+    it('reduces HP on damage', () => {
+        ws.damageHeartStone(30);
+        expect(ws.getHeartStoneHp()).toBe(70);
+        expect(ws.getIsHeartStoneFallen()).toBe(false);
+    });
+
+    it('triggers Soft Game Over when HP reaches 0', () => {
+        const fallen = ws.damageHeartStone(100);
+        expect(fallen).toBe(true);
+        expect(ws.getHeartStoneHp()).toBe(0);
+        expect(ws.getIsHeartStoneFallen()).toBe(true);
+    });
+
+    it('does NOT allow repair once fallen', () => {
+        ws.damageHeartStone(100);
+        ws.repairHeartStone(50);
+        expect(ws.getHeartStoneHp()).toBe(0); // unchanged
+    });
+
+    it('caps repair at 100 HP', () => {
+        ws.damageHeartStone(20);
+        ws.repairHeartStone(999);
+        expect(ws.getHeartStoneHp()).toBe(100);
+    });
+});
+
+// ─── V1.2: Finite Blight Population ──────────────────────────────────────────
+
+describe('WorldState — Finite Blight Population (V1.2)', () => {
+    let ws: WorldState;
+    beforeEach(() => { ws = new WorldState(); });
+
+    it('initializes with a non-zero Blight population from grid', () => {
+        expect(ws.getTotalBlightPopulation()).toBeGreaterThan(0);
+    });
+
+    it('decrements population when an enemy is killed', () => {
+        const before = ws.getTotalBlightPopulation();
+        ws.decrementBlightPopulation(1);
+        expect(ws.getTotalBlightPopulation()).toBe(before - 1);
+    });
+
+    it('canSpawnEnemy() is false when population reaches 0', () => {
+        const pop = ws.getTotalBlightPopulation();
+        ws.decrementBlightPopulation(pop);
+        expect(ws.canSpawnEnemy()).toBe(false);
+    });
+
+    it('population never goes below 0', () => {
+        ws.decrementBlightPopulation(999999);
+        expect(ws.getTotalBlightPopulation()).toBe(0);
+    });
+});
+
+// ─── V1.2: Enemy Tagging ──────────────────────────────────────────────────────
+
+describe('WorldState — Enemy Tagging (V1.2)', () => {
+    let ws: WorldState;
+    beforeEach(() => { ws = new WorldState(); });
+
+    it('tags an enemy and reports it as tagged', () => {
+        ws.tagEnemy('stalker-42');
+        expect(ws.isEnemyTagged('stalker-42')).toBe(true);
+    });
+
+    it('untags an enemy correctly', () => {
+        ws.tagEnemy('stalker-42');
+        ws.untagEnemy('stalker-42');
+        expect(ws.isEnemyTagged('stalker-42')).toBe(false);
+    });
+
+    it('re-tagging the same enemy refreshes the entry', () => {
+        ws.tagEnemy('stalker-1');
+        ws.tagEnemy('stalker-1'); // should not throw or duplicate
+        expect(ws.getTaggedEnemyIds().size).toBe(1);
+    });
+
+    it('pruneExpiredTags() removes entries older than 10 minutes', () => {
+        ws.tagEnemy('stalker-old');
+        // Manually backdate the timestamp
+        const ts = (ws as any).tagTimestamps as Map<string, number>;
+        ts.set('stalker-old', Date.now() - 11 * 60 * 1000); // 11 min ago
+
+        ws.pruneExpiredTags();
+        expect(ws.isEnemyTagged('stalker-old')).toBe(false);
+    });
+
+    it('pruneExpiredTags() keeps fresh tags', () => {
+        ws.tagEnemy('stalker-fresh');
+        ws.pruneExpiredTags();
+        expect(ws.isEnemyTagged('stalker-fresh')).toBe(true);
+    });
+});
+
+// ─── V1.2: World Age ──────────────────────────────────────────────────────────
+
+describe('WorldState — World Age (V1.2)', () => {
+    let ws: WorldState;
+    beforeEach(() => { ws = new WorldState(); });
+
+    it('starts at 0', () => {
+        expect(ws.getWorldAgeMs()).toBe(0);
+    });
+
+    it('advances correctly', () => {
+        ws.advanceWorldAge(3600000); // 1 hour
+        ws.advanceWorldAge(3600000); // 1 hour
+        expect(ws.getWorldAgeMs()).toBe(7200000);
+    });
+});
+
+// ─── V1.2: Serialize / Deserialize round-trip ────────────────────────────────
+
+describe('WorldState — Serialize / Deserialize round-trip (V1.2)', () => {
+    it('preserves all V1.2 fields across a round-trip', () => {
+        const ws = new WorldState();
+
+        // Set some state
+        ws.damageHeartStone(40);
+        ws.decrementBlightPopulation(5);
+        ws.tagEnemy('stalker-99');
+        ws.advanceWorldAge(86400000); // 1 day
+
+        const data = ws.serialize();
+
+        // Hydrate a fresh instance
+        const ws2 = new WorldState();
+        ws2.deserialize(data);
+
+        expect(ws2.getHeartStoneHp()).toBe(60);
+        expect(ws2.getIsHeartStoneFallen()).toBe(false);
+        expect(ws2.getTotalBlightPopulation()).toBe(ws.getTotalBlightPopulation());
+        expect(ws2.isEnemyTagged('stalker-99')).toBe(true);
+        expect(ws2.getWorldAgeMs()).toBe(86400000);
+    });
+
+    it('serializes taggedEnemyIds as an array (JSON-safe)', () => {
+        const ws = new WorldState();
+        ws.tagEnemy('enemy-a');
+        ws.tagEnemy('enemy-b');
+
+        const data = ws.serialize();
+
+        expect(Array.isArray(data.taggedEnemyIds)).toBe(true);
+        expect(data.taggedEnemyIds).toContain('enemy-a');
+        expect(data.taggedEnemyIds).toContain('enemy-b');
+    });
+});
+
