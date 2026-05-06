@@ -1,14 +1,15 @@
-# Blightmind — Tactical Medieval Combat
+# Blightmind — Survival Attrition
 
-**Mission:** A 10×10 persistent world survival game where the environment reclaims territory when you sleep.
+**Mission:** A 100×100 persistent world survival game. A zero-infrastructure-cost, cross-platform (Steam/iOS/Android) experience featuring 1–16 player P2P multiplayer.
 
 ---
 
 ## Technical Stack
 - **Engine**: Phaser.js (TypeScript/Vite)
-- **Networking**: Playroom Kit (Stubbed for Host/Guest Sync)
-- **Platform**: Multi-platform (Steam Deck, Mobile, Desktop)
-- **Input**: Unified Controller API (WASD + Gamepad)
+- **Networking**: Gun.js (P2P State Sync) + CRDT
+- **Discovery**: Steam Matchmaking (PC) / Firebase Free Tier (Mobile)
+- **Platform**: Steam, iOS, Android
+- **Input**: Unified Controller & Touch API (WASD + Gamepad + Touch)
 
 ---
 
@@ -16,11 +17,10 @@
 
 This project follows an **ECS-pattern (Entity Component System)** style for performance and clarity:
 
-- `src/core/WorldState.ts`: The primary **Data Model**. It represents the 10x10 territory as a 2D matrix (Tensor) of ownership states.
-- `src/core/HostManager.ts`: The **State Controller**. It calculates the offline drift:
-    - **Simulation Equation**: `Cells_Reclaimed = Total_Offline_Time / 6.0`
-    - It uses a **BFS Frontier Expansion** to identify which human-owned cells are most vulnerable to Blight reclamation.
-- `src/core/TelemetryBuffer.ts`: The **Adaptive Learning Model**. It tracks the frequency of damage types (Categorical Data) and generates a resistance profile (Weights) for unit spawning.
+- `src/core/WorldState.ts`: The primary **Data Model**. It represents the 100x100 territory as a 2D matrix (Tensor) of ownership states.
+- `src/core/HostManager.ts`: The **State Controller**. It handles offline drift and Master Save Holder negotiation via GitHub API.
+- `src/core/TelemetryBuffer.ts`: The **Adaptive Learning Model**. Tracks damage frequency and generates enemy resistance profiles.
+- `src/network/`: The **Decentralized Sync Layer**. Manages Gun.js peers and CRDT conflict resolution.
 
 ---
 
@@ -52,5 +52,6 @@ This project follows an **ECS-pattern (Entity Component System)** style for perf
 ---
 
 ## Dev Logs & Persistence
-- The game state is saved automatically to **Local Persistence** (LocalStorage) upon every cell capture.
+- The game state is synced via **Gun.js** using CRDTs to ensure P2P consistency.
+- **Local Persistence** (LocalStorage) acts as a high-speed local cache and fallback for offline play.
 - When the game reboots, the `HostManager` calculates the time delta and simulates the offline world-state drift.

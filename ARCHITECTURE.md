@@ -8,7 +8,9 @@ This document serves as a comprehensive "brain dump" of the Blightmind repositor
 * **Engine:** Phaser 3
 * **Language:** TypeScript
 * **Bundler:** Vite
-* **Persistence:** `localStorage` (via JSON serialization)
+* **Persistence:** Gun.js + LocalStorage (Fallback/Seed)
+* **Networking:** Gun.js P2P Mesh
+* **Cross-Platform:** Capacitor (iOS/Android) + Electron (Steam)
 
 ---
 
@@ -22,9 +24,9 @@ The ultimate source of truth for the game data.
 * **Mechanics Handled:** `blightSurge()` (flips 3 HUMAN cells to BLIGHT as a death penalty), Inventory (supplies).
 
 ### `HostManager` (`src/core/HostManager.ts`)
-* **Role:** Handles offline progression and schema migrations.
-* **Offline Simulation:** When the game boots, it calculates time elapsed since last save and simulates the spread of the Blight across the grid mechanically.
-* **Schema Migration:** Capable of resizing grids (e.g., 50x50 to 100x100) or initializing new properties (like the Fog of War `discovered` flag on legacy saves).
+* **Role:** Handles offline progression, "Master Save Holder" negotiation, and session authority.
+* **Master Negotiation**: Uses the GitHub API as a global handshake anchor to determine which peer holds the most authoritative world state.
+* **Offline Simulation:** Calculates time elapsed since last save and simulates the spread of the Blight.
 
 ### `TelemetryBuffer` (`src/core/TelemetryBuffer.ts`)
 * **Role:** Acts as a data-science layer. It calculates an evolving "Resistance Profile" for enemies. If the player spams a specific damage type, the Blightmind adapts and gives newly spawned enemies damage reduction against it.
@@ -58,15 +60,24 @@ The game relies on an **Additive Scene Architecture** to create seamless transit
 
 ## 👾 Entity Ecosystem
 
-### `Player` (The Child with Scarf)
-* **Visual Health:** The player's health is not a UI bar. A dynamic Phaser Graphics polygon is drawn behind the player (`drawScarf()`). Its length physically shrinks relative to `health / currentMaxHealth`.
-* **Hitbox System:** Uses an invisible, independent `Rectangle` offset by the player's current velocity vector to register attacks.
-* **Blight Surge Death Logic:** At 0 HP, `onDeath` emits `player_death`. It permanently reduces `currentMaxHealth` by 20, hides the player, and signals the CombatScene to abort and penalize the world.
+* **Blight Surge Death Logic:** At 0 HP, `onDeath` emits `player_death`. It permanently reduces `currentMaxHealth` by 20, **clears all Neural Skills**, hides the player, and signals the CombatScene to abort and penalize the world.
+
+### `Weaver Mechanics`
+* **Dodge Roll**: Uses a "feel-based" cooldown with no UI icon. Over-use triggers a "stumble" animation, leaving the Weaver vulnerable.
+* **Neural Skills**: Temporary buffs (Momentum, Silent Thread) that are lost upon death.
+* **The Bow**: Infinite ammo, high draw-time. Fires Tracking Arrows that "tag" enemies for Sparky and the Map Table.
 
 ### `SpiderBot` (The Defensive Companion)
-* **Role:** Replaced the legacy `Squire`.
+* **Role:** Replaced the legacy `Squire`. Managed via the **Weaver's Watch**.
 * **Auto-Attack:** Fires an event targeting the nearest enemy on a cooldown.
-* **Panic Stun (Mechanic):** Pressing `Spacebar` triggers an expanding 200px AOE radius. Any enemy inside has their `stun(duration)` method called. Operates on a strict 180,000ms (3 minute) cooldown, tracked on the combat HUD.
+* **Active Looting**: Physically detaches to gather resources (wood, metal, stone) based on filters.
+* **Panic Stun (Passive Guardian):** 
+    * **Trigger**: Automatically fires exactly before the Weaver takes lethal damage.
+    * **Proximity Rule**: Guaranteed protection only when Sparky is on the Weaver's back or within close proximity.
+    * **Effect**: Grants 1.5x Movement Speed multiplier to facilitate escape.
+    * **Cooldown**: Strict **4-hour real-time cooldown**, tracked via absolute UTC timestamps.
+    * **Restriction**: Automatically disabled during Boss encounters.
+* **Permanent Upgrades**: Inherited across deaths (Leg Servos, Capacitor Tweak, Deep-Scan).
 
 ### `Stalker` (The Adaptive Enemy)
 * **Predictive AI:** Does *not* move directly towards the player. Uses `predictivePathing()` to read the player's `body.velocity` and plots an intercept course 1.0 seconds ahead of the player's trajectory.
@@ -84,14 +95,47 @@ The game relies on an **Additive Scene Architecture** to create seamless transit
 Centralizes all control schemes into a unified `InputState` polled continuously by entities.
 
 * **Movement:** WASD / Gamepad Left Stick
-* **Attack:** `F` key / Mouse Left Click / Gamepad A
-* **Panic Stun (SpiderBot):** `Spacebar` / Gamepad X
-* **Interact:** `E` key / Gamepad B
-* **Map Screen:** `M` key / Gamepad Start
-
-9. **Continuous Testing:** All strategic and tactical logic (WorldState, Telemetry, Combat math) MUST have a corresponding `.test.ts` file in `src/core/__tests__`. Use `npm run test` to verify the state machines before pushing rendering changes.
+* **Attack/Bow:** `F` key (Hold for Draw) / Mouse Left Click / Gamepad A
+* **Interact:** `E` key / Gamepad B / Tap (Contextual)
+* **Weaver's Watch:** `Tab` key / Gamepad Select / Watch Icon (Mobile)
+* **Map Screen:** `M` key / Gamepad Start / Map Button (Mobile)
 
 ---
+
+## 🛰️ Networking & Zero-Cost Infrastructure
+
+### P2P Mesh (Gun.js)
+The game uses a serverless architecture where each 1–16 player session forms an isolated P2P mesh.
+* **Signaling**: Steam Matchmaking API (Steam) or Firebase Free Tier (Mobile) is used to exchange SDP packets and bootstrap the Gun.js mesh.
+* **CRDT Consistency**: State changes (territory capture, trap placement) are modeled as CRDT deltas to ensure eventual consistency without a central server.
+* **Aesthetic Verification**: Player skins are validated by gossiping signed store receipts (Apple/Google/Steam) over the mesh for local verification.
+
+---
+
+## 🏰 Base & Blight Night
+
+### The Heart-Stone
+The central core located in Blue Heron Estates. Its destruction triggers a **Soft Game Over**.
+* **Soft Game Over**: Players respawn at random map edges and must "crawl" back to reclaim their corrupted base.
+
+### Blight Night (Weekly Friday)
+A synchronized global event.
+* **Trigger**: Derived from a deterministic UTC weekly epoch.
+* **Mechanics**: A horde siege where automated fortifications (walls, spikes) provide offline defense. **Difficulty scales with world age**, not player count.
+* **Rewards**: Enemies drop **Pure Scarf-Thread** randomly during the event.
+
+---
+
+## 🪤 Attrition & Trap System
+* **Inventory**: Fixed 1x slot for Vine-Snare, Glass-Spike, and Noisemaker.
+* **Persistence**: Traps cause permanent debuffs (slows, damage) to finite Blight packs, enabling long-term attrition strategies.
+
+---
+
+## 🩸 Dungeons (Blight Arteries)
+* **Organic Scaling**: Solo players gain access to crawlspaces; squads require synchronized trigger activation.
+* **The Strain Heart (Boss)**: Segmented health vessels create permanent checkpoints. Vessels regenerate 5%/hour when players are not engaged.
+    * **Escalation**: The boss **mutates** with every broken vessel, gaining speed, new attacks, or "Blight-Fog" abilities.
 
 ## 🧪 Automated Testing Suite (`vitest`)
 
