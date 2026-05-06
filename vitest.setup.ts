@@ -42,6 +42,26 @@ vi.mock('phaser', () => ({
                     add(item: any) { (this as any).children.entries.push(item); }
                     getChildren() { return (this as any).children.entries; }
                     getFirstDead() { return (this as any).children.entries.find((e: any) => !e.active); }
+                },
+                Image: class {
+                    public scene: any;
+                    public x: number = 0;
+                    public y: number = 0;
+                    public body: any;
+                    constructor(scene: any, x: number = 0, y: number = 0) {
+                        this.scene = scene;
+                        this.x = x; this.y = y;
+                        this.body = { setAllowGravity: vi.fn(), setEnable: vi.fn(), velocity: { x: 0, y: 0 } };
+                        (this as any).active = true;
+                        (this as any).visible = true;
+                    }
+                    setActive(v: boolean) { (this as any).active = v; return this; }
+                    setVisible(v: boolean) { (this as any).visible = v; return this; }
+                    setDepth() { return this; }
+                    setVelocity() { return this; }
+                    setTint() { return this; }
+                    clearTint() { return this; }
+                    destroy() {}
                 }
             }
         },
@@ -79,7 +99,8 @@ vi.mock('phaser', () => ({
         },
         Input: {
             Keyboard: {
-                KeyCodes: { W: 87, A: 65, S: 83, D: 68, F: 70, SPACE: 32, E: 69, M: 77 }
+                KeyCodes: { W: 87, A: 65, S: 83, D: 68, F: 70, SPACE: 32, E: 69, M: 77, SHIFT: 16, TAB: 9 },
+                JustDown: (key: any) => key?.isDown ?? false
             }
         },
         Math: {

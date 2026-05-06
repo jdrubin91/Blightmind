@@ -1,36 +1,179 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Player } from '../../entities/Player';
 
-describe('Player Regression Tests', () => {
-    const mockCombatEngine: any = { applyVelocity: vi.fn() };
-    const mockInputManager: any = { poll: () => ({ moveX: 0, moveY: 0, attack: false, stun: false }) };
-    const mockScene: any = {
-        add: { existing: vi.fn(), graphics: () => ({ setDepth: vi.fn(), clear: vi.fn(), lineStyle: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), strokePath: vi.fn(), setVisible: vi.fn(), fillStyle: vi.fn(), fillRect: vi.fn(), strokeRect: vi.fn(), strokeCircle: vi.fn(), fillCircle() {} }), rectangle: (x: number, y: number, w: number, h: number) => ({ x, y, width: w, height: h, setVisible: vi.fn(), setPosition: vi.fn(), body: { setAllowGravity: vi.fn(), setEnable: vi.fn() } }) },
-        physics: { add: { existing: (obj: any) => { if (!obj.body) obj.body = { setAllowGravity: vi.fn(), setEnable: vi.fn() }; } } },
-        events: { emit: vi.fn() },
+/**
+ * Player Tests (V1.2)
+ *
+ * Covers:
+ *  - Death fires exactly once (regression)
+ *  - recoverFragment restores state
+ *  - Neural Skills cleared on death
+ *  - Dodge Roll overuse triggers stumble
+ *  - Stumble clears on recoverFragment
+ */
+
+// ─── Shared mock factory ──────────────────────────────────────────────────────
+
+function buildMockScene() {
+    const emitSpy = vi.fn();
+    return {
+        add: {
+            existing: vi.fn(),
+            graphics: () => ({
+                setDepth: vi.fn(),
+                clear: vi.fn(),
+                lineStyle: vi.fn(),
+                beginPath: vi.fn(),
+                moveTo: vi.fn(),
+                lineTo: vi.fn(),
+                strokePath: vi.fn()
+            }),
+            // rectangle is no longer used (melee hitbox removed)
+        },
+        physics: {
+            add: {
+                existing: (obj: any) => {
+                    if (!obj.body) obj.body = { setAllowGravity: vi.fn(), setEnable: vi.fn(), velocity: { x: 0, y: 0 } };
+                }
+            }
+        },
+        events:  { emit: emitSpy },
         cameras: { main: { shake: vi.fn() } },
-        time: { delayedCall: vi.fn() }
+        time:    { delayedCall: vi.fn() },
+        anims:   {
+            exists: () => false,
+            create: vi.fn(),
+            generateFrameNumbers: vi.fn(() => [])
+        }
+    } as any;
+}
+
+/** InputManager stub returning a neutral state (no inputs pressed). */
+function neutralInput() {
+    return {
+        poll: () => ({
+            moveX: 0, moveY: 0,
+            drawHeld: false, drawRelease: false,
+            dodge: false, interact: false, watch: false, map: false
+        })
     };
+}
+
+const mockCombatEngine: any = { applyVelocity: vi.fn() };
+
+// ─── Regression: Death / Recovery ────────────────────────────────────────────
+
+describe('Player Regression Tests', () => {
 
     it('BUG FIX: should only emit player_death once even if takeDamage is called multiple times', () => {
-        const player = new Player(mockScene, 100, 100, mockCombatEngine, mockInputManager);
-        
-        // Fatal damage
+        const scene = buildMockScene();
+        const player = new Player(scene, 100, 100, mockCombatEngine, neutralInput() as any);
+
         player.takeDamage(200);
-        player.takeDamage(200); // Trigger again
-        
-        const deathEmissions = mockScene.events.emit.mock.calls.filter(call => call[0] === 'player_death');
-        expect(deathEmissions.length).toBe(1);
+        player.takeDamage(200); // second call must be a no-op
+
+        const deaths = scene.events.emit.mock.calls.filter((c: any[]) => c[0] === 'player_death');
+        expect(deaths.length).toBe(1);
     });
 
     it('should restore state on recoverFragment', () => {
-        const player = new Player(mockScene, 100, 100, mockCombatEngine, mockInputManager);
+        const scene = buildMockScene();
+        const player = new Player(scene, 100, 100, mockCombatEngine, neutralInput() as any);
+
         player.takeDamage(200);
         expect(player.getHealth()).toBe(0);
-        
+
         player.recoverFragment();
         expect(player.getHealth()).toBe(player.getMaxHealth());
         expect(player.active).toBe(true);
         expect(player.visible).toBe(true);
+    });
+});
+
+// ─── Neural Skills ────────────────────────────────────────────────────────────
+
+describe('Player — Neural Skills', () => {
+
+    it('can learn a skill and report it', () => {
+        const scene = buildMockScene();
+        const player = new Player(scene, 0, 0, mockCombatEngine, neutralInput() as any);
+
+        player.learnSkill('momentum');
+        expect(player.hasSkill('momentum')).toBe(true);
+    });
+
+    it('clears ALL Neural Skills on death', () => {
+        const scene = buildMockScene();
+        const player = new Player(scene, 0, 0, mockCombatEngine, neutralInput() as any);
+
+        player.learnSkill('momentum');
+        player.learnSkill('silentThread');
+        expect(player.neuralSkills.size).toBe(2);
+
+        player.takeDamage(9999); // fatal
+
+        expect(player.neuralSkills.size).toBe(0);
+        expect(player.hasSkill('momentum')).toBe(false);
+        expect(player.hasSkill('silentThread')).toBe(false);
+    });
+
+    it('skills do NOT carry over after recoverFragment (cleared on death, not restore)', () => {
+        const scene = buildMockScene();
+        const player = new Player(scene, 0, 0, mockCombatEngine, neutralInput() as any);
+
+        player.learnSkill('momentum');
+        player.takeDamage(9999);
+        player.recoverFragment();
+
+        // Skills were cleared on death — recovery does not re-grant them
+        expect(player.hasSkill('momentum')).toBe(false);
+    });
+});
+
+// ─── Dodge Roll & Stumble ─────────────────────────────────────────────────────
+
+describe('Player — Dodge Roll', () => {
+
+    it('is NOT stumbling at start', () => {
+        const scene = buildMockScene();
+        const player = new Player(scene, 0, 0, mockCombatEngine, neutralInput() as any);
+        expect(player.getIsStumbling()).toBe(false);
+    });
+
+    it('enters stumble state after 4 rapid dodge calls', () => {
+        const scene = buildMockScene();
+        // Mock time.delayedCall to do nothing (we check state immediately)
+        scene.time.delayedCall = vi.fn();
+
+        const player = new Player(scene, 0, 0, mockCombatEngine, neutralInput() as any);
+
+        // Simulate exceeding the overuse threshold (3 within 2s → 4th triggers stumble)
+        // We call the private method indirectly by manipulating recentDodgeTimes.
+        // Access via `any` cast since we're testing internal state transitions.
+        const p = player as any;
+        const now = Date.now();
+        p.recentDodgeTimes = [now, now, now]; // already at threshold
+        p.performDodge(); // 4th call should trigger stumble
+
+        expect(player.getIsStumbling()).toBe(true);
+    });
+
+    it('clears stumble state on recoverFragment', () => {
+        const scene = buildMockScene();
+        scene.time.delayedCall = vi.fn();
+
+        const player = new Player(scene, 0, 0, mockCombatEngine, neutralInput() as any);
+        const p = player as any;
+
+        // Force stumble
+        p.isStumbling = true;
+        p.recentDodgeTimes = [Date.now(), Date.now(), Date.now()];
+
+        // Kill and recover
+        player.takeDamage(9999);
+        player.recoverFragment();
+
+        expect(player.getIsStumbling()).toBe(false);
+        expect((player as any).recentDodgeTimes.length).toBe(0);
     });
 });

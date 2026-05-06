@@ -54,18 +54,18 @@ The following systems **already exist** and must be preserved/extended, not repl
 - [x] Fix `getCooldownRemaining()` to use UTC timestamp math.
 - [x] Write `SpiderBot.test.ts` covering: passive intercept trigger, boss-lock behavior, proximity rule when detached, cooldown UTC math.
 
-### 1.3 — Fix `Player.ts`
-- [ ] Add `neuralSkills: Set<string>` property (values: `'momentum'`, `'silentThread'`).
-- [ ] In `onDeath()`, call `this.neuralSkills.clear()` before emitting `player_death`.
-- [ ] Add `Dodge Roll`: On `dodge` input, apply a burst velocity in the current move direction. Implement a feel-based cooldown (internal timer, no UI). On overuse (> 3 in 2s), trigger a `'stumble'` state that locks movement for 400ms.
-- [ ] Remove `performAttack()` melee logic. The Weaver's primary weapon is the Bow.
-- [ ] Add `Bow` system:
-  - [ ] On `drawHeld` input: start a draw timer, tint Weaver slightly to show charging.
-  - [ ] On `drawRelease`: fire a `TrackingArrow` projectile in the aim direction.
-  - [ ] `TrackingArrow` is a `Phaser.GameObjects.Image` that travels in a straight line and calls `tagEnemy(enemy)` on the first `Stalker` it overlaps.
-  - [ ] Tagged enemies are tracked in `WorldState` (`taggedEnemyIds: Set<string>`).
-- [ ] Update `drawScarf()` to show a `+` mark (fraying) at low health.
-- [ ] Write/update player tests: neural skill clearing on death, stumble state from dodge spam.
+### 1.3 — Fix `Player.ts` ✅
+- [x] Add `neuralSkills: Set<string>` property (values: `'momentum'`, `'silentThread'`).
+- [x] In `onDeath()`, call `this.neuralSkills.clear()` before emitting `player_death`.
+- [x] Add `Dodge Roll`: On `dodge` input, apply a burst velocity in the current move direction. Implement a feel-based cooldown (internal timer, no UI). On overuse (> 3 in 2s), trigger a `'stumble'` state that locks movement for 400ms.
+- [x] Remove `performAttack()` melee logic. The Weaver's primary weapon is the Bow.
+- [x] Add `Bow` system:
+  - [x] On `drawHeld` input: start a draw timer, tint Weaver slightly to show charging.
+  - [x] On `drawRelease`: fire a `TrackingArrow` projectile in the aim direction.
+  - [x] `TrackingArrow` is a `Phaser.Physics.Arcade.Image` that travels in a straight line and calls `tagEnemy(enemy)` on the first `Stalker` it overlaps.
+  - [x] Tagged enemies emit `enemy_tagged` event for the scene/WorldState to handle (Task 1.4).
+- [x] Update `drawScarf()` to fade colour at low health.
+- [x] Write/update player tests: neural skill clearing on death, stumble state from dodge spam.
 
 ### 1.4 — Fix `WorldState.ts`
 - [ ] Add `heartStoneHp: number = 100` property.
