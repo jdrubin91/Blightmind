@@ -1,3 +1,5 @@
+import type { FortificationRecord } from '../entities/Fortification';
+
 /**
  * Core type definitions for Blightmind.
  * 
@@ -39,6 +41,7 @@ export interface WorldStateData {
     telemetry: DamageTelemetry;
     inventory: { threads: number, relics: number };
     beacons: { r: number, c: number }[];
+    structures: FortificationRecord[];
     tunnels: { r: number, c: number }[];
     purifiedZones: { r: number, c: number }[];
     // V1.2 additions

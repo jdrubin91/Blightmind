@@ -7,6 +7,11 @@ import { InputManager } from '../core/InputManager';
 import { TelemetryBuffer } from '../core/TelemetryBuffer';
 import { WorldState } from '../core/WorldState';
 import { Owner, DamageType } from '../types';
+import { NetworkManager } from '../network/NetworkManager';
+import { TrapInventory, TrapType } from '../traps/TrapInventory';
+import { VineSnare } from '../traps/VineSnare';
+import { GlassSpikes } from '../traps/GlassSpikes';
+import { Noisemaker } from '../traps/Noisemaker';
 
 /**
  * CombatScene (Heroic Action)
@@ -23,6 +28,12 @@ export class CombatScene extends Phaser.Scene {
     private worldState!: WorldState;
     private currentCell: any;
     private hud!: Phaser.GameObjects.Text;
+    private trapInventory!: TrapInventory;
+    private trapPlaceKey: Phaser.Input.Keyboard.Key | null = null;
+    private selectedTrapType: TrapType = 'vineSnare';
+    private vineSnares: VineSnare[] = [];
+    private glassSpikes: GlassSpikes[] = [];
+    private noisemakers: Noisemaker[] = [];
 
     private spawnCoords: { x: number, y: number } = { x: 0, y: 0 };
 
@@ -37,6 +48,7 @@ export class CombatScene extends Phaser.Scene {
         this.inputManager = new InputManager(this);
         this.worldState = this.registry.get('worldState');
         this.telemetryBuffer = new TelemetryBuffer(this.worldState.getTelemetry());
+        this.trapInventory = TrapInventory.forPlayer(NetworkManager.me());
     }
 
     public create() {
@@ -61,6 +73,7 @@ export class CombatScene extends Phaser.Scene {
         // Entities
         this.player = new Player(this, this.spawnCoords.x, this.spawnCoords.y, this.combatEngine, this.inputManager);
         this.spiderBot = new SpiderBot(this, this.spawnCoords.x - 40, this.spawnCoords.y + 20, this.player);
+        this.trapPlaceKey = this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.Q) ?? null;
 
         this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
 
@@ -75,7 +88,12 @@ export class CombatScene extends Phaser.Scene {
 
         // Logic Listeners
         this.physics.add.overlap(this.player, this.enemies, () => {
-            if (this.player.active) this.player.takeDamage(0.1 * difficultyMultiplier);
+            if (!this.player.active) return;
+            const incomingDamage = 0.1 * difficultyMultiplier;
+            const intercepted = this.spiderBot.checkPreLethalIntercept(this.player.getHealth(), incomingDamage);
+            if (!intercepted) {
+                this.player.takeDamage(incomingDamage);
+            }
         });
 
         this.setupEventListeners();
@@ -89,12 +107,6 @@ export class CombatScene extends Phaser.Scene {
                     this.telemetryBuffer.logDamage(DamageType.SLASH, 15);
                 }
             });
-        });
-
-        this.events.on('player_request_stun', (time: number) => {
-            if (this.spiderBot.triggerPanicStun(time)) {
-                console.log('[Combat] PANIC STUN TRIGGERED.');
-            }
         });
 
         this.events.on('panic_stun', (data: { x: number, y: number, radius: number }) => {
@@ -128,6 +140,53 @@ export class CombatScene extends Phaser.Scene {
         this.events.on('player_death', (data: { x: number, y: number }) => {
             this.handlePlayerDeath(data);
         });
+
+        this.events.on('enemy_tagged', ({ enemyId }: { enemyId: string }) => {
+            this.worldState.tagEnemy(enemyId);
+        });
+    }
+
+    private resolveTrapTypeFromFacing(facingX: number, facingY: number): TrapType {
+        if (facingY < 0) return 'vineSnare';
+        if (facingX < 0) return 'glassSpikes';
+        if (facingX > 0) return 'noisemaker';
+        return this.selectedTrapType;
+    }
+
+    private tryPlaceTrapFromSelection(now: number = Date.now()): boolean {
+        this.selectedTrapType = this.resolveTrapTypeFromFacing(
+            this.player.getFacingX(),
+            this.player.getFacingY()
+        );
+
+        const placed = this.trapInventory.placeTrap(this.selectedTrapType, this.player.x, this.player.y);
+        if (!placed) {
+            return false;
+        }
+
+        if (placed.type === 'vineSnare') {
+            const trap = new VineSnare(this, placed.x, placed.y);
+            this.vineSnares.push(trap);
+            this.physics.add.overlap(trap, this.enemies, (_trap: any, enemy: any) => {
+                trap.trigger(enemy);
+            });
+            return true;
+        }
+
+        if (placed.type === 'glassSpikes') {
+            const trap = new GlassSpikes(this, placed.x, placed.y);
+            this.glassSpikes.push(trap);
+            this.physics.add.overlap(trap, this.enemies, (_trap: any, enemy: any) => {
+                trap.trigger(enemy);
+            });
+            return true;
+        }
+
+        const trap = new Noisemaker(this, placed.x, placed.y);
+        this.noisemakers.push(trap);
+        trap.lureEnemies(this.enemies.getChildren() as any[], now);
+        this.time.delayedCall(trap.getLureDurationMs(), () => trap.expire());
+        return true;
     }
 
     private handlePlayerDeath(data: { x: number, y: number }) {
@@ -163,6 +222,10 @@ export class CombatScene extends Phaser.Scene {
 
         if (this.player.active) this.player.update();
         if (this.spiderBot.active) this.spiderBot.update(time, delta);
+
+        if (this.trapPlaceKey && Phaser.Input.Keyboard.JustDown(this.trapPlaceKey)) {
+            this.tryPlaceTrapFromSelection(time);
+        }
         
         // Safety: Iterate a COPY of the children to avoid mutation crashes during destroy()
         this.enemies?.getChildren().slice().forEach((e: any) => {
@@ -177,10 +240,14 @@ export class CombatScene extends Phaser.Scene {
         }
 
         // HUD Update
-        const cd = Math.ceil(this.spiderBot.getCooldownRemaining(time) / 1000);
+        const cd = Math.ceil(this.spiderBot.getCooldownRemainingMs() / 1000);
         const hp = Math.ceil(this.player.getHealth());
         const mhp = this.player.getMaxHealth();
         const threads = this.worldState.getInventory().threads;
-        this.hud.setText(`SCARF: ${hp}/${mhp} | STUN: ${cd > 0 ? cd + 's' : 'READY'} | THREADS: ${threads}`);
+        const traps = this.trapInventory.getCounts();
+        this.hud.setText(
+            `SCARF: ${hp}/${mhp} | STUN: ${cd > 0 ? cd + 's' : 'READY'} | THREADS: ${threads} | ` +
+            `TRAPS[V:${traps.vineSnare} G:${traps.glassSpikes} N:${traps.noisemaker}]`
+        );
     }
 }

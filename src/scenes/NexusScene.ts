@@ -148,10 +148,6 @@ export class NexusScene extends Phaser.Scene {
 
         this.events.on('nexus_mass_defeated', () => this.victory());
         this.events.on('player_death', (data: any) => this.handlePlayerDeath(data));
-        this.events.on('player_request_stun', (time: number) => {
-            if (this.spiderBot && this.spiderBot.triggerPanicStun(time)) console.log('[Nexus] Stun Triggered.');
-        });
-
         this.events.on('panic_stun', (data: any) => {
             this.enemies?.getChildren().forEach((enemy: any) => {
                 const dist = Phaser.Math.Distance.Between(data.x, data.y, enemy.x, enemy.y);

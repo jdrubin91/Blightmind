@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { WorldState } from '../WorldState';
 import { Owner } from '../../types';
+import { SentryTurret, Wall } from '../../entities/Fortification';
 
 describe('WorldState', () => {
     let ws: WorldState;
@@ -35,6 +36,23 @@ describe('WorldState', () => {
         ws.addBeacon(45, 45);
         const beacons = ws.getBeacons();
         expect(beacons).toContainEqual({ r: 45, c: 45 });
+    });
+
+    it('should allow building and retrieving fortifications', () => {
+        const wall = new Wall().toRecord(47, 50);
+        expect(ws.addStructure(wall)).toBe(true);
+        expect(ws.getStructures()).toContainEqual(wall);
+    });
+
+    it('can damage and repair fortifications with max HP clamping', () => {
+        const turret = new SentryTurret().toRecord(47, 51);
+        ws.addStructure(turret);
+
+        ws.damageStructure(turret.id, 50);
+        expect(ws.getStructureAt(47, 51)?.hp).toBe(40);
+
+        ws.repairStructure(turret.id, 1000);
+        expect(ws.getStructureAt(47, 51)?.hp).toBe(90);
     });
 
     it('should correctly capture cells for humans and grant threads', () => {
@@ -203,6 +221,7 @@ describe('WorldState — Serialize / Deserialize round-trip (V1.2)', () => {
         ws.damageHeartStone(40);
         ws.decrementBlightPopulation(5);
         ws.tagEnemy('stalker-99');
+        ws.addStructure(new Wall().toRecord(47, 50));
         ws.advanceWorldAge(86400000); // 1 day
 
         const data = ws.serialize();
@@ -215,6 +234,7 @@ describe('WorldState — Serialize / Deserialize round-trip (V1.2)', () => {
         expect(ws2.getIsHeartStoneFallen()).toBe(false);
         expect(ws2.getTotalBlightPopulation()).toBe(ws.getTotalBlightPopulation());
         expect(ws2.isEnemyTagged('stalker-99')).toBe(true);
+        expect(ws2.getStructures()).toContainEqual(expect.objectContaining({ id: 'wall-47-50', type: 'wall' }));
         expect(ws2.getWorldAgeMs()).toBe(86400000);
     });
 
@@ -231,3 +251,35 @@ describe('WorldState — Serialize / Deserialize round-trip (V1.2)', () => {
     });
 });
 
+describe('WorldState — Soft Game Over helpers', () => {
+    it('finds a respawn cell at the map edge far from the base', () => {
+        const ws = new WorldState();
+        const cell = ws.findRespawnCellFarFromBase();
+
+        expect(cell).not.toBeNull();
+        expect(cell?.owner).not.toBe(Owner.MOUNTAIN);
+        expect(cell?.owner).not.toBe(Owner.WATER);
+
+        const center = 50;
+        const distance = Math.sqrt((cell!.row - center) ** 2 + (cell!.col - center) ** 2);
+        expect(distance).toBeGreaterThan(30);
+    });
+
+    it('corrupts the base zone back to BLIGHT', () => {
+        const ws = new WorldState();
+        ws.corruptBaseZone();
+
+        for (let r = 48; r < 52; r++) {
+            for (let c = 48; c < 52; c++) {
+                expect(ws.getCell(r, c)?.owner).toBe(Owner.BLIGHT);
+            }
+        }
+    });
+
+    it('identifies base perimeter cells for fortification placement', () => {
+        const ws = new WorldState();
+        expect(ws.isBasePerimeterCell(47, 50)).toBe(true);
+        expect(ws.isBasePerimeterCell(50, 50)).toBe(false);
+        expect(ws.isBasePerimeterCell(30, 30)).toBe(false);
+    });
+});

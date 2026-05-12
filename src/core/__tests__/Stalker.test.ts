@@ -14,7 +14,7 @@ describe('Stalker Regression Tests', () => {
         const stalker = new Stalker(mockScene, 10, 10, mockTarget, {});
         stalker.takeDamage(100, 'slash');
         
-        const defeatedCalls = mockScene.events.emit.mock.calls.filter(call => call[0] === 'stalker_defeated');
+        const defeatedCalls = mockScene.events.emit.mock.calls.filter((call: any[]) => call[0] === 'stalker_defeated');
         expect(defeatedCalls.length).toBe(1);
         
         // Should NOT be destroyed (pool needs it)
@@ -30,5 +30,16 @@ describe('Stalker Regression Tests', () => {
         expect(stalker.active).toBe(true);
         expect(stalker.visible).toBe(true);
         // Stalker health is private, but logically rejuvenate resets it so it doesn't "disappear" instantly
+    });
+
+    it('hardened bark consumes two hits before health damage applies', () => {
+        const stalker = new Stalker(mockScene, 10, 10, mockTarget, {});
+        stalker.addMutator('hardenedBark');
+
+        stalker.takeDamage(10, 'slash');
+        stalker.takeDamage(10, 'slash');
+
+        expect(stalker.getHitBuffer()).toBe(0);
+        expect(stalker.active).toBe(true);
     });
 });

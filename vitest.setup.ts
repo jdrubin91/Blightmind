@@ -33,6 +33,10 @@ vi.mock('phaser', () => ({
                     setBodySize() { return this; }
                     setDisplaySize() { return this; }
                     setScale() { return this; }
+                    setVelocity(x: number, y: number) {
+                        this.body.velocity = { x, y };
+                        return this;
+                    }
                     setTint() { return this; }
                     clearTint() { return this; }
                     destroy() {}

@@ -22,7 +22,7 @@ describe('WeepingMass Regression Tests', () => {
         const mass = new WeepingMass(mockScene, 100, 100);
         mass.takeDamage(500);
         
-        const calls = mockScene.events.emit.mock.calls.filter(c => c[0] === 'nexus_mass_defeated');
+        const calls = mockScene.events.emit.mock.calls.filter((c: any[]) => c[0] === 'nexus_mass_defeated');
         expect(calls.length).toBe(1);
     });
 

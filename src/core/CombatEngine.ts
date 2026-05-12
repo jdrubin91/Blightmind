@@ -7,11 +7,7 @@ import Phaser from 'phaser';
  * top-down collision physics. Optimized for a smooth experience!
  */
 export class CombatEngine {
-    private scene: Phaser.Scene;
-
-    constructor(scene: Phaser.Scene) {
-        this.scene = scene;
-    }
+    constructor(_scene: Phaser.Scene) {}
 
     /**
      * Movement Physics (Normalized 8-way movement)

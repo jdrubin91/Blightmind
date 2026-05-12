@@ -24,7 +24,7 @@ export class Squire extends Phaser.Physics.Arcade.Sprite {
         this.setTint(0xaaaaff); // Squire light blue
     }
 
-    public update(time: number, delta: number) {
+    public update(_time: number, _delta: number) {
         if (!this.active || !this.target.active) return;
 
         const distance = Phaser.Math.Distance.Between(this.x, this.y, this.target.x, this.target.y);

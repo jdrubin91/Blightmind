@@ -66,12 +66,19 @@ Weavers utilize a "Long Game" strategy to whittle down the finite Blight populat
 
 ---
 
-## 6. BASE & BLIGHT NIGHT
-
-### **Blight Night (Weekly Friday Event)**
-* **Mechanic**: A siege by non-pack "Horde" enemies. Difficulty scales with world age, not player count.
-* **Opt-In Rewards**: Physical defense earns **Pure Scarf-Thread**. This is dropped randomly by enemies during the event. Automated fortifications (walls, spikes, pits) can defend the base while players are offline.
-* **Soft Game Over**: If the **Heart-Stone** core is destroyed, players respawn at random, distant map edges. Reclaiming the base requires a "Dungeon Crawl" through their own corrupted halls.
+## 6 BLIGHT NIGHT: ENEMY DYNAMICS & THE KITING LOOP
+* **The Horde (Non-Pack Entities)**:
+    * **Movement Profile**: Unlike the lean, fast "Pack" predators found in the wild, the entities that appear during Blight Night are heavy and sluggish.
+    * **The Speed Advantage**: For the only time in the game, the Weaver is naturally **faster** than the enemy. This allows players to "kite" the horde, leading them away from base walls and into turret fire.
+* **The Sentry-Kiting Synergy**:
+    * **Crowd Control**: Players use their superior speed to circle the base, drawing the attention of "Signal-Alphas" while the sentry turrets whittle down the smaller units.
+    * **The "Panic Stun" Safety**: Because this isn't a dungeon boss, Sparky’s **Auto-Stun** remains active. If a Weaver is cornered while kiting, Sparky triggers the stun and speed buff (1.5x) to allow for a quick repositioning.
+* **High-Value Elite Targets**:
+    * **Signal-Alphas**: These units move slightly faster than the base horde and provide armor buffs to nearby enemies.
+    * **The Bounty Hunt**: These elites are the only units during the siege that drop "Pure Scarf-Thread" and high-tier loot. Players must break formation and use their speed to "snipe" these units before they retreat.
+* **Maintenance & Repair**:
+    * **The Soft Loop**: Since the combat is less lethal, mobile players can focus on "Turret Health" and wall repairs.
+    * **Resource Management**: If a turret is overwhelmed by the slow-moving crowd, a Weaver must use a **Noisemaker** trap to lure the mass away so repairs can begin.
 
 ---
 

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { MainScene } from '../../scenes/MainScene';
+import { WorldState } from '../WorldState';
 
 describe('MainScene Regression Tests', () => {
     it('BUG FIX: should NOT deploy combat if CombatScene is already active (Input Lockout)', () => {
@@ -25,12 +26,26 @@ describe('MainScene Regression Tests', () => {
         (scene as any).margin = 80;
 
         // Trigger pointerdown
-        const pointerdownCallback = (scene as any).input.on.mock.calls.find((call: any) => call[0] === 'pointerdown');
-        // Wait, I need to call the callback that was registered in create()
-        // For this test, I've manually set up some of it.
-        
         // Actually, we test the logic inside deployCombat if reachable.
         // For brevity in unit tests, we ensure deployCombat is never reached by checking the lockout in input.on
         expect(mockScene.isActive('CombatScene')).toBe(true);
+    });
+
+    it('spawns a Blight Night horde wave sized by world age', () => {
+        const scene = new MainScene() as any;
+        const worldState = new WorldState();
+        worldState.advanceWorldAge(3 * 24 * 60 * 60 * 1000);
+
+        scene.worldState = worldState;
+        scene.margin = 80;
+        scene.cellSize = 40;
+        scene.blightNightHorde = [];
+        scene.add = { existing: vi.fn() };
+        scene.physics = { add: { existing: vi.fn() } };
+
+        scene.spawnBlightNightHorde(scene.getBlightNightWaveSize());
+
+        expect(scene.getBlightNightWaveSize()).toBe(7);
+        expect(scene.getBlightNightHorde()).toHaveLength(7);
     });
 });

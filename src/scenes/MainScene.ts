@@ -9,6 +9,9 @@ import { SpiderBot } from '../entities/SpiderBot';
 import { EnemyPool } from '../entities/EnemyPool';
 import { TelemetryBuffer } from '../core/TelemetryBuffer';
 import { DamageType } from '../types';
+import { createFortification, FortificationType } from '../entities/Fortification';
+import { BlightNightHorde } from '../entities/BlightNightHorde';
+import { HostManager } from '../core/HostManager';
 
 /**
  * MainScene (Tactical Grid View) — Now with Infinite Horizon Exploration
@@ -31,6 +34,12 @@ export class MainScene extends Phaser.Scene {
     private fragment: Phaser.GameObjects.Arc | null = null;
     private fragmentPos: { x: number, y: number } | null = null;
     private nextSpawnTime: number = 0;
+    private heartStone!: Phaser.GameObjects.Arc;
+    private heartStoneAura!: Phaser.GameObjects.Arc;
+    private heartStoneLabel!: Phaser.GameObjects.Text;
+    private selectedFortificationType: FortificationType = 'wall';
+    private blightNightHorde: BlightNightHorde[] = [];
+    private blightNightActive: boolean = false;
 
     constructor() {
         super('MainScene');
@@ -84,6 +93,8 @@ export class MainScene extends Phaser.Scene {
         this.minimap = new Minimap(this, width - 150, height - 150, this.worldState);
         this.minimap.setDepth(10);
 
+        this.createHeartStoneVisual(centerPos);
+
         this.events.on('update', () => {
              const px = Math.floor((this.player.x - this.margin) / this.cellSize);
              const py = Math.floor((this.player.y - this.margin) / this.cellSize);
@@ -123,6 +134,14 @@ export class MainScene extends Phaser.Scene {
             this.tryBuildBeacon();
         });
 
+        this.input.keyboard?.on('keydown-TAB', () => {
+            if (this.scene.isActive('WeaversWatch')) {
+                this.scene.stop('WeaversWatch');
+            } else {
+                this.scene.launch('WeaversWatch', { spiderBot: this.spiderBot });
+            }
+        });
+
         this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
             if (this.scene.isActive('NexusScene')) {
                 console.log('[MainScene] Interaction blocked: NexusScene active.');
@@ -151,6 +170,34 @@ export class MainScene extends Phaser.Scene {
         });
     }
 
+    private createHeartStoneVisual(centerPos: number) {
+        this.heartStoneAura = this.add.circle(centerPos, centerPos, 54, 0x66ddff, 0.14).setDepth(3);
+        this.heartStone = this.add.circle(centerPos, centerPos, 18, 0xcff7ff, 0.92).setDepth(4);
+        this.heartStoneLabel = this.add.text(centerPos, centerPos + 34, 'HEART-STONE', {
+            fontSize: '12px',
+            color: '#cfefff',
+            fontStyle: 'bold'
+        }).setOrigin(0.5).setDepth(4);
+
+        this.updateHeartStoneVisual();
+    }
+
+    private updateHeartStoneVisual() {
+        if (!this.heartStone || !this.heartStoneAura) return;
+
+        const ratio = this.worldState.getHeartStoneHp() / 100;
+        const auraRadius = 24 + (ratio * 36);
+        const auraAlpha = 0.08 + (ratio * 0.22);
+
+        this.heartStoneAura.setRadius(auraRadius);
+        this.heartStoneAura.setFillStyle(0x66ddff, auraAlpha);
+        this.heartStone.setFillStyle(ratio > 0.35 ? 0xcff7ff : 0xffaa88, 0.9);
+
+        if (this.heartStoneLabel) {
+            this.heartStoneLabel.setText(`HEART-STONE ${Math.ceil(this.worldState.getHeartStoneHp())}/100`);
+        }
+    }
+
     private tryBuildBeacon() {
         const px = Math.floor((this.player.x - this.margin) / this.cellSize);
         const py = Math.floor((this.player.y - this.margin) / this.cellSize);
@@ -160,6 +207,11 @@ export class MainScene extends Phaser.Scene {
         const onTunnel = tunnels.find(t => t.r === py && t.c === px);
         if (onTunnel && !(this.worldState as any).isPurified(onTunnel.r, onTunnel.c)) {
             this.deployCombat(px, py);
+            return;
+        }
+
+        if (this.worldState.isBasePerimeterCell(py, px)) {
+            this.tryPlaceFortification(py, px);
             return;
         }
 
@@ -175,6 +227,66 @@ export class MainScene extends Phaser.Scene {
         } else {
             console.log('[MainScene] Insufficient threads or invalid location for Beacon.');
         }
+    }
+
+    private resolveFortificationTypeFromFacing(): FortificationType {
+        const fx = this.player.getFacingX();
+        const fy = this.player.getFacingY();
+
+        if (fy < 0) return 'wall';
+        if (fy > 0) return 'sentryTurret';
+        if (fx < 0) return 'spikePit';
+        if (fx > 0) return 'pit';
+        return this.selectedFortificationType;
+    }
+
+    private tryPlaceFortification(row: number, col: number) {
+        const existing = this.worldState.getStructureAt(row, col);
+        if (existing) {
+            return this.tryRepairFortification(existing);
+        }
+
+        const type = this.resolveFortificationTypeFromFacing();
+        this.selectedFortificationType = type;
+        const fortification = createFortification(type);
+        const inventory = this.worldState.getInventory();
+
+        if (inventory.threads < fortification.threadCost) {
+            console.log('[MainScene] Insufficient threads for base fortification.');
+            return false;
+        }
+
+        const placed = this.worldState.addStructure(fortification.toRecord(row, col));
+        if (!placed) {
+            console.log('[MainScene] A fortification already holds this perimeter sector.');
+            return false;
+        }
+
+        inventory.threads -= fortification.threadCost;
+        console.log(`[MainScene] ${fortification.type} raised at Blue Heron Estates [${row}:${col}].`);
+        this.cameras.main.flash(250, 180, 220, 255);
+        this.renderGrid();
+        return true;
+    }
+
+    private tryRepairFortification(structure: { id: string; hp: number; maxHp: number; repairCost: number; type: string }) {
+        if (structure.hp >= structure.maxHp) {
+            console.log('[MainScene] This fortification is already holding steady.');
+            return false;
+        }
+
+        const inventory = this.worldState.getInventory();
+        if (inventory.threads < structure.repairCost) {
+            console.log('[MainScene] Insufficient threads to repair the fortification.');
+            return false;
+        }
+
+        inventory.threads -= structure.repairCost;
+        this.worldState.repairStructure(structure.id, Math.ceil(structure.maxHp * 0.35));
+        console.log(`[MainScene] ${structure.type} repaired under pressure at Blue Heron Estates.`);
+        this.cameras.main.flash(180, 120, 255, 180);
+        this.renderGrid();
+        return true;
     }
 
     private updateDeepPulse() {
@@ -201,6 +313,11 @@ export class MainScene extends Phaser.Scene {
     }
 
     private executeUnravelling() {
+        const hostManager = this.registry.get('hostManager') as HostManager;
+        if (!this.blightNightActive && hostManager?.shouldTriggerBlightNight()) {
+            this.beginBlightNight();
+        }
+
         const grid = this.worldState.getGrid();
         const beacons = this.worldState.getBeacons();
         const candidates: { r: number, c: number }[] = [];
@@ -235,6 +352,27 @@ export class MainScene extends Phaser.Scene {
         }
     }
 
+    private getBlightNightWaveSize(): number {
+        return Math.max(4, 4 + Math.floor(this.worldState.getWorldAgeMs() / (24 * 60 * 60 * 1000)));
+    }
+
+    private beginBlightNight() {
+        this.blightNightActive = true;
+        this.spawnBlightNightHorde(this.getBlightNightWaveSize());
+    }
+
+    private spawnBlightNightHorde(count: number) {
+        const centerPos = (WorldState.GRID_SIZE * this.cellSize) / 2 + this.margin;
+        const target = { x: centerPos, y: centerPos };
+
+        for (let i = 0; i < count; i++) {
+            const offsetX = ((i % 4) - 1.5) * 60;
+            const offsetY = (Math.floor(i / 4) % 3) * 50;
+            const horde = new BlightNightHorde(this, centerPos + 260 + offsetX, centerPos - 180 + offsetY, target);
+            this.blightNightHorde.push(horde);
+        }
+    }
+
     private isAdjacentToBlight(r: number, c: number): boolean {
         const neighbors = [[r-1, c], [r+1, c], [r, c-1], [r, c+1]];
         for (const [nr, nc] of neighbors) {
@@ -261,6 +399,9 @@ export class MainScene extends Phaser.Scene {
                 enemy.update(time);
             }
         });
+
+        this.blightNightHorde = this.blightNightHorde.filter(enemy => enemy.active);
+        this.blightNightHorde.forEach(enemy => enemy.update());
 
         // Fog of War: Discovery around the active character
         const px = Math.floor((this.player.x - this.margin) / this.cellSize);
@@ -294,6 +435,7 @@ export class MainScene extends Phaser.Scene {
             }
         }
 
+        this.updateHeartStoneVisual();
         this.renderGrid();
     }
 
@@ -322,19 +464,17 @@ export class MainScene extends Phaser.Scene {
         this.events.on('stalker_attack', (enemy: any) => {
             const dist = Phaser.Math.Distance.Between(enemy.x, enemy.y, this.player.x, this.player.y);
             if (dist < 45) {
-                this.player.takeDamage(10);
-                console.log('[MainScene] Weaver Child struck by Soot-Walker.');
+                const incomingDamage = 10;
+                const intercepted = this.spiderBot.checkPreLethalIntercept(this.player.getHealth(), incomingDamage);
+                if (!intercepted) {
+                    this.player.takeDamage(incomingDamage);
+                    console.log('[MainScene] Weaver Child struck by Soot-Walker.');
+                }
             }
         });
 
         this.events.on('player_death', (data: any) => {
             this.syncPlayer(data.x, data.y, true);
-        });
-
-        this.events.on('player_request_stun', (time: number) => {
-            if (this.spiderBot.triggerPanicStun(time)) {
-                console.log('[MainScene] Ancient Light released.');
-            }
         });
 
         this.events.on('panic_stun', (data: any) => {
@@ -354,6 +494,10 @@ export class MainScene extends Phaser.Scene {
                 enemy.setTint(0xffcc00);
                 this.time.delayedCall(100, () => { if (enemy.active) enemy.setTint(0x660066); });
              }
+        });
+
+        this.events.on('enemy_tagged', ({ enemyId }: { enemyId: string }) => {
+            this.worldState.tagEnemy(enemyId);
         });
     }
 
@@ -415,6 +559,35 @@ export class MainScene extends Phaser.Scene {
                     this.gridGraphics!.strokeCircle(x + this.cellSize/2, y + this.cellSize/2, this.cellSize/3);
                     this.gridGraphics!.fillStyle(0xffffff, 0.8);
                     this.gridGraphics!.fillCircle(x + this.cellSize/2, y + this.cellSize/2, this.cellSize/6);
+                }
+
+                const structure = this.worldState.getStructureAt(r, c);
+                if (structure) {
+                    const integrity = Math.max(0.15, structure.hp / structure.maxHp);
+                    if (structure.type === 'wall') {
+                        this.gridGraphics!.lineStyle(4, 0xc9d6df, integrity);
+                        this.gridGraphics!.strokeRect(x + 6, y + 6, this.cellSize - 13, this.cellSize - 13);
+                    } else if (structure.type === 'sentryTurret') {
+                        this.gridGraphics!.lineStyle(3, 0x88f5ff, integrity);
+                        this.gridGraphics!.strokeCircle(x + this.cellSize / 2, y + this.cellSize / 2, this.cellSize / 4);
+                        this.gridGraphics!.fillStyle(0x88f5ff, integrity * 0.7);
+                        this.gridGraphics!.fillCircle(x + this.cellSize / 2, y + this.cellSize / 2, this.cellSize / 7);
+                    } else if (structure.type === 'spikePit') {
+                        this.gridGraphics!.lineStyle(2, 0xffaa44, integrity);
+                        this.gridGraphics!.strokeCircle(x + this.cellSize / 2, y + this.cellSize / 2, this.cellSize / 4);
+                        this.gridGraphics!.lineBetween(x + 10, y + 10, x + this.cellSize - 10, y + this.cellSize - 10);
+                        this.gridGraphics!.lineBetween(x + this.cellSize - 10, y + 10, x + 10, y + this.cellSize - 10);
+                    } else if (structure.type === 'pit') {
+                        this.gridGraphics!.fillStyle(0x111111, integrity);
+                        this.gridGraphics!.fillCircle(x + this.cellSize / 2, y + this.cellSize / 2, this.cellSize / 4);
+                    }
+                }
+
+                const center = Math.floor(WorldState.GRID_SIZE / 2);
+                const isBaseCell = r >= center - 2 && r <= center + 1 && c >= center - 2 && c <= center + 1;
+                if (isBaseCell) {
+                    this.gridGraphics!.lineStyle(2, 0x88ddff, 0.95);
+                    this.gridGraphics!.strokeRect(x + 2, y + 2, this.cellSize - 5, this.cellSize - 5);
                 }
 
                 // Render Tunnels (Nexus Points)
@@ -490,5 +663,12 @@ export class MainScene extends Phaser.Scene {
             this.cameras.main.centerOn(x, y);
         }
     }
-}
 
+    public getBlightNightHorde() {
+        return this.blightNightHorde;
+    }
+
+    public getBlightNightActive() {
+        return this.blightNightActive;
+    }
+}

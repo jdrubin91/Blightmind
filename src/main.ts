@@ -3,7 +3,9 @@ import { BootScene } from './scenes/BootScene';
 import { MainScene } from './scenes/MainScene';
 import { CombatScene } from './scenes/CombatScene';
 import { NexusScene } from './scenes/NexusScene';
+import { DungeonScene } from './scenes/DungeonScene';
 import { NetworkManager } from './network/NetworkManager';
+import { WeaversWatch } from './ui/WeaversWatch';
 
 const config: Phaser.Types.Core.GameConfig = {
     type: Phaser.AUTO,
@@ -21,7 +23,7 @@ const config: Phaser.Types.Core.GameConfig = {
             height: 4400
         }
     },
-    scene: [BootScene, MainScene, CombatScene, NexusScene],
+    scene: [BootScene, MainScene, CombatScene, NexusScene, DungeonScene, WeaversWatch],
     input: { gamepad: true }
 };
 
@@ -38,4 +40,3 @@ async function initGame() {
 }
 
 initGame();
-

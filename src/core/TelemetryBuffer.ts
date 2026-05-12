@@ -1,4 +1,4 @@
-import { DamageType, DamageTelemetry } from '../types';
+import { DamageTelemetry } from '../types';
 
 /**
  * TelemetryBuffer (Adaptive Intelligence)

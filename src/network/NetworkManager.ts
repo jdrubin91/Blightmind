@@ -1,53 +1,63 @@
-import { insertCoin, isHost, myPlayer, onPlayerJoin, getState, setState } from 'playroomkit';
+type WorldStateListener = (data: unknown) => void;
+type PlayerPosListener = (playerId: string, data: { x: number; y: number; timestamp: number }) => void;
 
 /**
- * NetworkManager (Multiplayer Synchronization)
- * 
- * Uses Playroom Kit to sync game state between the host and guest players.
- * For Phase 1, we stub this out correctly so the UI can transition seamlessly
- * to real co-op later.
+ * GunAdapter-compatible local fallback.
+ *
+ * This replaces the stale Playroom-only integration with a namespaced,
+ * session-aware API surface that can later be backed by Gun.js without
+ * changing callers again.
  */
 export class NetworkManager {
-    public static async initialize() {
-        console.log('[Network] Handshaking with Playroom...');
-        
-        // Timeout after 2 seconds to prevent black screen if playroom fails
-        const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Playroom Timeout')), 2000));
-        
-        try {
-            await Promise.race([
-                insertCoin({
-                    skipLobby: true,
-                    gameId: 'blightmind-demo-91'
-                }),
-                timeout
-            ]);
-            console.log('[Network] Playroom Session Active.', isHost() ? '(Host)' : '(Guest)');
-        } catch (e) {
-            console.warn('[Network] Playroom skipped (Offline Mode):', e);
-        }
-    }
+    private static sessionId = 'offline-session';
+    private static playerId = 'offline-player';
+    private static worldState: unknown = null;
+    private static playerPositions = new Map<string, { x: number; y: number; timestamp: number }>();
+    private static worldListeners = new Set<WorldStateListener>();
+    private static playerListeners = new Set<PlayerPosListener>();
 
+    public static async initialize(sessionId: string = 'offline-session') {
+        this.sessionId = sessionId;
+        console.log(`[Network] Local mesh fallback active at blightmind/${this.sessionId}.`);
+    }
 
     public static isHost(): boolean {
-        return isHost();
+        return true;
     }
 
-    public static broadcastGridState(state: any) {
-        if (isHost()) {
-            setState('world_grid', state, true);
+    public static me(): string {
+        return this.playerId;
+    }
+
+    public static setWorldState(data: unknown) {
+        this.worldState = data;
+        this.worldListeners.forEach(listener => listener(data));
+    }
+
+    public static onWorldState(callback: WorldStateListener): () => void {
+        this.worldListeners.add(callback);
+        if (this.worldState !== null) {
+            callback(this.worldState);
         }
+        return () => this.worldListeners.delete(callback);
     }
 
-    public static onGridUpdate(callback: (state: any) => void) {
-        onPlayerJoin(() => {
-            const state = getState('world_grid');
-            if (state) callback(state);
-        });
+    public static setPlayerPos(id: string, x: number, y: number, timestamp: number = Date.now()) {
+        const next = { x, y, timestamp };
+        this.playerPositions.set(id, next);
+        this.playerListeners.forEach(listener => listener(id, next));
     }
 
-    public static me() {
-        const player = myPlayer();
-        return player ? player.id : 'offline-player';
+    public static onPlayerPos(callback: PlayerPosListener): () => void {
+        this.playerListeners.add(callback);
+        this.playerPositions.forEach((value, key) => callback(key, value));
+        return () => this.playerListeners.delete(callback);
+    }
+
+    public static getNamespacePath(scope: 'world' | 'players', playerId?: string): string {
+        if (scope === 'world') {
+            return `blightmind/${this.sessionId}/world`;
+        }
+        return `blightmind/${this.sessionId}/players/${playerId ?? this.playerId}`;
     }
 }

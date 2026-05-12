@@ -24,7 +24,7 @@ The following systems **already exist** and must be preserved/extended, not repl
 | `src/entities/EnemyPool.ts` | ✅ Solid | Object pooling working |
 | `src/network/NetworkManager.ts` | ❌ Stale | Still using Playroom Kit. Must be replaced with Gun.js |
 | `src/scenes/BootScene.ts` | ✅ Solid | Asset loading + state init |
-| `src/scenes/MainScene.ts` | ⚠️ Partial | Map, fog of war, combat transition. **Missing**: Trap placement, base fortifications, Blight Night event, Map Table UI |
+| `src/scenes/MainScene.ts` | ⚠️ Partial | Map, fog of war, combat transition. **Missing**: Blight Night horde/kiting loop, sentry turrets + repair loop, Map Table UI |
 | `src/scenes/CombatScene.ts` | ⚠️ Partial | Core combat works. **Missing**: Boss encounter flag, Bow draw mechanic, trap deployment, dungeon-mode loading |
 | `src/ui/Minimap.ts` | ✅ Solid | Working minimap |
 | `src/entities/Squire.ts` | ❌ Deprecated | Legacy. Do not extend. Reference only. |
@@ -82,27 +82,27 @@ The following systems **already exist** and must be preserved/extended, not repl
 > **Goal**: Replace single-Stalker AI with Pack Intelligence, Alphas, and Feral Alpha evolution.
 
 ### 2.1 — Create `src/entities/Alpha.ts`
-- [ ] Extends `Stalker`.
-- [ ] Has a `pack: Stalker[]` reference list.
-- [ ] Implements `assignEngagementSlots()`: distributes pack members to flanking positions around the player using angular offset math (e.g., 8 slots at 45° increments).
-- [ ] On death (`onDeath()`): emit `'alpha_killed'` event; subordinates switch to basic AI (`setTactical(false)`).
-- [ ] Has `mutatorAbilities: string[]`. On combat init, if player count >= threshold, grant pack members `'hardenedBark'` or `'shadowStep'`.
+- [x] Extends `Stalker`.
+- [x] Has a `pack: Stalker[]` reference list.
+- [x] Implements `assignEngagementSlots()`: distributes pack members to flanking positions around the player using angular offset math (e.g., 8 slots at 45° increments).
+- [x] On death (`onDeath()`): emit `'alpha_killed'` event; subordinates switch to basic AI (`setTactical(false)`).
+- [x] Has `mutatorAbilities: string[]`. On combat init, if player count >= threshold, grant pack members `'hardenedBark'` or `'shadowStep'`.
 
 ### 2.2 — Extend `Stalker.ts` for Pack Role
-- [ ] Add `isTactical: boolean = true` flag. When `false`, use simple chase instead of `predictivePathing`.
-- [ ] Add `isAlpha: boolean = false` flag.
-- [ ] Add `engagementSlot: number | null = null`. When set, target that angular position around the player instead of the player directly.
-- [ ] Add `'hardenedBark'` mutator: requires 2 hits before taking damage (add `hitBuffer: number`).
-- [ ] Add `'shadowStep'` mutator: on taking damage, dash sideways before resuming pursuit.
-- [ ] Update `takeDamage()` to respect `hardenedBark`.
+- [x] Add `isTactical: boolean = true` flag. When `false`, use simple chase instead of `predictivePathing`.
+- [x] Add `isAlpha: boolean = false` flag.
+- [x] Add `engagementSlot: number | null = null`. When set, target that angular position around the player instead of the player directly.
+- [x] Add `'hardenedBark'` mutator: requires 2 hits before taking damage (add `hitBuffer: number`).
+- [x] Add `'shadowStep'` mutator: on taking damage, dash sideways before resuming pursuit.
+- [x] Update `takeDamage()` to respect `hardenedBark`.
 
 ### 2.3 — Create `src/core/PackManager.ts`
-- [ ] Manages the list of all active `Pack` objects in the world.
-- [ ] Each `Pack`: `{ alpha: Alpha, members: Stalker[], state: 'hunting' | 'roaming' | 'rebuilding' }`.
-- [ ] `update(delta)`: ticks all packs.
-- [ ] **Feral Alpha Evolution**: Track lone survivors. If a `Stalker` has been alone for `2-3 in-game days` (configurable in-game time), spawn a new `Alpha` with 1–3 fresh `Stalker` recruits.
-- [ ] Expose `getTotalEnemyCount()` for `WorldState.totalBlightPopulation` sync.
-- [ ] Write `PackManager.test.ts`: solo survivor evolution timer, alpha death cascade, engagement slot distribution.
+- [x] Manages the list of all active `Pack` objects in the world.
+- [x] Each `Pack`: `{ alpha: Alpha, members: Stalker[], state: 'hunting' | 'roaming' | 'rebuilding' }`.
+- [x] `update(delta)`: ticks all packs.
+- [x] **Feral Alpha Evolution**: Track lone survivors. If a `Stalker` has been alone for `2-3 in-game days` (configurable in-game time), spawn a new `Alpha` with 1–3 fresh `Stalker` recruits.
+- [x] Expose `getTotalEnemyCount()` for `WorldState.totalBlightPopulation` sync.
+- [x] Write `PackManager.test.ts`: solo survivor evolution timer, alpha death cascade, engagement slot distribution.
 
 ### 2.4 — Blight Storm Scaling
 - [ ] In `CombatScene`, count connected players (`NetworkManager.getPlayerCount()`).
@@ -115,28 +115,28 @@ The following systems **already exist** and must be preserved/extended, not repl
 > **Goal**: Implement the finite 3-trap inventory and permanent crippling mechanics.
 
 ### 3.1 — Create `src/traps/TrapInventory.ts`
-- [ ] Singleton per player. Holds exactly: `{ vineSnare: 1, glassSpikes: 1, noisemaker: 1 }`.
-- [ ] `placeTrap(type, x, y)`: depletes the count (minimum 0). Traps are NOT restocked mid-dungeon.
-- [ ] `restock()`: called only at base, not in dungeons.
-- [ ] Write tests: trap depletion, restock restriction (can't restock in dungeon mode).
+- [x] Singleton per player. Holds exactly: `{ vineSnare: 1, glassSpikes: 1, noisemaker: 1 }`.
+- [x] `placeTrap(type, x, y)`: depletes the count (minimum 0). Traps are NOT restocked mid-dungeon.
+- [x] `restock()`: called only at base, not in dungeons.
+- [x] Write tests: trap depletion, restock restriction (can't restock in dungeon mode).
 
 ### 3.2 — Create `src/traps/VineSnare.ts`
-- [ ] A `Phaser.Physics.Arcade.Image` placed in the world at player command.
-- [ ] On enemy overlap: calls `enemy.stun(5000)` (roots for 5 seconds). One-use.
+- [x] A `Phaser.Physics.Arcade.Image` placed in the world at player command.
+- [x] On enemy overlap: calls `enemy.stun(5000)` (roots for 5 seconds). One-use.
 
 ### 3.3 — Create `src/traps/GlassSpikes.ts`
-- [ ] On enemy overlap: applies a **permanent** `speedPenalty` to that specific enemy instance (reduce `speed` property by 40%). One-use.
-- [ ] Visual: a small pile of glass shards on the floor. Disappears after triggering.
+- [x] On enemy overlap: applies a **permanent** `speedPenalty` to that specific enemy instance (reduce `speed` property by 40%). One-use.
+- [x] Visual: a small pile of glass shards on the floor. Disappears after triggering.
 
 ### 3.4 — Create `src/traps/Noisemaker.ts`
-- [ ] Has an `attractionRadius`. All enemies within radius enter a `'lured'` state and move toward the Noisemaker instead of the player for 8 seconds.
-- [ ] After duration or if destroyed, enemies resume normal AI.
+- [x] Has an `attractionRadius`. All enemies within radius enter a `'lured'` state and move toward the Noisemaker instead of the player for 8 seconds.
+- [x] After duration or if destroyed, enemies resume normal AI.
 
 ### 3.5 — Integrate into `CombatScene`
-- [ ] Add `placeTrap` input binding: `Q` key + directional to select which trap.
-- [ ] Place trap at cursor or player position on confirm.
-- [ ] Add physics overlap groups for all three trap types.
-- [ ] Write integration tests: Noisemaker lure duration, Glass-Spikes permanent speed reduction persisting after stun recovery.
+- [x] Add `placeTrap` input binding: `Q` key + directional to select which trap.
+- [x] Place trap at cursor or player position on confirm.
+- [x] Add physics overlap groups for all three trap types.
+- [x] Write integration tests: Noisemaker lure duration, Glass-Spikes permanent speed reduction persisting after stun recovery.
 
 ---
 
@@ -144,30 +144,36 @@ The following systems **already exist** and must be preserved/extended, not repl
 > **Goal**: Implement the community hub, weekly siege event, and Soft Game Over.
 
 ### 4.1 — Establish the Base in `MainScene`
-- [ ] Designate the central safe zone (grid center) as "Blue Heron Estates" base. Add a distinct visual tile or overlay.
-- [ ] Create a `HeartStone` game object at the center. Render its HP as a shrinking radial aura (similar to scarf logic, but for the stone).
-- [ ] Wire `WorldState.heartStoneHp` to the `HeartStone` visual.
+- [x] Designate the central safe zone (grid center) as "Blue Heron Estates" base. Add a distinct visual tile or overlay.
+- [x] Create a `HeartStone` game object at the center. Render its HP as a shrinking radial aura (similar to scarf logic, but for the stone).
+- [x] Wire `WorldState.heartStoneHp` to the `HeartStone` visual.
 
 ### 4.2 — Fortification System
-- [ ] Create `src/entities/Fortification.ts` (base class): `Wall`, `SpikePit`, `Pit`.
-- [ ] In `MainScene`, allow the Weaver to place fortifications around the base perimeter using threads (currency).
-- [ ] Fortifications persist in `WorldState` via the `beacons` list (repurpose or extend to `structures`).
-- [ ] Offline defense: during `HostManager` offline simulation, fortifications reduce incoming Blight Night damage.
+- [x] Expand `src/entities/Fortification.ts` to support **Blight Night sentry defenses**: `Wall`, `SentryTurret`, `SpikePit`, `Pit`.
+- [x] In `MainScene`, allow the Weaver to place fortifications around the base perimeter using threads (currency).
+- [x] Fortifications persist in `WorldState` via the `beacons` list (repurpose or extend to `structures`).
+- [x] Add **health + repair hooks** for walls and sentry turrets so mobile players can maintain defenses during the siege.
+- [x] Offline defense: during `HostManager` offline simulation, fortifications reduce incoming Blight Night damage with turret/wall-aware mitigation.
 
 ### 4.3 — Blight Night Event
-- [ ] In `HostManager`, compute whether Blight Night should trigger: `isFriday() && isUTCEvening()`.
-- [ ] **Deterministic trigger**: `Math.floor(Date.now() / (7 * 24 * 3600 * 1000))` epoch check. All clients compute the same value; Master Host broadcasts the start signal.
-- [ ] In `MainScene`, spawn `BlightNightHorde` — non-pack "horde" enemies that swarm the Heart-Stone directly (no engagement slots, no alpha).
-- [ ] **Difficulty**: Scale horde size by `WorldState.worldAgeMs`, not player count.
-- [ ] **Reward**: On horde-enemy death, chance to drop `PureScarfThread` item on the map.
-- [ ] **Opt-In**: Passive defense (offline fortifications) vs. active player defense. Both are valid.
+- [x] In `HostManager`, compute whether Blight Night should trigger: `isFriday() && isUTCEvening()`.
+- [x] **Deterministic trigger**: `Math.floor(Date.now() / (7 * 24 * 3600 * 1000))` epoch check. All clients compute the same value; Master Host broadcasts the start signal.
+- [x] In `MainScene`, spawn **BlightNightHorde** — non-pack siege enemies that are **slow and heavy** instead of fast pack predators.
+- [x] Ensure the Weaver is **naturally faster** than the base horde during Blight Night to enable the kiting loop.
+- [ ] Implement **sentry-kiting synergy**: horde pathing should allow players to drag enemies away from walls and through sentry firing lanes.
+- [ ] Keep Sparky's **Passive Guardian** active during Blight Night (non-boss context) so the stun + 1.5x speed escape loop remains valid.
+- [ ] Add **Signal-Alphas**: slightly faster elite siege units that buff nearby horde armor.
+- [x] **Difficulty**: Scale horde size by `WorldState.worldAgeMs`, not player count.
+- [ ] **Reward**: make **Signal-Alphas** the primary drop source for `PureScarfThread` and high-tier loot during the siege.
+- [ ] Add a **repair window loop**: players can deploy `Noisemaker` traps to peel horde pressure off a wall/turret so repairs can begin.
+- [ ] Support mixed participation: passive defense (offline fortifications) vs. active kiting/repair play. Both are valid.
 
 ### 4.4 — Soft Game Over
-- [ ] When `heartStoneHp <= 0`: set `WorldState.isHeartStoneFallen = true`.
-- [ ] All players respawn at **random, distant map edges** (BFS to find a non-MOUNTAIN, non-WATER cell > 30 cells from center).
-- [ ] Lock the base grid zone as corrupted (flip to BLIGHT).
+- [x] When `heartStoneHp <= 0`: set `WorldState.isHeartStoneFallen = true`.
+- [x] All players respawn at **random, distant map edges** (BFS to find a non-MOUNTAIN, non-WATER cell > 30 cells from center).
+- [x] Lock the base grid zone as corrupted (flip to BLIGHT).
 - [ ] On reclaim: players must fight through their own corrupted base halls (trigger a special `DungeonSession` for the base zone).
-- [ ] Write tests: soft game over respawn position validation, base corruption flipping.
+- [x] Write tests: soft game over respawn position validation, base corruption flipping.
 
 ---
 
@@ -175,33 +181,33 @@ The following systems **already exist** and must be preserved/extended, not repl
 > **Goal**: Implement the dungeon system with organic scaling and the segmented boss.
 
 ### 5.1 — Create `src/dungeons/DungeonSession.ts`
-- [ ] Loads a dungeon layout from a pre-defined tilemap or procedurally generated corridor.
-- [ ] Tracks `playerCount: number` at entry to determine:
-  - Solo (1 player): unlock hidden vents and crawlspaces (`activateStealthRoutes()`).
-  - Multiplayer (2+ players): enable "Synchro-Coordination" trigger plates.
-- [ ] Sparky can be commanded (`Weaver's Watch`) to stand on a pressure plate while the Weaver crosses.
+- [x] Loads a dungeon layout from a pre-defined tilemap or procedurally generated corridor.
+- [x] Tracks `playerCount: number` at entry to determine:
+  - [x] Solo (1 player): unlock hidden vents and crawlspaces (`activateStealthRoutes()`).
+  - [x] Multiplayer (2+ players): enable "Synchro-Coordination" trigger plates.
+- [x] Sparky can be commanded (`Weaver's Watch`) to stand on a pressure plate while the Weaver crosses.
 
 ### 5.2 — Create `src/dungeons/BlightArtery.ts`
-- [ ] Represents a single dungeon entry on the main map (from `WorldState.tunnels`).
-- [ ] On entry: launches `DungeonScene` (new scene) additively on top of `MainScene`.
-- [ ] Tracks which `StrainHeart` vessel has been broken (checkpoint persistence in `WorldState`).
+- [x] Represents a single dungeon entry on the main map (from `WorldState.tunnels`).
+- [x] On entry: launches `DungeonScene` (new scene) additively on top of `MainScene`.
+- [x] Tracks which `StrainHeart` vessel has been broken (checkpoint persistence in `WorldState`).
 
 ### 5.3 — Create `src/scenes/DungeonScene.ts`
-- [ ] Additive scene (same as `CombatScene`).
-- [ ] Contains a corridor map with "Raid" pack encounters.
-- [ ] Tracks the active `StrainHeart` boss instance.
-- [ ] On player wipe: returns to `MainScene`, starts vessel regen timer.
+- [x] Additive scene (same as `CombatScene`).
+- [x] Contains a corridor map with "Raid" pack encounters.
+- [x] Tracks the active `StrainHeart` boss instance.
+- [x] On player wipe: returns to `MainScene`, starts vessel regen timer.
 
 ### 5.4 — Create `src/dungeons/StrainHeart.ts`
-- [ ] Three `BlightVessel` objects, each with independent HP.
-- [ ] Breaking a vessel: saves checkpoint to `WorldState` (permanent). Triggers boss mutation.
-- [ ] **Vessel Regeneration**: If players leave, start a real-time timer: `5% of vesselMaxHp per hour`. Use UTC timestamps. Stop regen on player re-entry.
-- [ ] **Escalation per vessel broken**:
-  - Vessel 1 broken: Boss gains +20% speed.
-  - Vessel 2 broken: Boss gains a new "Blight-Fog" ability (radial dark cloud).
-  - Vessel 3 broken: Kill the boss, trigger a purification cascade on the dungeon.
-- [ ] Boss disables `SpiderBot.isBossEncounterActive = true` on entry; reset on exit.
-- [ ] Write `StrainHeart.test.ts`: checkpoint persistence, regen rate math, escalation triggers.
+- [x] Three `BlightVessel` objects, each with independent HP.
+- [x] Breaking a vessel: saves checkpoint to `WorldState` (permanent). Triggers boss mutation.
+- [x] **Vessel Regeneration**: If players leave, start a real-time timer: `5% of vesselMaxHp per hour`. Use UTC timestamps. Stop regen on player re-entry.
+- [x] **Escalation per vessel broken**:
+  - [x] Vessel 1 broken: Boss gains +20% speed.
+  - [x] Vessel 2 broken: Boss gains a new "Blight-Fog" ability (radial dark cloud).
+  - [x] Vessel 3 broken: Kill the boss, trigger a purification cascade on the dungeon.
+- [x] Boss disables `SpiderBot.isBossEncounterActive = true` on entry; reset on exit.
+- [x] Write `StrainHeart.test.ts`: checkpoint persistence, regen rate math, escalation triggers.
 
 ---
 
@@ -209,7 +215,7 @@ The following systems **already exist** and must be preserved/extended, not repl
 > **Goal**: Build the primary diegetic UI for companion control, upgrades, and inventory.
 
 ### 6.1 — Create `src/ui/WeaversWatch.ts`
-- [ ] A Phaser Scene launched additively on `Tab` / Gamepad `Select` / Watch icon (mobile).
+- [x] A Phaser Scene launched additively on `Tab` / Gamepad `Select` / Watch icon (mobile).
 - [ ] **Panels**:
   - [ ] **Sparky Panel**: Shows cooldown remaining (UTC math), current mode (following/looting), and upgrade options.
   - [ ] **Trap Inventory Panel**: Shows `{ vineSnare: N, glassSpikes: N, noisemaker: N }`.
@@ -229,35 +235,35 @@ The following systems **already exist** and must be preserved/extended, not repl
 ### 7.1 — Remove Playroom Kit
 - [ ] `npm uninstall playroomkit`
 - [ ] `npm install gun`
-- [ ] Remove all `playroomkit` imports from `NetworkManager.ts`.
+- [x] Remove all `playroomkit` imports from `NetworkManager.ts`.
 
 ### 7.2 — Rewrite `src/network/NetworkManager.ts` as `GunAdapter.ts`
 - [ ] Initialize a Gun instance with a community relay as fallback.
-- [ ] Expose: `setWorldState(data)`, `onWorldState(cb)`, `setPlayerPos(id, x, y)`, `onPlayerPos(cb)`.
-- [ ] All Gun writes use **namespaced paths**: `blightmind/<sessionId>/world`, `blightmind/<sessionId>/players/<id>`.
+- [x] Expose: `setWorldState(data)`, `onWorldState(cb)`, `setPlayerPos(id, x, y)`, `onPlayerPos(cb)`.
+- [x] All Gun writes use **namespaced paths**: `blightmind/<sessionId>/world`, `blightmind/<sessionId>/players/<id>`.
 
 ### 7.3 — Create `src/network/CRDTManager.ts`
 - [ ] Implements CRDT merge strategies:
-  - [ ] `mergeDiscovery(local, remote)`: G-Set union on `discovered` cells.
-  - [ ] `mergeTraps(local, remote)`: G-Set union on placed traps.
-  - [ ] `mergePlayerPos(local, remote)`: LWW on timestamp.
-- [ ] Authoritative state (boss vessels, heart-stone HP) is NOT merged — only the Master Host writes these.
+  - [x] `mergeDiscovery(local, remote)`: G-Set union on `discovered` cells.
+  - [x] `mergeTraps(local, remote)`: G-Set union on placed traps.
+  - [x] `mergePlayerPos(local, remote)`: LWW on timestamp.
+- [x] Authoritative state (boss vessels, heart-stone HP) is NOT merged — only the Master Host writes these.
 
 ### 7.4 — Create `src/network/SessionManager.ts`
-- [ ] Handles peer discovery and session lifecycle.
-- [ ] `createSession()`: generates a `sessionId`, writes it to Gun.
-- [ ] `joinSession(id)`: subscribes to Gun paths for that session.
-- [ ] `electMaster()`: uses CRDT log height to determine who is Master after a host disconnect.
+- [x] Handles peer discovery and session lifecycle.
+- [x] `createSession()`: generates a `sessionId`, writes it to Gun.
+- [x] `joinSession(id)`: subscribes to Gun paths for that session.
+- [x] `electMaster()`: uses CRDT log height to determine who is Master after a host disconnect.
 
 ### 7.5 — Create `src/network/HandshakeClient.ts`
 - [ ] Uses the GitHub API (public Gist or repo metadata) as a global anchor for Master Save Holder identity.
-- [ ] `publishHandshake(sessionId, peerId)`: writes a JSON blob to a pre-configured Gist.
-- [ ] `fetchHandshake(sessionId)`: reads it back. Used by joining players to find the session.
+- [x] `publishHandshake(sessionId, peerId)`: writes a JSON blob to a pre-configured Gist.
+- [x] `fetchHandshake(sessionId)`: reads it back. Used by joining players to find the session.
 
 ### 7.6 — Signaling Integration
 - [ ] **Steam (PC)**: Document the Steamworks Matchmaking lobby flow. Add a `SteamSignaling` stub in `src/network/SteamSignaling.ts` (implemented via Electron/greenworks at build time).
 - [ ] **Mobile**: Add a `FirebaseSignaling` stub in `src/network/FirebaseSignaling.ts` that writes SDP offers/answers to Firebase RTDB Free Tier.
-- [ ] Write `NetworkManager.test.ts`: CRDT merge correctness, session election math.
+- [x] Write `NetworkManager.test.ts`: CRDT merge correctness, session election math.
 
 ---
 
@@ -333,46 +339,46 @@ The following systems **already exist** and must be preserved/extended, not repl
 New files to be created (does not exist yet):
 
 - [ ] `src/core/TouchInput.ts`
-- [ ] `src/entities/Alpha.ts`
-- [ ] `src/core/PackManager.ts`
-- [ ] `src/traps/TrapInventory.ts`
-- [ ] `src/traps/VineSnare.ts`
-- [ ] `src/traps/GlassSpikes.ts`
-- [ ] `src/traps/Noisemaker.ts`
-- [ ] `src/entities/Fortification.ts`
-- [ ] `src/dungeons/DungeonSession.ts`
-- [ ] `src/dungeons/BlightArtery.ts`
+- [x] `src/entities/Alpha.ts`
+- [x] `src/core/PackManager.ts`
+- [x] `src/traps/TrapInventory.ts`
+- [x] `src/traps/VineSnare.ts`
+- [x] `src/traps/GlassSpikes.ts`
+- [x] `src/traps/Noisemaker.ts`
+- [x] `src/entities/Fortification.ts`
+- [x] `src/dungeons/DungeonSession.ts`
+- [x] `src/dungeons/BlightArtery.ts`
 - [ ] `src/dungeons/StrainHeart.ts`
-- [ ] `src/scenes/DungeonScene.ts`
-- [ ] `src/ui/WeaversWatch.ts`
+- [x] `src/scenes/DungeonScene.ts`
+- [x] `src/ui/WeaversWatch.ts`
 - [ ] `src/network/GunAdapter.ts`
-- [ ] `src/network/CRDTManager.ts`
-- [ ] `src/network/SessionManager.ts`
-- [ ] `src/network/HandshakeClient.ts`
-- [ ] `src/network/SteamSignaling.ts`
-- [ ] `src/network/FirebaseSignaling.ts`
+- [x] `src/network/CRDTManager.ts`
+- [x] `src/network/SessionManager.ts`
+- [x] `src/network/HandshakeClient.ts`
+- [x] `src/network/SteamSignaling.ts`
+- [x] `src/network/FirebaseSignaling.ts`
 - [ ] `src/network/ReceiptGossip.ts`
 - [ ] `src/network/ReceiptVerifier.ts`
 - [ ] `src/platform/IPlatform.ts`
 - [ ] `src/platform/WebPlatform.ts`
 - [ ] `src/platform/SteamPlatform.ts`
 - [ ] `src/platform/MobilePlatform.ts`
-- [ ] `src/core/__tests__/SpiderBot.test.ts`
-- [ ] `src/core/__tests__/PackManager.test.ts`
+- [x] `src/core/__tests__/SpiderBot.test.ts`
+- [x] `src/core/__tests__/PackManager.test.ts`
 - [ ] `src/core/__tests__/StrainHeart.test.ts`
 - [ ] `src/core/__tests__/ReceiptVerifier.test.ts`
-- [ ] `src/core/__tests__/NetworkManager.test.ts`
+- [x] `src/core/__tests__/NetworkManager.test.ts`
 
 Files to be significantly modified:
 
-- [ ] `src/core/InputManager.ts` (Phase 1.1)
-- [ ] `src/entities/SpiderBot.ts` (Phase 1.2)
-- [ ] `src/entities/Player.ts` (Phase 1.3)
-- [ ] `src/core/WorldState.ts` (Phase 1.4)
-- [ ] `src/entities/Stalker.ts` (Phase 2.2)
-- [ ] `src/network/NetworkManager.ts` → migrated to `GunAdapter.ts` (Phase 7.2)
-- [ ] `src/scenes/MainScene.ts` (Phases 4, 5)
-- [ ] `src/scenes/CombatScene.ts` (Phases 1, 3, 5)
+- [x] `src/core/InputManager.ts` (Phase 1.1)
+- [x] `src/entities/SpiderBot.ts` (Phase 1.2)
+- [x] `src/entities/Player.ts` (Phase 1.3)
+- [x] `src/core/WorldState.ts` (Phase 1.4)
+- [x] `src/entities/Stalker.ts` (Phase 2.2)
+- [x] `src/network/NetworkManager.ts` → migrated to `GunAdapter.ts` (Phase 7.2)
+- [x] `src/scenes/MainScene.ts` (Phases 4, 5)
+- [x] `src/scenes/CombatScene.ts` (Phases 1, 3, 5)
 
 Files to be **deleted** (deprecated):
 

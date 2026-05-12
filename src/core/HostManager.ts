@@ -1,5 +1,6 @@
 import { WorldState } from './WorldState';
 import { Owner, TerritoryCell, WorldStateData } from '../types';
+import { FortificationType } from '../entities/Fortification';
 
 /**
  * HostManager (Logical Source of Truth)
@@ -26,6 +27,7 @@ export class HostManager {
         const lastSaved = this.worldState.getLastSaved();
         const elapsedMs = now - lastSaved;
         const elapsedHours = elapsedMs / (1000 * 60 * 60);
+        this.worldState.advanceWorldAge(Math.max(0, elapsedMs));
 
         // Simulation Rate: 1 cell reclaimed per 6 hours (offline)
         if (elapsedHours >= 6) {
@@ -135,7 +137,16 @@ export class HostManager {
             grid: newGrid,
             lastSaved: oldData.lastSaved,
             telemetry: oldData.telemetry,
-            inventory: oldData.inventory || { supplies: 0, relics: 0 }
+            inventory: oldData.inventory || { threads: 0, relics: 0 },
+            beacons: oldData.beacons || [],
+            structures: oldData.structures || [],
+            tunnels: oldData.tunnels || newState.getTunnels(),
+            purifiedZones: oldData.purifiedZones || [],
+            heartStoneHp: oldData.heartStoneHp ?? 100,
+            isHeartStoneFallen: oldData.isHeartStoneFallen ?? false,
+            totalBlightPopulation: oldData.totalBlightPopulation ?? newGrid.flat().filter(cell => cell.owner === Owner.BLIGHT).length,
+            taggedEnemyIds: oldData.taggedEnemyIds || [],
+            worldAgeMs: oldData.worldAgeMs ?? 0
         };
     }
 
@@ -144,5 +155,39 @@ export class HostManager {
         const data = JSON.stringify(this.worldState.serialize());
         localStorage.setItem(HostManager.STORAGE_KEY, data);
         console.log('[HostManager] World State Saved to local persistence.');
+    }
+
+    public getBlightNightEpoch(now: number = Date.now()): number {
+        return Math.floor(now / (7 * 24 * 3600 * 1000));
+    }
+
+    public isFridayUtc(date: Date = new Date()): boolean {
+        return date.getUTCDay() === 5;
+    }
+
+    public isUTCEvening(date: Date = new Date()): boolean {
+        const hour = date.getUTCHours();
+        return hour >= 18 && hour <= 23;
+    }
+
+    public shouldTriggerBlightNight(now: number = Date.now()): boolean {
+        const date = new Date(now);
+        return this.isFridayUtc(date) && this.isUTCEvening(date);
+    }
+
+    public calculateFortificationMitigation(incomingDamage: number): number {
+        const mitigationByType: Record<FortificationType, number> = {
+            wall: 8,
+            sentryTurret: 10,
+            spikePit: 5,
+            pit: 3
+        };
+
+        const totalMitigation = this.worldState.getStructures().reduce((sum, structure) => {
+            if (structure.hp <= 0) return sum;
+            return sum + mitigationByType[structure.type];
+        }, 0);
+
+        return Math.max(0, incomingDamage - totalMitigation);
     }
 }

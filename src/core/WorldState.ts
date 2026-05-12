@@ -1,4 +1,5 @@
 import { Owner, TerritoryCell, WorldStateData, DamageTelemetry } from '../types';
+import { FortificationRecord } from '../entities/Fortification';
 
 /**
  * WorldState (Data Layer)
@@ -15,6 +16,7 @@ export class WorldState {
     private lastSaved: number = Date.now();
     private inventory = { threads: 0, relics: 0 };
     private beacons: { r: number, c: number }[] = [];
+    private structures: FortificationRecord[] = [];
     private tunnels: { r: number, c: number }[] = [];
     private purifiedZones: { r: number, c: number }[] = [];
     private telemetry: DamageTelemetry = {
@@ -142,7 +144,44 @@ export class WorldState {
     }
 
     public getBeacons() { return this.beacons; }
+    public getStructures() { return this.structures; }
     public getTunnels() { return this.tunnels; }
+
+    public addStructure(structure: FortificationRecord): boolean {
+        if (this.structures.some(existing => existing.id === structure.id || (existing.r === structure.r && existing.c === structure.c))) {
+            return false;
+        }
+
+        this.structures.push(structure);
+        return true;
+    }
+
+    public getStructureAt(r: number, c: number): FortificationRecord | null {
+        return this.structures.find(structure => structure.r === r && structure.c === c) ?? null;
+    }
+
+    public damageStructure(id: string, amount: number): FortificationRecord | null {
+        const structure = this.structures.find(existing => existing.id === id);
+        if (!structure) return null;
+
+        structure.hp = Math.max(0, structure.hp - amount);
+        return structure;
+    }
+
+    public repairStructure(id: string, amount: number): FortificationRecord | null {
+        const structure = this.structures.find(existing => existing.id === id);
+        if (!structure) return null;
+
+        structure.hp = Math.min(structure.maxHp, structure.hp + amount);
+        return structure;
+    }
+
+    public isBasePerimeterCell(r: number, c: number): boolean {
+        const center = Math.floor(WorldState.GRID_SIZE / 2);
+        const inOuterRing = r >= center - 3 && r <= center + 2 && c >= center - 3 && c <= center + 2;
+        const inInnerSafeZone = r >= center - 2 && r <= center + 1 && c >= center - 2 && c <= center + 1;
+        return inOuterRing && !inInnerSafeZone;
+    }
 
     // ─── Purification ─────────────────────────────────────────────────────────
 
@@ -203,6 +242,56 @@ export class WorldState {
     }
 
     public getIsHeartStoneFallen(): boolean { return this.isHeartStoneFallen; }
+
+    public corruptBaseZone(radius: number = 2) {
+        const center = Math.floor(WorldState.GRID_SIZE / 2);
+        for (let r = center - radius; r < center + radius; r++) {
+            for (let c = center - radius; c < center + radius; c++) {
+                if (this.grid[r] && this.grid[r][c]) {
+                    this.grid[r][c].owner = Owner.BLIGHT;
+                    this.grid[r][c].discovered = true;
+                }
+            }
+        }
+    }
+
+    public findRespawnCellFarFromBase(minDistanceFromCenter: number = 30): TerritoryCell | null {
+        const center = Math.floor(WorldState.GRID_SIZE / 2);
+        const queue: [number, number][] = [];
+        const visited = new Set<string>();
+
+        for (let i = 0; i < WorldState.GRID_SIZE; i++) {
+            queue.push([0, i], [WorldState.GRID_SIZE - 1, i], [i, 0], [i, WorldState.GRID_SIZE - 1]);
+        }
+
+        while (queue.length > 0) {
+            const [r, c] = queue.shift()!;
+            const key = `${r}:${c}`;
+            if (visited.has(key)) continue;
+            visited.add(key);
+
+            const cell = this.getCell(r, c);
+            if (!cell) continue;
+
+            const distance = Math.sqrt(Math.pow(r - center, 2) + Math.pow(c - center, 2));
+            if (
+                distance > minDistanceFromCenter &&
+                cell.owner !== Owner.MOUNTAIN &&
+                cell.owner !== Owner.WATER
+            ) {
+                return cell;
+            }
+
+            const neighbors: [number, number][] = [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]];
+            neighbors.forEach(([nr, nc]) => {
+                if (nr >= 0 && nr < WorldState.GRID_SIZE && nc >= 0 && nc < WorldState.GRID_SIZE) {
+                    queue.push([nr, nc]);
+                }
+            });
+        }
+
+        return null;
+    }
 
     // ─── V1.2: Finite Blight Population ──────────────────────────────────────
 
@@ -284,6 +373,7 @@ export class WorldState {
             telemetry:           this.telemetry,
             inventory:           this.inventory as any,
             beacons:             this.beacons,
+            structures:          this.structures,
             tunnels:             this.tunnels,
             purifiedZones:       this.purifiedZones,
             heartStoneHp:        this.heartStoneHp,
@@ -300,6 +390,11 @@ export class WorldState {
         this.telemetry             = data.telemetry             || this.telemetry;
         this.inventory             = data.inventory             || this.inventory;
         this.beacons               = data.beacons               || [];
+        this.structures            = (data.structures || []).map((structure: FortificationRecord) => ({
+            ...structure,
+            maxHp: structure.maxHp ?? structure.hp,
+            repairCost: structure.repairCost ?? 0
+        }));
         this.tunnels               = data.tunnels               || [];
         this.purifiedZones         = data.purifiedZones         || [];
         this.heartStoneHp          = data.heartStoneHp          ?? 100;

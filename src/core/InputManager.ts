@@ -16,7 +16,6 @@ import { InputState } from '../types';
  */
 export class InputManager {
     private scene: Phaser.Scene;
-    private cursors: Phaser.Types.Input.Keyboard.CursorKeys | null = null;
     private wasd: { [key: string]: Phaser.Input.Keyboard.Key } | null = null;
 
     /** Tracks the previous frame's draw key state to detect release edge. */
@@ -29,7 +28,7 @@ export class InputManager {
 
     private setupKeyboard() {
         if (!this.scene.input.keyboard) return;
-        this.cursors = this.scene.input.keyboard.createCursorKeys();
+        this.scene.input.keyboard.createCursorKeys();
         this.wasd = this.scene.input.keyboard.addKeys({
             up:       Phaser.Input.Keyboard.KeyCodes.W,
             down:     Phaser.Input.Keyboard.KeyCodes.S,
