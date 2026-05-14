@@ -17,8 +17,8 @@ The following systems **already exist** and must be preserved/extended, not repl
 | `src/core/HostManager.ts` | ✅ Solid | Offline drift simulation, schema migration |
 | `src/core/TelemetryBuffer.ts` | ✅ Solid | Adaptive resistance working |
 | `src/core/CombatEngine.ts` | ✅ Solid | Damage math working |
-| `src/core/InputManager.ts` | ⚠️ Partial | Has keyboard + gamepad. **Missing**: Touch layer, `draw` action for bow, `dodge` action, `watch` (Tab) key |
-| `src/entities/Player.ts` | ⚠️ Partial | Movement, scarf health, melee attack. **Missing**: Dodge roll, Neural Skills, Bow/Tracking Arrow, passive stun response |
+| `src/core/InputManager.ts` | ✅ Updated | V1.2 complete: drawHeld/drawRelease/dodge/watch. **Missing**: `aimX`/`aimY` for twin-stick, mouse-aim polling |
+| `src/entities/Player.ts` | ⚠️ Partial | V1.2 core done: Neural Skills, Dodge, Bow. **Missing**: Twin-stick dual-sprite (legs+torso), 8-direction snap, aim-decoupled arrow firing |
 | `src/entities/SpiderBot.ts` | ⚠️ Partial | Follow + auto-attack exist. **Broken**: Stun is player-triggered (Spacebar); must be passive. Cooldown is 3min, must be 4hr. Missing: Looting behavior, Weaver's Watch integration, upgrades |
 | `src/entities/Stalker.ts` | ⚠️ Partial | Predictive AI, stun, pool-recycling. **Missing**: Alpha/pack role, Engagement Slots, Feral Alpha evolution, Mutator abilities |
 | `src/entities/EnemyPool.ts` | ✅ Solid | Object pooling working |
@@ -75,6 +75,37 @@ The following systems **already exist** and must be preserved/extended, not repl
 - [x] Add `worldAgeMs: number` — increments offline during `HostManager` simulation. Used for Blight Night difficulty scaling.
 - [x] Update `serialize()` / `deserialize()` to include all new fields.
 - [x] Write tests for Heart-Stone state, finite population counting, serialize round-trip.
+
+### 1.5 — Twin-Stick Movement & Animation System (NEW)
+> Per `GAME_DESIGN.md` Section 10. Decouples movement from aiming so the Weaver can run and shoot in different directions.
+
+#### 1.5a — Add `aimX` / `aimY` to `InputState`
+- [ ] Add `aimX: number` and `aimY: number` to `InputState` in `src/types/index.ts`.
+- [ ] **Keyboard+Mouse**: Compute aim vector from `scene.input.activePointer` world position relative to the player each frame.
+- [ ] **Gamepad**: Read `rightStick.x` / `rightStick.y`. Fall back to movement direction when right stick is idle (deadzone < 0.15).
+- [ ] **Mobile**: Deferred to Phase 8.5 (right virtual joystick).
+- [ ] Update `InputManager.test.ts` with aim vector test cases.
+
+#### 1.5b — Refactor `Player.ts` to Dual-Sprite Architecture
+- [ ] Replace the single `Phaser.Physics.Arcade.Sprite` with a **physics body sprite** (invisible, carries the collider) plus two visual children:
+  - [ ] `legsSprite: Phaser.GameObjects.Sprite` — walk cycle, follows velocity direction.
+  - [ ] `torsoSprite: Phaser.GameObjects.Sprite` — bow/idle pose, follows aim direction.
+- [ ] Both sprites are **free sprites** positioned at `(this.x, this.y)` each frame. Do NOT use `Phaser.Container` (matrix cost scales badly on mobile with 16+ entities).
+- [ ] `torsoSprite` depth is always `legsSprite.depth + 1`.
+
+#### 1.5c — 8-Direction Snap Renderer
+- [ ] Create `src/core/DirectionSnap.ts`:
+  - [ ] `snapAngle(radians: number): number` — returns one of 8 direction indices (0=N, 1=NE, 2=E, ... 7=NW).
+  - [ ] `getFrameOffset(dirIndex: number, framesPerDir: number): number` — returns the atlas start frame for a given snap direction.
+  - [ ] `shouldMirror(dirIndex: number): boolean` — returns true for directions 5 (SW), 6 (W), 7 (NW) so we use `setFlipX(true)` on the mirrored frame.
+- [ ] Legs sprite: call `snapAngle(atan2(velY, velX))` → pick frame row → play walk cycle at `frameRate = clamp(velocity / 40, 4, 12)` for speed-scaled animation.
+- [ ] Torso sprite: call `snapAngle(atan2(aimY, aimX))` → pick frame row → show draw frame if `drawHeld`.
+- [ ] Write `DirectionSnap.test.ts`: snap accuracy, mirror symmetry, zero-velocity idle.
+
+#### 1.5d — Arrow Firing Uses Aim Direction
+- [ ] Change `fireArrow()` to use `(aimX, aimY)` instead of `(facingX, facingY)`. The Weaver fires where they aim, not where they walk.
+- [ ] Remove the old `facingX` / `facingY` properties (replaced by `aimX` / `aimY` from InputState).
+- [ ] Update `Player.test.ts` to cover aim-decoupled arrow direction.
 
 ---
 
@@ -285,11 +316,15 @@ The following systems **already exist** and must be preserved/extended, not repl
   - [ ] `@capacitor/haptics` for feedback on dodge roll and panic stun.
   - [ ] Native purchase receipt retrieval for IAP skin verification.
 
-### 8.5 — Touch Input Layer
+### 8.5 — Touch Input Layer (Twin-Stick Mobile)
 - [ ] Complete the `src/core/TouchInput.ts` stub from Phase 1.
-- [ ] Implement a virtual joystick (left half of screen) and tap zones (right half: attack/dodge/watch).
+- [ ] Implement **dual virtual joysticks**:
+  - [ ] **Left joystick** (bottom-left quadrant): outputs `moveX` / `moveY`. Thumb-sized, semi-transparent, auto-hides after 2s idle.
+  - [ ] **Right joystick** (bottom-right quadrant): outputs `aimX` / `aimY`. While held, `drawHeld = true`. On release, `drawRelease = true` (fires arrow in the last aim direction).
+- [ ] Dodge: double-tap left joystick → `dodge = true`.
+- [ ] Watch: tap a fixed icon in the top-right corner → `watch = true`.
 - [ ] Output the same `InputState` shape. `InputManager` should accept a `TouchInput` source alongside keyboard/gamepad.
-- [ ] Test on mobile viewport sizes.
+- [ ] Profile on iOS Safari and Android Chrome at 60fps with 16 entities rendering twin-stick sprites.
 
 ---
 
@@ -339,6 +374,8 @@ The following systems **already exist** and must be preserved/extended, not repl
 New files to be created (does not exist yet):
 
 - [ ] `src/core/TouchInput.ts`
+- [ ] `src/core/DirectionSnap.ts`
+- [ ] `src/core/__tests__/DirectionSnap.test.ts`
 - [x] `src/entities/Alpha.ts`
 - [x] `src/core/PackManager.ts`
 - [x] `src/traps/TrapInventory.ts`

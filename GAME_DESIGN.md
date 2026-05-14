@@ -109,3 +109,32 @@ Weavers utilize a "Long Game" strategy to whittle down the finite Blight populat
     * **Mobile Players**: Utilize Firebase (Free Tier) or PeerJS for signaling.
 * **Aesthetic Verification**: Signed Store Receipts (Apple/Google/Steam) are gossiped via Gun.js to other players to validate owned skins without a central database.
 * **Network Resilience**: Automatic "Master" reelection via CRDT log consensus in the event of a host disconnect.
+
+## 10. TWIN-STICK MOVEMENT & ANIMATION
+
+### **Movement Model**
+* **Input**: True 360° omni-directional movement. Left stick / WASD controls the Weaver's movement vector. Right stick / Mouse cursor controls the **aim vector** independently.
+* **Decoupled Axes**: The Weaver can run north while aiming south. Movement and facing are no longer coupled.
+
+### **Sprite Architecture: Two Free Sprites (No Container)**
+The Weaver is rendered as two independent `Phaser.Physics.Arcade.Sprite` objects positioned at the same world coordinate each frame — **not** a `Phaser.Container`. Containers add a per-frame matrix recalculation that scales poorly on low-end mobile GPUs when multiplied across 16 players + companions.
+
+* **Legs Sprite** (`player_legs_atlas`):
+    * Plays a walk cycle animation whose **frame rate scales with velocity magnitude** (idle → walk → run).
+    * Uses **8-direction snap rendering**: 5 hand-drawn directions (N, NE, E, SE, S) × mirroring = 8 visual angles. The sprite selects the closest snap-angle to the velocity vector using `Math.round(angle / (PI/4))`.
+    * When velocity is zero, the legs show an idle pose (frame 0 of the current direction).
+
+* **Torso Sprite** (`player_torso_atlas`):
+    * Rendered on top of legs at the same `(x, y)` but **faces the aim direction independently**.
+    * Uses the same **8-direction snap** technique (5 drawn angles + 3 mirrored).
+    * Shows the bow draw state: a tinted or alternate frame set when `drawHeld` is active.
+
+### **Why Snap Frames Instead of `setAngle()` Rotation**
+* Runtime `setAngle()` rotation causes **sub-pixel aliasing** on low-resolution pixel art, producing blurry/crunchy edges — especially noticeable on mobile screens at native DPI.
+* 8-direction snap looks intentionally crisp and is consistent with the art style.
+* Total art requirement: **5 directions × ~6 walk frames × 2 layers = 60 frames**, stored in two small atlas spritesheets. This is cheaper than a single large rotated atlas.
+
+### **Aim Input by Platform**
+* **Keyboard + Mouse (PC)**: Aim vector = `atan2(mouseWorldY - playerY, mouseWorldX - playerX)`. Updated every frame from `scene.input.activePointer`.
+* **Gamepad (Steam Deck / Controllers)**: Aim vector = right stick `(rightStick.x, rightStick.y)`. Falls back to movement direction when right stick is idle.
+* **Mobile (Touch)**: Aim vector = right-side virtual joystick. Left half = movement, right half = aim + draw. Releasing the right joystick fires the arrow (replaces the `drawRelease` key-up event).
