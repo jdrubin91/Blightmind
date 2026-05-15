@@ -124,17 +124,17 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
         this.scene.anims.create({
             key: 'walk_front',
-            frames: this.scene.anims.generateFrameNumbers('player_atlas', { start: 0, end: 5 }),
+            frames: this.scene.anims.generateFrameNumbers('player_v2_south', { start: 0, end: 7 }),
             frameRate: 10, repeat: -1
         });
         this.scene.anims.create({
             key: 'walk_back',
-            frames: this.scene.anims.generateFrameNumbers('player_atlas', { start: 11, end: 16 }),
+            frames: this.scene.anims.generateFrameNumbers('player_v2_south', { start: 0, end: 7 }),
             frameRate: 10, repeat: -1
         });
         this.scene.anims.create({
             key: 'walk_side',
-            frames: this.scene.anims.generateFrameNumbers('player_atlas', { start: 22, end: 27 }),
+            frames: this.scene.anims.generateFrameNumbers('player_v2_south', { start: 0, end: 7 }),
             frameRate: 10, repeat: -1
         });
     }
@@ -249,6 +249,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     }
 
     private playMovementAnim(mx: number, my: number) {
+        // Use V2 texture for all directions to avoid crashes and maintain visual style
+        this.setTexture('player_v2_south');
+        this.setDisplaySize(48, 96);
+
         if (my > 0) {
             this.anims.play('walk_front', true);
             this.setFlipX(false);
