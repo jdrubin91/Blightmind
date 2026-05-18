@@ -1,6 +1,13 @@
 import Phaser from 'phaser';
 import { WorldState } from '../core/WorldState';
 import { HostManager } from '../core/HostManager';
+import {
+    PLAYER_DIRECTIONS,
+    PLAYER_IDLE_FRAME_COUNT,
+    PLAYER_WALK_FRAME_COUNT,
+    playerFrameKey,
+    playerFramePath
+} from '../core/PlayerSpriteConfig';
 
 /**
  * BootScene (Assets & Core Init)
@@ -26,7 +33,16 @@ export class BootScene extends Phaser.Scene {
     public preload() {
         console.log('[BootScene] Filling asset buffer...');
         this.load.spritesheet('player_atlas', 'assets/sprites/childv2_resized_512.png', { frameWidth: 512, frameHeight: 512 });
-        this.load.spritesheet('player_v2_south', 'assets/sprites/childv2_walking_south.png', { frameWidth: 313, frameHeight: 627 });
+        for (const direction of PLAYER_DIRECTIONS) {
+            for (let frame = 0; frame < PLAYER_IDLE_FRAME_COUNT; frame++) {
+                this.load.image(playerFrameKey('idle', direction, frame), playerFramePath('idle', direction, frame));
+            }
+
+            for (let frame = 0; frame < PLAYER_WALK_FRAME_COUNT; frame++) {
+                this.load.image(playerFrameKey('walk', direction, frame), playerFramePath('walk', direction, frame));
+            }
+        }
+
         this.load.image('child', 'assets/sprites/child.png');
         this.load.image('spider_bot', 'assets/sprites/spider_bot.png');
         this.load.image('stalker', 'assets/sprites/stalker.png');

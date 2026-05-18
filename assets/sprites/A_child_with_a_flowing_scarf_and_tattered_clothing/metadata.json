@@ -1,0 +1,153 @@
+{
+  "group_id": null,
+  "states": [
+    {
+      "character": {
+        "id": "2a05c0fb-a45e-4791-8475-2be3356041f4",
+        "name": "A child with a flowing scarf and tattered clothing. The style is dark and post-apocalyptic.",
+        "prompt": "A child with a flowing scarf and tattered clothing. The style is dark and post-apocalyptic.",
+        "size": {
+          "width": 64,
+          "height": 64
+        },
+        "template_id": "mannequin",
+        "directions": 8,
+        "view": "high top-down",
+        "created_at": "2026-05-18T18:27:48.749399+00:00"
+      },
+      "folder": "A_child_with_a_flowing_scarf_and_tattered_clothing",
+      "frames": {
+        "rotations": {
+          "south": "A_child_with_a_flowing_scarf_and_tattered_clothing/rotations/south.png",
+          "south-east": "A_child_with_a_flowing_scarf_and_tattered_clothing/rotations/south-east.png",
+          "east": "A_child_with_a_flowing_scarf_and_tattered_clothing/rotations/east.png",
+          "north-east": "A_child_with_a_flowing_scarf_and_tattered_clothing/rotations/north-east.png",
+          "north": "A_child_with_a_flowing_scarf_and_tattered_clothing/rotations/north.png",
+          "north-west": "A_child_with_a_flowing_scarf_and_tattered_clothing/rotations/north-west.png",
+          "west": "A_child_with_a_flowing_scarf_and_tattered_clothing/rotations/west.png",
+          "south-west": "A_child_with_a_flowing_scarf_and_tattered_clothing/rotations/south-west.png"
+        },
+        "animations": {
+          "animation-acb557f6": {
+            "south-east": [
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/south-east/frame_000.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/south-east/frame_001.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/south-east/frame_002.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/south-east/frame_003.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/south-east/frame_004.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/south-east/frame_005.png"
+            ],
+            "north": [
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/north/frame_000.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/north/frame_001.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/north/frame_002.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/north/frame_003.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/north/frame_004.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/north/frame_005.png"
+            ],
+            "north-east": [
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/north-east/frame_000.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/north-east/frame_001.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/north-east/frame_002.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/north-east/frame_003.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/north-east/frame_004.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/north-east/frame_005.png"
+            ],
+            "north-west": [
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/north-west/frame_000.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/north-west/frame_001.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/north-west/frame_002.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/north-west/frame_003.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/north-west/frame_004.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/north-west/frame_005.png"
+            ],
+            "south": [
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/south/frame_000.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/south/frame_001.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/south/frame_002.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/south/frame_003.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/south/frame_004.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/south/frame_005.png"
+            ],
+            "east": [
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/east/frame_000.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/east/frame_001.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/east/frame_002.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/east/frame_003.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/east/frame_004.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/east/frame_005.png"
+            ],
+            "south-west": [
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/south-west/frame_000.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/south-west/frame_001.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/south-west/frame_002.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/south-west/frame_003.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/south-west/frame_004.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/south-west/frame_005.png"
+            ],
+            "west": [
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/west/frame_000.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/west/frame_001.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/west/frame_002.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/west/frame_003.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/west/frame_004.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/animation-acb557f6/west/frame_005.png"
+            ]
+          },
+          "Breathing_Idle-8b031b82": {
+            "south-east": [
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/south-east/frame_000.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/south-east/frame_001.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/south-east/frame_002.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/south-east/frame_003.png"
+            ],
+            "north-east": [
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/north-east/frame_000.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/north-east/frame_001.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/north-east/frame_002.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/north-east/frame_003.png"
+            ],
+            "west": [
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/west/frame_000.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/west/frame_001.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/west/frame_002.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/west/frame_003.png"
+            ],
+            "south": [
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/south/frame_000.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/south/frame_001.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/south/frame_002.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/south/frame_003.png"
+            ],
+            "east": [
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/east/frame_000.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/east/frame_001.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/east/frame_002.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/east/frame_003.png"
+            ],
+            "south-west": [
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/south-west/frame_000.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/south-west/frame_001.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/south-west/frame_002.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/south-west/frame_003.png"
+            ],
+            "north-west": [
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/north-west/frame_000.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/north-west/frame_001.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/north-west/frame_002.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/north-west/frame_003.png"
+            ],
+            "north": [
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/north/frame_000.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/north/frame_001.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/north/frame_002.png",
+              "A_child_with_a_flowing_scarf_and_tattered_clothing/animations/Breathing_Idle-8b031b82/north/frame_003.png"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "export_version": "3.0",
+  "export_date": "2026-05-18T18:45:12.682710"
+}

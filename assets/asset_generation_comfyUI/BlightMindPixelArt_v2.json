@@ -29,7 +29,7 @@
   },
   "4": {
     "inputs": {
-      "text": "(pixel art:1.2), pixel perfect, clean lineart, sharp edges, top-down RPG character sprite, young boy with brown messy hair, dark red scarf flowing behind, grey tunic, dark brown pants, brown leather boots, walking animation cycle facing forward toward viewer, single character centered, neutral solid grey background",
+      "text": "(pixel art:1.2), pixel perfect, clean lineart, sharp edges, top-down RPG character sprite, exactly like reference image, walking animation cycle facing forward toward viewer, single character centered, grey background",
       "clip": [
         "3",
         1

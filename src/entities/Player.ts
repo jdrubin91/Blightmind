@@ -1,6 +1,13 @@
 import Phaser from 'phaser';
 import { CombatEngine } from '../core/CombatEngine';
 import { InputManager } from '../core/InputManager';
+import {
+    PLAYER_DIRECTIONS,
+    PLAYER_IDLE_FRAME_COUNT,
+    PLAYER_WALK_FRAME_COUNT,
+    PlayerDirection,
+    playerFrameKey
+} from '../core/PlayerSpriteConfig';
 
 /**
  * TrackingArrow
@@ -89,6 +96,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     /** World direction the Weaver last moved. Used to aim arrows. */
     private facingX: number = 1;
     private facingY: number = 0;
+    private facingDirection: PlayerDirection = 'south';
     private static readonly ARROW_SPEED = 600;
 
     constructor(
@@ -98,7 +106,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         combatEngine: CombatEngine,
         inputManager: InputManager
     ) {
-        super(scene, x, y, 'player_atlas', 0);
+        super(scene, x, y, playerFrameKey('idle', 'south', 0));
         this.combatEngine = combatEngine;
         this.inputManager = inputManager;
 
@@ -106,10 +114,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         scene.physics.add.existing(this);
 
         this.setCollideWorldBounds(true);
-        this.setOrigin(0.35, 0.65);
-        this.setBodySize(64, 64);
-        this.setOffset(24, 48);
-        this.setDisplaySize(32, 32);
+        this.setOrigin(0.5, 0.75);
+        this.setBodySize(30, 34);
+        this.setOffset(17, 24);
+        this.setDisplaySize(48, 48);
 
         this.createAnimations();
 
@@ -120,23 +128,33 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     // ─── Animation setup ─────────────────────────────────────────────────────
 
     private createAnimations() {
-        if (this.scene.anims.exists('walk_front')) return;
+        if (this.scene.anims.exists('player_idle_south')) return;
 
-        this.scene.anims.create({
-            key: 'walk_front',
-            frames: this.scene.anims.generateFrameNumbers('player_v2_south', { start: 0, end: 7 }),
-            frameRate: 10, repeat: -1
-        });
-        this.scene.anims.create({
-            key: 'walk_back',
-            frames: this.scene.anims.generateFrameNumbers('player_v2_south', { start: 0, end: 7 }),
-            frameRate: 10, repeat: -1
-        });
-        this.scene.anims.create({
-            key: 'walk_side',
-            frames: this.scene.anims.generateFrameNumbers('player_v2_south', { start: 0, end: 7 }),
-            frameRate: 10, repeat: -1
-        });
+        for (const direction of PLAYER_DIRECTIONS) {
+            this.scene.anims.create({
+                key: `player_idle_${direction}`,
+                frames: this.buildAnimationFrames('idle', direction, PLAYER_IDLE_FRAME_COUNT),
+                frameRate: 4,
+                repeat: -1
+            });
+
+            this.scene.anims.create({
+                key: `player_walk_${direction}`,
+                frames: this.buildAnimationFrames('walk', direction, PLAYER_WALK_FRAME_COUNT),
+                frameRate: 10,
+                repeat: -1
+            });
+        }
+    }
+
+    private buildAnimationFrames(
+        animation: 'idle' | 'walk',
+        direction: PlayerDirection,
+        count: number
+    ): Phaser.Types.Animations.AnimationFrame[] {
+        return Array.from({ length: count }, (_, frame) => ({
+            key: playerFrameKey(animation, direction, frame)
+        }));
     }
 
     // ─── Per-frame update ─────────────────────────────────────────────────────
@@ -151,10 +169,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
             const speed = this.neuralSkills.has('momentum') ? 192 : 160;
             this.combatEngine.applyVelocity(this as any, input.moveX, input.moveY, speed);
             this.updateFacing(input.moveX, input.moveY);
-            this.playMovementAnim(input.moveX, input.moveY);
+            this.playPlayerAnim(input.moveX, input.moveY);
         } else {
             this.setVelocity(0, 0);
-            this.anims.stop();
+            this.anims.play(`player_idle_${this.facingDirection}`, true);
         }
 
         // 2. Dodge Roll
@@ -245,27 +263,27 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         if (mx !== 0 || my !== 0) {
             this.facingX = mx;
             this.facingY = my;
+            this.facingDirection = this.getDirectionFromVector(mx, my);
         }
     }
 
-    private playMovementAnim(mx: number, my: number) {
-        // Use V2 texture for all directions to avoid crashes and maintain visual style
-        this.setTexture('player_v2_south');
-        this.setDisplaySize(48, 96);
+    private getDirectionFromVector(mx: number, my: number): PlayerDirection {
+        const angle = Phaser.Math.RadToDeg(Math.atan2(my, mx));
 
-        if (my > 0) {
-            this.anims.play('walk_front', true);
-            this.setFlipX(false);
-        } else if (my < 0) {
-            this.anims.play('walk_back', true);
-            this.setFlipX(false);
-        } else if (mx !== 0) {
-            this.anims.play('walk_side', true);
-            this.setFlipX(mx < 0);
-        } else {
-            this.anims.stop();
-            this.setFrame(0);
-        }
+        if (angle >= -22.5 && angle < 22.5) return 'east';
+        if (angle >= 22.5 && angle < 67.5) return 'south-east';
+        if (angle >= 67.5 && angle < 112.5) return 'south';
+        if (angle >= 112.5 && angle < 157.5) return 'south-west';
+        if (angle >= -67.5 && angle < -22.5) return 'north-east';
+        if (angle >= -112.5 && angle < -67.5) return 'north';
+        if (angle >= -157.5 && angle < -112.5) return 'north-west';
+        return 'west';
+    }
+
+    private playPlayerAnim(mx: number, my: number) {
+        const state = mx !== 0 || my !== 0 ? 'walk' : 'idle';
+        this.anims.play(`player_${state}_${this.facingDirection}`, true);
+        this.setFlipX(false);
     }
 
     // ─── Scarf visual ─────────────────────────────────────────────────────────
