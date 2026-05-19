@@ -29,6 +29,9 @@ export class MainScene extends Phaser.Scene {
     private telemetryBuffer!: TelemetryBuffer;
     
     private gridGraphics: Phaser.GameObjects.Graphics | null = null;
+    private structureGraphics: Phaser.GameObjects.Graphics | null = null;
+    private tileImages: Phaser.GameObjects.Image[] = [];
+    private tileImageIndex: number = 0;
     private cellSize: number = 40;
     private margin: number = 80;
     private fragment: Phaser.GameObjects.Arc | null = null;
@@ -63,6 +66,10 @@ export class MainScene extends Phaser.Scene {
         // No solid background rectangle - allowing canvas transparency/darkness
 
         this.gridGraphics = this.add.graphics();
+        this.gridGraphics.setDepth(1);
+
+        this.structureGraphics = this.add.graphics();
+        this.structureGraphics.setDepth(3);
         
         // 2. Instantiate Player & Follower
         const centerPos = (WorldState.GRID_SIZE * this.cellSize) / 2 + this.margin;
@@ -517,9 +524,48 @@ export class MainScene extends Phaser.Scene {
         });
     }
 
+    private hash2D(x: number, y: number): number {
+        const val = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+        return val - Math.floor(val);
+    }
+
+    private noise2D(x: number, y: number): number {
+        const ix = Math.floor(x);
+        const iy = Math.floor(y);
+        const fx = x - ix;
+        const fy = y - iy;
+
+        // Smoothstep interpolation
+        const ux = fx * fx * (3.0 - 2.0 * fx);
+        const uy = fy * fy * (3.0 - 2.0 * fy);
+
+        const a = this.hash2D(ix, iy);
+        const b = this.hash2D(ix + 1, iy);
+        const c = this.hash2D(ix, iy + 1);
+        const d = this.hash2D(ix + 1, iy + 1);
+
+        return a * (1 - ux) * (1 - uy) +
+               b * ux * (1 - uy) +
+               c * (1 - ux) * uy +
+               d * ux * uy;
+    }
+
+    private getTileImage(): Phaser.GameObjects.Image {
+        if (this.tileImageIndex < this.tileImages.length) {
+            return this.tileImages[this.tileImageIndex++];
+        }
+        const img = this.add.image(0, 0, 'bush1');
+        img.setDepth(2);
+        this.tileImages.push(img);
+        this.tileImageIndex++;
+        return img;
+    }
+
     private renderGrid() {
-        if (!this.gridGraphics) return;
+        if (!this.gridGraphics || !this.structureGraphics) return;
         this.gridGraphics.clear();
+        this.structureGraphics.clear();
+        this.tileImageIndex = 0;
         
         const grid: TerritoryCell[][] = this.worldState.getGrid();
         
@@ -545,49 +591,154 @@ export class MainScene extends Phaser.Scene {
                 const y = this.margin + r * this.cellSize;
 
                 let color = 0x222222;
-                if (cell.owner === Owner.HUMAN) color = 0x44ff44;
-                else if (cell.owner === Owner.BLIGHT) color = 0x880088;
-                else if (cell.owner === Owner.MOUNTAIN) color = 0x555555;
-                else if (cell.owner === Owner.WATER) color = 0x000088;
+                let isNormalTerrain = false;
+                let isBlightTerrain = false;
 
-                this.gridGraphics!.fillStyle(color, 1.0);
-                this.gridGraphics!.fillRect(x, y, this.cellSize - 1, this.cellSize - 1);
+                if (cell.owner === Owner.HUMAN) {
+                    color = 0x4e7b3f;
+                    isNormalTerrain = true;
+                } else if (cell.owner === Owner.BLIGHT) {
+                    // Check distance to nearest tunnel to restrict blight tiles to tunnel vicinity
+                    const tunnels = this.worldState.getTunnels();
+                    let minDist = 99999;
+                    tunnels.forEach(t => {
+                        const d = Phaser.Math.Distance.Between(r, c, t.r, t.c);
+                        if (d < minDist) minDist = d;
+                    });
+
+                    if (minDist <= 12) {
+                        color = 0x4e465c;
+                        isBlightTerrain = true;
+                    } else {
+                        // Rest of the world renders as healthy green normal terrain
+                        color = 0x4e7b3f;
+                        isNormalTerrain = true;
+                    }
+                } else if (cell.owner === Owner.MOUNTAIN) {
+                    color = 0x555555;
+                } else if (cell.owner === Owner.WATER) {
+                    color = 0x000088;
+                }
+
+                // Draw background color cell
+                this.gridGraphics.fillStyle(color, 1.0);
+                this.gridGraphics.fillRect(x, y, this.cellSize, this.cellSize);
+
+                // Place assets randomly based on a deterministic hash and coherent noise maps
+                if (isNormalTerrain || isBlightTerrain) {
+                    const randVal = this.hash2D(r, c);
+                    let tileKey: string = '';
+                    
+                    if (isNormalTerrain) {
+                        const treeNoise = this.noise2D(r * 0.15, c * 0.15);
+                        const rockNoise = this.noise2D(r * 0.2, c * 0.2);
+                        const flowerNoise = this.noise2D(r * 0.25, c * 0.25);
+                        const grassNoise = this.noise2D(r * 0.3, c * 0.3);
+
+                        if (treeNoise > 0.65) {
+                            // Clustered forest grove
+                            const choices = ['tree1', 'youngtree1', 'sapling1', 'bush1'];
+                            tileKey = choices[Math.floor(randVal * choices.length)];
+                        } else if (rockNoise > 0.72) {
+                            // Rocky outcropping
+                            const choices = ['rocks1', 'rocks2', 'dirt1'];
+                            tileKey = choices[Math.floor(randVal * choices.length)];
+                        } else if (flowerNoise > 0.65) {
+                            // Meadow with flowers interspersed in grass
+                            if (randVal > 0.4) {
+                                tileKey = 'smallflowers1';
+                            } else {
+                                const choices = ['grass1', 'grass2'];
+                                tileKey = choices[Math.floor(randVal * choices.length)];
+                            }
+                        } else {
+                            // General grassy meadows / dirt clusters
+                            if (grassNoise > 0.4) {
+                                const choices = ['grass1', 'grass2', 'shortgrass1', 'tallgrass1'];
+                                tileKey = choices[Math.floor(randVal * choices.length)];
+                            } else if (randVal > 0.85) {
+                                const choices = ['bush2', 'bush3'];
+                                tileKey = choices[Math.floor(randVal * choices.length)];
+                            } else {
+                                tileKey = 'dirt1';
+                            }
+                        }
+                    } else if (isBlightTerrain) {
+                        const blightRiftNoise = this.noise2D(r * 0.1, c * 0.1);
+                        const blightTreeNoise = this.noise2D(r * 0.15, c * 0.15);
+                        const blightShroomNoise = this.noise2D(r * 0.25, c * 0.25);
+                        const blightPlantNoise = this.noise2D(r * 0.2, c * 0.2);
+
+                        if (blightRiftNoise > 0.78) {
+                            // Corrupted rifts cluster
+                            const choices = ['blightrift1', 'blightrift2', 'blightrift3', 'blightrift4'];
+                            tileKey = choices[Math.floor(randVal * choices.length)];
+                        } else if (blightTreeNoise > 0.65) {
+                            // Blighted forest
+                            const choices = ['blighttree1', 'blighttree2', 'blighttree3', 'blighttree4'];
+                            tileKey = choices[Math.floor(randVal * choices.length)];
+                        } else if (blightShroomNoise > 0.72) {
+                            // Fungal infestation patch
+                            const choices = ['blightshroom1', 'blightshroom2'];
+                            tileKey = choices[Math.floor(randVal * choices.length)];
+                        } else if (blightPlantNoise > 0.55) {
+                            // Blighted flora meadow
+                            const choices = ['blightplant1', 'blightplant2', 'blightplant3', 'blightplant4', 'blightplant5', 'blightplant6'];
+                            tileKey = choices[Math.floor(randVal * choices.length)];
+                        } else {
+                            // Blighted ground cover
+                            if (randVal > 0.85) {
+                                tileKey = 'blightboulder1';
+                            } else {
+                                tileKey = 'blightshortgrass1';
+                            }
+                        }
+                    }
+
+                    if (tileKey) {
+                        const img = this.getTileImage();
+                        img.setPosition(x + this.cellSize / 2, y + this.cellSize / 2);
+                        img.setTexture(tileKey);
+                        img.setDisplaySize(this.cellSize, this.cellSize);
+                        img.setVisible(true);
+                    }
+                }
                 
                 // Render Heart-Beacons
                 if (this.worldState.getBeacons().some(b => b.r === r && b.c === c)) {
-                    this.gridGraphics!.lineStyle(3, 0xffcc00);
-                    this.gridGraphics!.strokeCircle(x + this.cellSize/2, y + this.cellSize/2, this.cellSize/3);
-                    this.gridGraphics!.fillStyle(0xffffff, 0.8);
-                    this.gridGraphics!.fillCircle(x + this.cellSize/2, y + this.cellSize/2, this.cellSize/6);
+                    this.structureGraphics.lineStyle(3, 0xffcc00);
+                    this.structureGraphics.strokeCircle(x + this.cellSize/2, y + this.cellSize/2, this.cellSize/3);
+                    this.structureGraphics.fillStyle(0xffffff, 0.8);
+                    this.structureGraphics.fillCircle(x + this.cellSize/2, y + this.cellSize/2, this.cellSize/6);
                 }
 
                 const structure = this.worldState.getStructureAt(r, c);
                 if (structure) {
                     const integrity = Math.max(0.15, structure.hp / structure.maxHp);
                     if (structure.type === 'wall') {
-                        this.gridGraphics!.lineStyle(4, 0xc9d6df, integrity);
-                        this.gridGraphics!.strokeRect(x + 6, y + 6, this.cellSize - 13, this.cellSize - 13);
+                        this.structureGraphics.lineStyle(4, 0xc9d6df, integrity);
+                        this.structureGraphics.strokeRect(x + 6, y + 6, this.cellSize - 13, this.cellSize - 13);
                     } else if (structure.type === 'sentryTurret') {
-                        this.gridGraphics!.lineStyle(3, 0x88f5ff, integrity);
-                        this.gridGraphics!.strokeCircle(x + this.cellSize / 2, y + this.cellSize / 2, this.cellSize / 4);
-                        this.gridGraphics!.fillStyle(0x88f5ff, integrity * 0.7);
-                        this.gridGraphics!.fillCircle(x + this.cellSize / 2, y + this.cellSize / 2, this.cellSize / 7);
+                        this.structureGraphics.lineStyle(3, 0x88f5ff, integrity);
+                        this.structureGraphics.strokeCircle(x + this.cellSize / 2, y + this.cellSize / 2, this.cellSize / 4);
+                        this.structureGraphics.fillStyle(0x88f5ff, integrity * 0.7);
+                        this.structureGraphics.fillCircle(x + this.cellSize / 2, y + this.cellSize / 2, this.cellSize / 7);
                     } else if (structure.type === 'spikePit') {
-                        this.gridGraphics!.lineStyle(2, 0xffaa44, integrity);
-                        this.gridGraphics!.strokeCircle(x + this.cellSize / 2, y + this.cellSize / 2, this.cellSize / 4);
-                        this.gridGraphics!.lineBetween(x + 10, y + 10, x + this.cellSize - 10, y + this.cellSize - 10);
-                        this.gridGraphics!.lineBetween(x + this.cellSize - 10, y + 10, x + 10, y + this.cellSize - 10);
+                        this.structureGraphics.lineStyle(2, 0xffaa44, integrity);
+                        this.structureGraphics.strokeCircle(x + this.cellSize / 2, y + this.cellSize / 2, this.cellSize / 4);
+                        this.structureGraphics.lineBetween(x + 10, y + 10, x + this.cellSize - 10, y + this.cellSize - 10);
+                        this.structureGraphics.lineBetween(x + this.cellSize - 10, y + 10, x + 10, y + this.cellSize - 10);
                     } else if (structure.type === 'pit') {
-                        this.gridGraphics!.fillStyle(0x111111, integrity);
-                        this.gridGraphics!.fillCircle(x + this.cellSize / 2, y + this.cellSize / 2, this.cellSize / 4);
+                        this.structureGraphics.fillStyle(0x111111, integrity);
+                        this.structureGraphics.fillCircle(x + this.cellSize / 2, y + this.cellSize / 2, this.cellSize / 4);
                     }
                 }
 
                 const center = Math.floor(WorldState.GRID_SIZE / 2);
                 const isBaseCell = r >= center - 2 && r <= center + 1 && c >= center - 2 && c <= center + 1;
                 if (isBaseCell) {
-                    this.gridGraphics!.lineStyle(2, 0x88ddff, 0.95);
-                    this.gridGraphics!.strokeRect(x + 2, y + 2, this.cellSize - 5, this.cellSize - 5);
+                    this.structureGraphics.lineStyle(2, 0x88ddff, 0.95);
+                    this.structureGraphics.strokeRect(x + 2, y + 2, this.cellSize - 5, this.cellSize - 5);
                 }
 
                 // Render Tunnels (Nexus Points)
@@ -596,20 +747,25 @@ export class MainScene extends Phaser.Scene {
                     const isPurified = (this.worldState as any).isPurified(r, c);
                     const pulse = (Math.sin(this.time.now / 400) + 1) / 2;
                     
-                    this.gridGraphics!.lineStyle(4, isPurified ? 0x00ffff : 0xff00ff);
-                    this.gridGraphics!.strokeRect(x + 5, y + 5, this.cellSize - 11, this.cellSize - 11);
+                    this.structureGraphics.lineStyle(4, isPurified ? 0x00ffff : 0xff00ff);
+                    this.structureGraphics.strokeRect(x + 5, y + 5, this.cellSize - 11, this.cellSize - 11);
                     
                     if (!isPurified) {
-                        this.gridGraphics!.fillStyle(0x330033, 0.5 + pulse * 0.5);
-                        this.gridGraphics!.fillRect(x + 8, y + 8, this.cellSize - 17, this.cellSize - 17);
+                        this.structureGraphics.fillStyle(0x330033, 0.5 + pulse * 0.5);
+                        this.structureGraphics.fillRect(x + 8, y + 8, this.cellSize - 17, this.cellSize - 17);
                     }
                 }
 
                 if (cell.owner === Owner.BLIGHT && this.isAdjacentToHuman(r, c)) {
-                    this.gridGraphics!.lineStyle(2, 0xffff00);
-                    this.gridGraphics!.strokeRect(x, y, this.cellSize - 1, this.cellSize - 1);
+                    this.structureGraphics.lineStyle(2, 0xffff00);
+                    this.structureGraphics.strokeRect(x, y, this.cellSize - 1, this.cellSize - 1);
                 }
             }
+        }
+
+        // Hide any unused images in the pool
+        for (let i = this.tileImageIndex; i < this.tileImages.length; i++) {
+            this.tileImages[i].setVisible(false);
         }
     }
 

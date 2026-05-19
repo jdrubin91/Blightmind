@@ -48,6 +48,35 @@ export class BootScene extends Phaser.Scene {
         this.load.image('stalker', 'assets/sprites/stalker.png');
         this.load.image('weeping_mass', 'assets/sprites/weeping_mass.png');
         this.load.image('tileset', 'assets/tiles/tileset.png');
+
+        const normalTiles = [
+            'bush1', 'bush2', 'bush3',
+            'dirt1',
+            'grass1', 'grass2',
+            'rocks1', 'rocks2',
+            'sapling1',
+            'shortgrass1',
+            'smallflowers1',
+            'tallgrass1',
+            'tree1',
+            'youngtree1'
+        ];
+
+        const blightTiles = [
+            'blightboulder1',
+            'blightplant1', 'blightplant2', 'blightplant3', 'blightplant4', 'blightplant5', 'blightplant6',
+            'blightrift1', 'blightrift2', 'blightrift3', 'blightrift4',
+            'blightshortgrass1',
+            'blightshroom1', 'blightshroom2',
+            'blighttree1', 'blighttree2', 'blighttree3', 'blighttree4'
+        ];
+
+        for (const tile of normalTiles) {
+            this.load.image(tile, `assets/tiles/${tile}.png`);
+        }
+        for (const tile of blightTiles) {
+            this.load.image(tile, `assets/tiles/${tile}.png`);
+        }
         
         // Ensure HostManager (Persistence) completes before we proceed
         // NOTE: This will delay the 'create' call until the promise resolves
