@@ -8,16 +8,13 @@
 
 ## Open Decisions (`[OPEN]`)
 
-### INBOX-003 — Arm Weekday Autopilot Schedule & Flip `status: active`
-- **Status**: `[OPEN]`
-- **Raised By**: Studio Setup (`game-director`)
-- **Date**: 2026-12-08
-- **Context**: `INBOX-001` (Art/UX/Audio alignment) is now **decided** (`D4-rev`, `D18–D24`). `docs/company/AUTOPILOT.md` remains at `status: paused` and `weekly_budget_pct: 10` per CEO instruction until the CEO flips it in a separate autopilot conversation.
-- **Next Step**: When ready, flip `status: active` in `docs/company/AUTOPILOT.md` and arm the weekday schedule via `/schedule` in its own dedicated daily-briefing conversation.
+*(None currently — all active strategic items are decided.)*
 
 ---
 
 ## Decided Archive (`[DECIDED]`)
+
+- **2026-12-08 — INBOX-003 (Arm Weekday Autopilot Schedule & Flip `status: active`)**: CEO armed the dedicated Blightmind Daily Autopilot & Executive Briefing channel with a recurring weekday daemon schedule (Mon–Fri 9:00 AM local time), flipped `docs/company/AUTOPILOT.md` to `status: active` at `weekly_budget_pct: 10` (`10 units/week`), and authorized today's first budgeted checkpoint.
 
 - **2026-12-08 — Full Autonomous Repo Access on `main` (D25)**: Removed the `auto/week-YYYY-Www` staging branch requirement and the no-commit/no-push `main` guardrail. The studio team has full autonomy to commit verified checkpoints directly to `main` and push to `origin/main` so the CEO never needs to review code or merge branches and can simply playtest live demos. Quality rails remain intact: every commit must pass `npm run check` (and `npm run build` / `qa_sheet.py` when applicable), `qa-playtest-lead` stays strictly read-only, no force-pushing, and external storefront launches (itch.io/Steam) still require CEO sign-off.
 - **2026-12-08 — INBOX-001 (Art, UX, Touch & Audio Direction + Autopilot Policy — D4-rev, D18–D24)**:

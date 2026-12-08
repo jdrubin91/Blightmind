@@ -7,7 +7,7 @@
 ## Control Panel (Single Source of Truth)
 
 ```yaml
-status: paused             # active | paused
+status: active             # active | paused
 weekly_budget_pct: 10      # 0..100 (% of weekly Antigravity usage allocated to Blightmind autopilot)
 schedule_cadence: weekdays # Mon-Fri in dedicated daily-briefing conversation
 target_branch: main        # Full repo autonomy (D25): verified commits & pushes directly on main
