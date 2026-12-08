@@ -1,0 +1,11 @@
+{
+  "name": "blightmind-studio",
+  "displayName": "Blightmind Indie Studio",
+  "description": "Autonomous 5-agent indie game studio org (Game Director, Lead Engineer, Art/UX Director, Read-Only QA/Playtest Lead, Marketing & Storefront Lead) with persistent company memory, safe-lane git hygiene, and budgeted weekday autopilot.",
+  "version": "1.0.0",
+  "suggestedPrompts": [
+    "Run a /grill-me alignment interview with game-director to lock Milestone 1 priorities and CEO_INBOX decisions",
+    "Review Phase 7 UI & Phase 8 audio pipeline policy with art-ux-director",
+    "Run the daily-autopilot skill to execute today's budgeted studio checkpoint and deliver the executive report"
+  ]
+}
