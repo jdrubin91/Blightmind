@@ -55,4 +55,4 @@ Use this skill whenever building a new gameplay system, UI screen, audio system,
 
 1. Tick completed items in `VERTICAL_SLICE_PLAN.md` and update `docs/company/ROADMAP.md` (and `docs/company/ARCHITECTURE.md` if architecture changed).
 2. If the feature adds a strong visual or gameplay hook (e.g., boss phase, brass Watch UI, Blight Night defense), notify `marketing-storefront` to log a GIF/screenshot candidate in `docs/company/MARKETING.md`.
-3. Commit verified changes strictly on the active feature or `auto/week-YYYY-Www` staging branch (never directly to `main` during autopilot).
+3. Commit verified changes directly on `main` (and push to `origin/main` per `D25`) so the live demo build stays current for CEO playtesting.

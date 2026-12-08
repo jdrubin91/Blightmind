@@ -3,13 +3,13 @@ name: launch-gate
 description: >-
   Pre-release and milestone sign-off checklist for Blightmind. Runs a full
   cross-studio audit across lead-engineer, art-ux-director, qa-playtest-lead,
-  marketing-storefront, and game-director before recommending a merge to main
-  or public web/storefront release to the CEO.
+  marketing-storefront, and game-director before recommending a public
+  storefront release (itch.io/Steam) or major demo milestone to the CEO.
 ---
 
 # Launch Gate Skill — Blightmind Studio
 
-Use this skill before recommending any milestone merge into `main`, public web vertical-slice publish, itch.io/Steam demo build, or external playtest release. **No agent may publish or merge to `main` autonomously—this skill produces the CEO Go/No-Go Release Packet.**
+Use this skill before recommending any public storefront release (itch.io/Steam), external playtest push, or major demo milestone to the CEO. While the studio has full autonomy to commit and push verified code to `main` (`D25`), **public external storefront publishing still requires CEO Go/No-Go sign-off.**
 
 ## Gate 1: Engineering & Build Integrity (`lead-engineer`)
 
@@ -50,5 +50,5 @@ Use this skill before recommending any milestone merge into `main`, public web v
    - Test & build verification summary (`npm run check`, `npm run build`)
    - `QA_RUBRIC.md` scorecard & verdict (`GO` / `CONDITIONAL GO` / `NO-GO`)
    - Open P1/P2 caveats and known limitations
-   - Exact manual commands for the CEO to merge to `main` and deploy/publish
+   - Exact steps for the CEO to playtest the latest `main` build and publish externally (itch.io/Steam)
 2. Add an `[OPEN]` Release Approval item to `docs/company/CEO_INBOX.md` and present the packet in-app.

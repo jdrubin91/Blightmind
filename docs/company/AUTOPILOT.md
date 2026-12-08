@@ -10,7 +10,7 @@
 status: paused             # active | paused
 weekly_budget_pct: 10      # 0..100 (% of weekly Antigravity usage allocated to Blightmind autopilot)
 schedule_cadence: weekdays # Mon-Fri in dedicated daily-briefing conversation
-staging_branch_pattern: auto/week-YYYY-Www
+target_branch: main        # Full repo autonomy (D25): verified commits & pushes directly on main
 current_iso_week: 2026-W50
 weekly_cap_units: 10       # Derived: weekly_budget_pct (100% = 100 studio units/week)
 spent_units: 0             # Reset automatically when ISO week rolls over
@@ -33,7 +33,7 @@ To ensure autonomous runs **never cut off mid-task** or leave half-written code:
 1. **Weekly Cap**: `weekly_cap_units = weekly_budget_pct` (so `10%` = **10 units/week** ≈ 2 units/weekday; bumping to `40%` on vacation = **40 units/week** ≈ 8 units/weekday).
 2. **Pre-Task Gate**: Before starting any checkpoint, compute `remaining = weekly_cap_units - spent_units`. Only start a task if `estimated_units <= remaining`.
 3. **Graceful Soft-Stop**: When the next queued task would exceed today's soft daily slice (`ceil(remaining / remaining_weekdays)`) OR `remaining`, **stop cleanly after the last verified commit**, update this ledger, and emit the in-app daily executive report. Unused daily margin rolls forward within the same ISO week (and resets cleanly every Monday).
-4. **Hard Git Safety**: If uncommitted human changes exist on `main` or any non-`auto/week-*` branch, halt immediately with `0` units spent and notify the CEO in-app.
+4. **Demo-Safe Git Autonomy (`D25`)**: Agents work directly on `main` and push verified checkpoints (`npm run check` + `npm run build` / `qa_sheet.py`) to `origin/main` so demos are always ready to playtest. Never force-push or commit broken builds.
 
 ---
 
@@ -41,12 +41,12 @@ To ensure autonomous runs **never cut off mid-task** or leave half-written code:
 
 | Date | Branch | Checkpoint Summary | Agents | Est / Actual Units | Verification (`npm run check`) | Commit SHA | Stop Reason |
 | :--- | :--- | :--- | :--- | :---: | :--- | :---: | :--- |
-| *(none yet — autopilot paused pending CEO alignment interviews)* | — | — | — | 0 / 0 | — | — | `status: paused` |
+| *(none yet — autopilot paused pending CEO arming)* | — | — | — | 0 / 0 | — | — | `status: paused` |
 
 ---
 
 ## Rolling Weekly History
 
-| ISO Week | Budget Knob (`%`) | Cap Units | Spent Units | Commits on Staging Branch | Merged to `main`? | Executive Notes |
+| ISO Week | Budget Knob (`%`) | Cap Units | Spent Units | Commits on `main` | Pushed to `origin/main`? | Executive Notes |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| `2026-W50` | 10% | 10 | 0 | 0 | No | Studio plugin & persistent memory initialized (`paused`). |
+| `2026-W50` | 10% | 10 | 0 | 0 | — | Studio plugin, alignment (`D7–D25`), and full `main` autonomy configured (`paused`). |

@@ -103,7 +103,7 @@ describe('Blightmind Studio Org Invariants', () => {
         expect(bytes).toBeLessThan(24000);
         // Plugin rules/AGENTS.md should be plain markdown without YAML frontmatter
         expect(content.startsWith('---')).toBe(false);
-        expect(content).toContain('auto/week-YYYY-Www');
+        expect(content).toContain('D25');
         expect(content).toContain('npm run check');
     });
 
