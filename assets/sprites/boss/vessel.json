@@ -1,0 +1,10 @@
+{
+  "frameWidth": 64,
+  "frameHeight": 64,
+  "states": {
+    "dormant": 0,
+    "active": 1,
+    "cracked": 2,
+    "broken": 3
+  }
+}

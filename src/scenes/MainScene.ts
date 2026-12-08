@@ -8,10 +8,23 @@ import { CombatEngine } from '../core/CombatEngine';
 import { SpiderBot } from '../entities/SpiderBot';
 import { EnemyPool } from '../entities/EnemyPool';
 import { TelemetryBuffer } from '../core/TelemetryBuffer';
-import { DamageType } from '../types';
 import { createFortification, FortificationType } from '../entities/Fortification';
-import { BlightNightHorde } from '../entities/BlightNightHorde';
 import { HostManager } from '../core/HostManager';
+import { GameConfig } from '../config/GameConfig';
+import { ProjectileSystem } from '../systems/ProjectileSystem';
+import { CombatSystem } from '../systems/CombatSystem';
+import { SaveSystem } from '../systems/SaveSystem';
+import { AwarenessSystem } from '../systems/AwarenessSystem';
+import { SpawnSystem } from '../systems/SpawnSystem';
+import { LootSystem } from '../systems/LootSystem';
+import { PackManager } from '../core/PackManager';
+import { Stalker } from '../entities/Stalker';
+import { PackRecord } from '../types';
+import { HeartStone } from '../entities/HeartStone';
+import { FortificationEntity } from '../entities/FortificationEntity';
+import { BlightNightSystem } from '../systems/BlightNightSystem';
+import { TrapInventory } from '../traps/TrapInventory';
+import { NetworkManager } from '../network/NetworkManager';
 
 /**
  * MainScene (Tactical Grid View) — Now with Infinite Horizon Exploration
@@ -27,6 +40,14 @@ export class MainScene extends Phaser.Scene {
     private spiderBot!: SpiderBot;
     private enemies!: EnemyPool;
     private telemetryBuffer!: TelemetryBuffer;
+    private saveSystem?: SaveSystem;
+    private awarenessSystem!: AwarenessSystem;
+    private packManager!: PackManager;
+    private spawnSystem!: SpawnSystem;
+    private lootSystem!: LootSystem;
+    private heartStoneEntity!: HeartStone;
+    private fortificationEntities = new Map<string, FortificationEntity>();
+    private blightNightSystem!: BlightNightSystem;
     
     private gridGraphics: Phaser.GameObjects.Graphics | null = null;
     private structureGraphics: Phaser.GameObjects.Graphics | null = null;
@@ -34,15 +55,16 @@ export class MainScene extends Phaser.Scene {
     private tileImageIndex: number = 0;
     private cellSize: number = 40;
     private margin: number = 80;
-    private fragment: Phaser.GameObjects.Arc | null = null;
+    private lastRenderedCamCellX: number = -999;
+    private lastRenderedCamCellY: number = -999;
+    public territoryDirty: boolean = true;
+    private fragment: Phaser.GameObjects.Sprite | Phaser.GameObjects.Arc | null = null;
     private fragmentPos: { x: number, y: number } | null = null;
-    private nextSpawnTime: number = 0;
-    private heartStone!: Phaser.GameObjects.Arc;
-    private heartStoneAura!: Phaser.GameObjects.Arc;
-    private heartStoneLabel!: Phaser.GameObjects.Text;
-    private selectedFortificationType: FortificationType = 'wall';
-    private blightNightHorde: BlightNightHorde[] = [];
-    private blightNightActive: boolean = false;
+    private beaconVisuals = new Map<string, { aura: Phaser.GameObjects.Arc; core: Phaser.GameObjects.Arc; label?: Phaser.GameObjects.Text }>();
+    private promptText!: Phaser.GameObjects.Text;
+    private debugText!: Phaser.GameObjects.Text;
+    private projectileSystem!: ProjectileSystem;
+    private combatSystem!: CombatSystem;
 
     constructor() {
         super('MainScene');
@@ -65,6 +87,11 @@ export class MainScene extends Phaser.Scene {
         
         // No solid background rectangle - allowing canvas transparency/darkness
 
+        // World background: the map.png art stretched across the full world canvas
+        const mapBg = this.add.image(totalSize / 2, totalSize / 2, 'map_bg');
+        mapBg.setDisplaySize(totalSize, totalSize);
+        mapBg.setDepth(0);
+
         this.gridGraphics = this.add.graphics();
         this.gridGraphics.setDepth(1);
 
@@ -73,7 +100,8 @@ export class MainScene extends Phaser.Scene {
         
         // 2. Instantiate Player & Follower
         const centerPos = (WorldState.GRID_SIZE * this.cellSize) / 2 + this.margin;
-        this.player = new Player(this, centerPos, centerPos, this.combatEngine, this.inputManager);
+        this.projectileSystem = new ProjectileSystem(this);
+        this.player = new Player(this, centerPos, centerPos, this.combatEngine, this.inputManager, this.projectileSystem);
         this.player.setDepth(5);
         
         this.spiderBot = new SpiderBot(this, centerPos - 50, centerPos, this.player);
@@ -83,10 +111,31 @@ export class MainScene extends Phaser.Scene {
         const resistanceProfile = this.telemetryBuffer.getResistanceProfile();
         this.enemies = new EnemyPool(this, this.player, resistanceProfile);
 
+        // 3a. Awareness, PackManager & Spawn Systems
+        this.packManager = new PackManager();
+        this.awarenessSystem = new AwarenessSystem(this, this.player, this.enemies.getChildren() as Stalker[]);
+        this.spawnSystem = new SpawnSystem(
+            this,
+            this.worldState,
+            this.player,
+            this.enemies,
+            this.packManager,
+            this.awarenessSystem,
+            this.cellSize,
+            this.margin
+        );
+
+        // 3b. Combat System
+        this.combatSystem = new CombatSystem(this, this.player, this.spiderBot, this.projectileSystem, this.telemetryBuffer);
+        this.combatSystem.registerEnemyGroup(this.enemies);
+
         this.setupCombatListeners();
 
+        // 3c. Loot System
+        this.lootSystem = new LootSystem(this, this.worldState, this.player, this.spiderBot, this.cellSize, this.margin);
+
         // 4. Camera Follow
-        this.cameras.main.setZoom(1); 
+        this.cameras.main.setZoom(GameConfig.world.cameraZoom); 
         this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
 
         // UI Layer
@@ -94,167 +143,371 @@ export class MainScene extends Phaser.Scene {
             .setOrigin(0.5).setScrollFactor(0).setDepth(10);
         
         // Debug Layer
-        const debugText = this.add.text(20, height - 20, 'CENTER: LOADING...', { fontSize: '14px', color: '#fff' })
+        this.debugText = this.add.text(20, height - 20, 'CENTER: LOADING...', { fontSize: '14px', color: '#fff' })
             .setOrigin(0, 1).setScrollFactor(0).setDepth(15);
+
+        // Interaction Prompt Layer
+        this.promptText = this.add.text(width / 2, height - 60, '', {
+            fontSize: '16px',
+            color: '#cff7ff',
+            backgroundColor: '#0a1622',
+            padding: { x: 12, y: 6 },
+            fontStyle: 'bold'
+        }).setOrigin(0.5).setScrollFactor(0).setDepth(20).setVisible(false);
 
         this.minimap = new Minimap(this, width - 150, height - 150, this.worldState);
         this.minimap.setDepth(10);
 
         this.createHeartStoneVisual(centerPos);
 
-        this.events.on('update', () => {
-             const px = Math.floor((this.player.x - this.margin) / this.cellSize);
-             const py = Math.floor((this.player.y - this.margin) / this.cellSize);
-             debugText.setText(`POS: [${px}:${py}] THREADS: [${this.worldState.getInventory().threads}]`);
-
-             // Deep-Pulse Vignette: Distance to nearest tunnel
-             this.updateDeepPulse();
-
-             // Contextual Prompt: Tunnel Descent
-             const isNearTunnel = this.worldState.getTunnels().some(t => t.r === py && t.c === px);
-             const isPurified = (this.worldState as any).isPurified(py, px);
-             
-             if (isNearTunnel && !isPurified) {
-                 debugText.setText('POS: TUNNEL NEARBY | [PRESS E TO DESCEND]');
-                 debugText.setColor('#ff00ff');
-             } else {
-                 debugText.setColor('#ffffff');
-             }
+        // Restore active fortifications
+        this.worldState.getStructures().forEach(record => {
+            const entity = new FortificationEntity(this, record, this.cellSize, this.margin);
+            this.fortificationEntities.set(`${record.r}_${record.c}`, entity);
         });
 
-        // 6. The Unravelling (60s Real-time siege)
+        // Restore active beacons
+        this.worldState.getBeacons().forEach(b => {
+            this.createBeaconEntity(b.r, b.c);
+        });
+
+        const hostManager = this.registry.get('hostManager') as HostManager;
+        if (hostManager && this.worldState) {
+            this.saveSystem = new SaveSystem(hostManager, this.worldState);
+            this.saveSystem.setSyncCallback(() => {
+                this.syncProfileToWorldState();
+            });
+            this.saveSystem.startAutosave();
+        }
+
+        // Initialize Blight Night System
+        this.blightNightSystem = new BlightNightSystem(
+            this,
+            this.worldState,
+            this.player,
+            this.heartStoneEntity,
+            this.lootSystem,
+            this.fortificationEntities,
+            hostManager,
+            this.saveSystem,
+            this.cellSize,
+            this.margin
+        );
+        const offlineReport = this.blightNightSystem.checkOfflineBlightNight();
+        if (offlineReport) {
+            this.game?.events?.emit?.('hud_prompt', offlineReport);
+        }
+
+        this.setupNumberKeyBuildMode();
+
+        // 6. The Unravelling (90s Real-time siege)
         this.time.addEvent({
-            delay: 60000,
+            delay: 90000,
             callback: () => this.executeUnravelling(),
             loop: true
         });
 
         this.renderGrid();
 
-        // 7. Input Listeners
-        this.input.keyboard?.on('keydown-R', () => {
-            localStorage.clear();
-            window.location.reload();
-        });
-
-        this.input.keyboard?.on('keydown-E', () => {
-            this.tryBuildBeacon();
-        });
-
-        this.input.keyboard?.on('keydown-TAB', () => {
-            if (this.scene.isActive('WeaversWatch')) {
-                this.scene.stop('WeaversWatch');
-            } else {
-                this.scene.launch('WeaversWatch', { spiderBot: this.spiderBot });
-            }
-        });
-
-        this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-            if (this.scene.isActive('NexusScene')) {
-                console.log('[MainScene] Interaction blocked: NexusScene active.');
-                return; 
-            }
-
-            const worldPoint = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-            const rx = Math.floor((worldPoint.x - this.margin) / this.cellSize);
-            const ry = Math.floor((worldPoint.y - this.margin) / this.cellSize);
-
-            console.log(`[MainScene] Pointer Click: [${worldPoint.x.toFixed(0)}, ${worldPoint.y.toFixed(0)}] -> Cell [${ry}:${rx}]`);
-
-            if (rx >= 0 && rx < WorldState.GRID_SIZE && ry >= 0 && ry < WorldState.GRID_SIZE) {
-                this.deployCombat(rx, ry);
-            }
+        // Resume physics when Weaver's Watch closes
+        this.game.events.on('watch_closed', () => {
+            this.physics.resume();
         });
 
         this.events.on('wake', () => {
+            if (this.cameras?.main) this.cameras.main.setVisible(true);
             if (this.gridGraphics) this.renderGrid();
             if (this.minimap) this.minimap.updateMap();
         });
 
         this.events.on('resume', () => {
+            if (this.cameras?.main) this.cameras.main.setVisible(true);
             if (this.gridGraphics) this.renderGrid();
             if (this.minimap) this.minimap.updateMap();
         });
+
+        this.events.on('shutdown', () => {
+            this.saveSystem?.destroy();
+            this.awarenessSystem?.destroy();
+            this.spawnSystem?.destroy();
+            this.lootSystem?.destroy();
+            this.blightNightSystem?.destroy();
+            this.heartStoneEntity?.destroy();
+            this.fortificationEntities.forEach(f => f.destroy());
+            this.fortificationEntities.clear();
+        });
+
+        // Restore fragment from profile if exists
+        const profile = this.worldState.getPlayerProfile();
+        if (profile.fragment) {
+            this.fragmentPos = { ...profile.fragment };
+            if (this.textures?.exists('scarf_fragment')) {
+                const fragSprite = this.add.sprite(profile.fragment.x, profile.fragment.y, 'scarf_fragment').setDepth(4);
+                if (this.anims?.exists('scarf_fragment_flutter')) {
+                    fragSprite.play('scarf_fragment_flutter');
+                }
+                this.fragment = fragSprite;
+            } else {
+                this.fragment = this.add.circle(profile.fragment.x, profile.fragment.y, 12, 0xd03030).setDepth(4);
+            }
+        }
     }
 
     private createHeartStoneVisual(centerPos: number) {
-        this.heartStoneAura = this.add.circle(centerPos, centerPos, 54, 0x66ddff, 0.14).setDepth(3);
-        this.heartStone = this.add.circle(centerPos, centerPos, 18, 0xcff7ff, 0.92).setDepth(4);
-        this.heartStoneLabel = this.add.text(centerPos, centerPos + 34, 'HEART-STONE', {
-            fontSize: '12px',
-            color: '#cfefff',
-            fontStyle: 'bold'
-        }).setOrigin(0.5).setDepth(4);
-
-        this.updateHeartStoneVisual();
+        this.heartStoneEntity = new HeartStone(this, centerPos, centerPos, this.worldState.getHeartStoneHp());
     }
 
     private updateHeartStoneVisual() {
-        if (!this.heartStone || !this.heartStoneAura) return;
+        if (!this.heartStoneEntity) return;
+        this.heartStoneEntity.updateHp(this.worldState.getHeartStoneHp(), this.worldState.getIsHeartStoneFallen());
+    }
 
-        const ratio = this.worldState.getHeartStoneHp() / 100;
-        const auraRadius = 24 + (ratio * 36);
-        const auraAlpha = 0.08 + (ratio * 0.22);
+    private resolveInteraction(): { prompt: string; execute: () => void } | null {
+        if (!this.player || !this.player.active) return null;
 
-        this.heartStoneAura.setRadius(auraRadius);
-        this.heartStoneAura.setFillStyle(0x66ddff, auraAlpha);
-        this.heartStone.setFillStyle(ratio > 0.35 ? 0xcff7ff : 0xffaa88, 0.9);
+        const playerX = this.player.x;
+        const playerY = this.player.y;
+        const px = Math.floor((playerX - this.margin) / this.cellSize);
+        const py = Math.floor((playerY - this.margin) / this.cellSize);
 
-        if (this.heartStoneLabel) {
-            this.heartStoneLabel.setText(`HEART-STONE ${Math.ceil(this.worldState.getHeartStoneHp())}/100`);
+        // 1. Tunnel Entrance
+        const tunnels = this.worldState.getTunnels();
+        for (const t of tunnels) {
+            const tx = this.margin + t.c * this.cellSize + (this.cellSize / 2);
+            const ty = this.margin + t.r * this.cellSize + (this.cellSize / 2);
+            const dist = Phaser.Math.Distance.Between(playerX, playerY, tx, ty);
+            if (dist < 60 && !(this.worldState as any).isPurified(t.r, t.c)) {
+                return {
+                    prompt: '[E] Descend into the Artery',
+                    execute: () => this.deployCombat(t.c, t.r)
+                };
+            }
+        }
+
+        // 2. Base Reclaim (if Heart-Stone is fallen)
+        const baseCenterX = this.margin + 50 * this.cellSize + (this.cellSize / 2);
+        const baseCenterY = this.margin + 50 * this.cellSize + (this.cellSize / 2);
+        const distToBase = Phaser.Math.Distance.Between(playerX, playerY, baseCenterX, baseCenterY);
+
+        if (this.worldState.getIsHeartStoneFallen()) {
+            if (distToBase < 120) {
+                return {
+                    prompt: '[E] Reclaim the Fallen Heart-Stone',
+                    execute: () => this.deployCombat(50, 50)
+                };
+            }
+        } else if (distToBase < 60) {
+            // 3. Heart-Stone interact menu: tracking arrows, traps, Watch upgrades
+            const maxTracking = GameConfig.bow.trackingCharges;
+            const currentTracking = this.player.getTrackingArrows();
+            const inv = this.worldState.getInventory();
+            const trackingCost = GameConfig.bow.trackingRestockCost;
+            const trapCost = GameConfig.traps.restockCostPerTrap;
+            const trapInv = TrapInventory.forPlayer(NetworkManager.me());
+            const trapCounts = trapInv.getCounts();
+            const trapsNeeded = trapCounts.vineSnare < 1 || trapCounts.glassSpikes < 1 || trapCounts.noisemaker < 1;
+
+            if (currentTracking < maxTracking && inv.threads >= trackingCost) {
+                return {
+                    prompt: `[E] Restock Tracking Arrows (${trackingCost} T) | [R] Traps (${trapCost} T) | [U] Upgrades`,
+                    execute: () => {
+                        inv.threads -= trackingCost;
+                        this.player.restockTrackingArrows();
+                        this.cameras.main.flash(200, 180, 240, 255);
+                        console.log('[MainScene] Tracking arrows replenished with White-Root threads.');
+                    }
+                };
+            } else if (trapsNeeded && inv.threads >= trapCost) {
+                return {
+                    prompt: `[E] Restock Traps (${trapCost} T) | [U] Watch Upgrades`,
+                    execute: () => {
+                        inv.threads -= trapCost;
+                        trapInv.restock(false);
+                        this.cameras.main.flash(200, 180, 240, 255);
+                        console.log('[MainScene] Traps replenished at Heart-Stone.');
+                    }
+                };
+            } else {
+                return {
+                    prompt: `[E] Open Weaver's Watch Upgrades`,
+                    execute: () => {
+                        this.physics.pause();
+                        this.scene.launch('WeaversWatch', { spiderBot: this.spiderBot });
+                    }
+                };
+            }
+        }
+
+        // 4. Scarf Fragment Recovery
+        if (this.fragmentPos) {
+            const distFrag = Phaser.Math.Distance.Between(playerX, playerY, this.fragmentPos.x, this.fragmentPos.y);
+            if (distFrag < 60) {
+                return {
+                    prompt: '[E] Reclaim Scarf Fragment',
+                    execute: () => {
+                        this.player.recoverFragment();
+                        this.fragment?.destroy();
+                        this.fragment = null;
+                        this.fragmentPos = null;
+                    }
+                };
+            }
+        }
+
+        // 5. Structure repair / build on base perimeter
+        if (this.worldState.isBasePerimeterCell(py, px)) {
+            const existing = this.worldState.getStructureAt(py, px);
+            if (existing) {
+                if (existing.hp < existing.maxHp) {
+                    return {
+                        prompt: `[E] Repair ${existing.type} (${existing.repairCost} Threads)`,
+                        execute: () => this.tryRepairFortification(existing)
+                    };
+                }
+            } else {
+                return {
+                    prompt: `[E/1] Wall (30T)  [2] Sentry (45T)  [3] Spikes (25T)  [4] Pit (20T)`,
+                    execute: () => this.tryPlaceFortification(py, px, 'wall')
+                };
+            }
+        }
+
+        // 6. Heart-Beacon placement
+        const cell = this.worldState.getCell(py, px);
+        const beacons = this.worldState.getBeacons();
+        const hasBeacon = beacons.some(b => b.r === py && b.c === px);
+        if (cell && cell.owner === Owner.HUMAN && !hasBeacon) {
+            const inv = this.worldState.getInventory();
+            if (inv.threads >= 50) {
+                return {
+                    prompt: '[E] Place Heart-Beacon (50 Threads)',
+                    execute: () => this.tryBuildBeacon()
+                };
+            }
+        }
+
+        // 7. Resource node salvage
+        if (this.lootSystem) {
+            const nearbyNode = this.lootSystem.findNearbyAvailableNode(playerX, playerY, 60);
+            if (nearbyNode && nearbyNode.charges > 0) {
+                return {
+                    prompt: `[E] Command Sparky to salvage ${nearbyNode.type.toUpperCase()} (${nearbyNode.charges}/3)`,
+                    execute: () => {
+                        this.lootSystem.commandSparkyToNode(nearbyNode);
+                    }
+                };
+            }
+        }
+
+        return null;
+    }
+
+    private createBeaconEntity(r: number, c: number) {
+        const key = `${r}_${c}`;
+        if (this.beaconVisuals.has(key)) return;
+
+        const bx = this.margin + c * this.cellSize + (this.cellSize / 2);
+        const by = this.margin + r * this.cellSize + (this.cellSize / 2);
+
+        if (typeof this.add?.circle === 'function') {
+            const aura = this.add.circle(bx, by, 120, 0x66eeff, 0.12).setDepth(2);
+            const core = this.add.circle(bx, by, 10, 0xd0f8ff, 0.95).setDepth(4);
+            let label: Phaser.GameObjects.Text | undefined;
+            if (typeof this.add?.text === 'function') {
+                label = this.add.text(bx, by + 16, 'BEACON', {
+                    fontSize: '10px',
+                    color: '#b0f0ff',
+                    fontStyle: 'bold'
+                }).setOrigin(0.5).setDepth(4);
+            }
+            this.beaconVisuals.set(key, { aura, core, label });
         }
     }
 
     private tryBuildBeacon() {
         const px = Math.floor((this.player.x - this.margin) / this.cellSize);
         const py = Math.floor((this.player.y - this.margin) / this.cellSize);
-        
-        // Priority 1: Tunnel Descent if standing over one
-        const tunnels = this.worldState.getTunnels();
-        const onTunnel = tunnels.find(t => t.r === py && t.c === px);
-        if (onTunnel && !(this.worldState as any).isPurified(onTunnel.r, onTunnel.c)) {
-            this.deployCombat(px, py);
-            return;
-        }
-
-        if (this.worldState.isBasePerimeterCell(py, px)) {
-            this.tryPlaceFortification(py, px);
-            return;
-        }
-
         const cell = this.worldState.getCell(py, px);
         const inv = this.worldState.getInventory();
+
+        if (this.worldState.getBeacons().length >= 8) {
+            console.log('[MainScene] Maximum 8 Heart-Beacons deployed.');
+            this.game?.events?.emit('hud_prompt', 'Maximum 8 Beacons deployed.');
+            return;
+        }
 
         if (cell && cell.owner === Owner.HUMAN && inv.threads >= 50) {
             (this.worldState as any).inventory.threads -= 50;
             this.worldState.addBeacon(py, px);
+            this.createBeaconEntity(py, px);
             console.log(`[MainScene] Heart-Beacon deployed at [${py}:${px}]`);
-            this.cameras.main.flash(500, 255, 255, 200);
+            if (this.cameras?.main?.flash) {
+                this.cameras.main.flash(500, 255, 255, 200);
+            }
+            this.game?.events?.emit('hud_prompt', 'Heart-Beacon anchored.');
+            this.territoryDirty = true;
             this.renderGrid();
         } else {
             console.log('[MainScene] Insufficient threads or invalid location for Beacon.');
+            this.game?.events?.emit('hud_prompt', 'Requires 50 threads on Human ground.');
         }
     }
 
-    private resolveFortificationTypeFromFacing(): FortificationType {
-        const fx = this.player.getFacingX();
-        const fy = this.player.getFacingY();
+    private setupNumberKeyBuildMode() {
+        if (!this.input?.keyboard) return;
 
-        if (fy < 0) return 'wall';
-        if (fy > 0) return 'sentryTurret';
-        if (fx < 0) return 'spikePit';
-        if (fx > 0) return 'pit';
-        return this.selectedFortificationType;
+        this.input.keyboard.on('keydown-ONE', () => this.handlePerimeterKeyBuild('wall'));
+        this.input.keyboard.on('keydown-TWO', () => this.handlePerimeterKeyBuild('sentryTurret'));
+        this.input.keyboard.on('keydown-THREE', () => this.handlePerimeterKeyBuild('spikePit'));
+        this.input.keyboard.on('keydown-FOUR', () => this.handlePerimeterKeyBuild('pit'));
+        this.input.keyboard.on('keydown-R', () => this.handleRestockTrapsKey());
+        this.input.keyboard.on('keydown-U', () => this.handleOpenWatchUpgradesKey());
     }
 
-    private tryPlaceFortification(row: number, col: number) {
+    private handlePerimeterKeyBuild(type: FortificationType) {
+        if (!this.player || !this.player.active) return;
+        const px = Math.floor((this.player.x - this.margin) / this.cellSize);
+        const py = Math.floor((this.player.y - this.margin) / this.cellSize);
+        if (this.worldState.isBasePerimeterCell(py, px) && !this.worldState.getStructureAt(py, px)) {
+            this.tryPlaceFortification(py, px, type);
+        }
+    }
+
+    private handleRestockTrapsKey() {
+        if (!this.player || !this.player.active) return;
+        const baseCenterX = this.margin + 50 * this.cellSize + (this.cellSize / 2);
+        const baseCenterY = this.margin + 50 * this.cellSize + (this.cellSize / 2);
+        const distToBase = Phaser.Math.Distance.Between(this.player.x, this.player.y, baseCenterX, baseCenterY);
+        if (distToBase < 60 && !this.worldState.getIsHeartStoneFallen()) {
+            const trapCost = GameConfig.traps.restockCostPerTrap;
+            const inv = this.worldState.getInventory();
+            if (inv.threads >= trapCost) {
+                inv.threads -= trapCost;
+                const trapInv = TrapInventory.forPlayer(NetworkManager.me());
+                trapInv.restock(false);
+                this.cameras.main.flash(200, 180, 240, 255);
+                console.log('[MainScene] Traps replenished at Heart-Stone.');
+            }
+        }
+    }
+
+    private handleOpenWatchUpgradesKey() {
+        if (!this.player || !this.player.active) return;
+        const baseCenterX = this.margin + 50 * this.cellSize + (this.cellSize / 2);
+        const baseCenterY = this.margin + 50 * this.cellSize + (this.cellSize / 2);
+        const distToBase = Phaser.Math.Distance.Between(this.player.x, this.player.y, baseCenterX, baseCenterY);
+        if (distToBase < 60 && !this.worldState.getIsHeartStoneFallen()) {
+            this.physics.pause();
+            this.scene.launch('WeaversWatch', { spiderBot: this.spiderBot });
+        }
+    }
+
+    public tryPlaceFortification(row: number, col: number, type: FortificationType = 'wall') {
         const existing = this.worldState.getStructureAt(row, col);
         if (existing) {
             return this.tryRepairFortification(existing);
         }
 
-        const type = this.resolveFortificationTypeFromFacing();
-        this.selectedFortificationType = type;
         const fortification = createFortification(type);
         const inventory = this.worldState.getInventory();
 
@@ -263,20 +516,25 @@ export class MainScene extends Phaser.Scene {
             return false;
         }
 
-        const placed = this.worldState.addStructure(fortification.toRecord(row, col));
+        const record = fortification.toRecord(row, col);
+        const placed = this.worldState.addStructure(record);
         if (!placed) {
             console.log('[MainScene] A fortification already holds this perimeter sector.');
             return false;
         }
 
         inventory.threads -= fortification.threadCost;
+        const entity = new FortificationEntity(this, record, this.cellSize, this.margin);
+        this.fortificationEntities.set(`${row}_${col}`, entity);
+        this.blightNightSystem?.computeFlowField();
+
         console.log(`[MainScene] ${fortification.type} raised at Blue Heron Estates [${row}:${col}].`);
         this.cameras.main.flash(250, 180, 220, 255);
         this.renderGrid();
         return true;
     }
 
-    private tryRepairFortification(structure: { id: string; hp: number; maxHp: number; repairCost: number; type: string }) {
+    public tryRepairFortification(structure: { id: string; hp: number; maxHp: number; repairCost: number; type: string; r?: number; c?: number }) {
         if (structure.hp >= structure.maxHp) {
             console.log('[MainScene] This fortification is already holding steady.');
             return false;
@@ -289,7 +547,14 @@ export class MainScene extends Phaser.Scene {
         }
 
         inventory.threads -= structure.repairCost;
-        this.worldState.repairStructure(structure.id, Math.ceil(structure.maxHp * 0.35));
+        const amount = Math.ceil(structure.maxHp * 0.35);
+        this.worldState.repairStructure(structure.id, amount);
+        const key = structure.r !== undefined && structure.c !== undefined ? `${structure.r}_${structure.c}` : null;
+        if (key && this.fortificationEntities.has(key)) {
+            this.fortificationEntities.get(key)!.repair(amount);
+        }
+        this.blightNightSystem?.computeFlowField();
+
         console.log(`[MainScene] ${structure.type} repaired under pressure at Blue Heron Estates.`);
         this.cameras.main.flash(180, 120, 255, 180);
         this.renderGrid();
@@ -321,8 +586,8 @@ export class MainScene extends Phaser.Scene {
 
     private executeUnravelling() {
         const hostManager = this.registry.get('hostManager') as HostManager;
-        if (!this.blightNightActive && hostManager?.shouldTriggerBlightNight()) {
-            this.beginBlightNight();
+        if (!this.blightNightSystem.getIsActive() && !this.blightNightSystem.getIsWarning() && hostManager?.shouldTriggerBlightNight()) {
+            this.blightNightSystem.triggerBlightNight();
         }
 
         const grid = this.worldState.getGrid();
@@ -341,42 +606,22 @@ export class MainScene extends Phaser.Scene {
         if (candidates.length > 0) {
             const target = candidates[Math.floor(Math.random() * candidates.length)];
             
-            // Check Protection: Beacon (Radius 3) or Nexus Purification (Radius 2)
-            const isProtected = beacons.some(b => 
+            // Check Protection: Base (Radius 2), Beacon (Radius 3), or Nexus Purification (Radius 2)
+            const isBase = Math.abs(target.r - 50) <= 2 && Math.abs(target.c - 50) <= 2;
+            const isProtected = isBase || beacons.some(b => 
                 Math.abs(b.r - target.r) <= 3 && Math.abs(b.c - target.c) <= 3
             ) || this.worldState.isPurified(target.r, target.c);
 
             if (isProtected) {
-                console.log(`[MainScene] Beacon protected sector [${target.r}:${target.c}] from the Unravelling.`);
-                this.cameras.main.flash(200, 255, 255, 255);
+                console.log(`[MainScene] Safe sector [${target.r}:${target.c}] held against the Unravelling.`);
+                if (this.cameras?.main?.flash) this.cameras.main.flash(200, 255, 255, 255);
             } else {
                 this.worldState.updateCell(target.r, target.c, Owner.BLIGHT);
                 console.log(`[MainScene] The Unravelling has consumed sector [${target.r}:${target.c}]!`);
-                this.cameras.main.shake(300, 0.005);
+                if (this.cameras?.main?.shake) this.cameras.main.shake(300, 0.005);
             }
             this.renderGrid();
             this.minimap.updateMap();
-        }
-    }
-
-    private getBlightNightWaveSize(): number {
-        return Math.max(4, 4 + Math.floor(this.worldState.getWorldAgeMs() / (24 * 60 * 60 * 1000)));
-    }
-
-    private beginBlightNight() {
-        this.blightNightActive = true;
-        this.spawnBlightNightHorde(this.getBlightNightWaveSize());
-    }
-
-    private spawnBlightNightHorde(count: number) {
-        const centerPos = (WorldState.GRID_SIZE * this.cellSize) / 2 + this.margin;
-        const target = { x: centerPos, y: centerPos };
-
-        for (let i = 0; i < count; i++) {
-            const offsetX = ((i % 4) - 1.5) * 60;
-            const offsetY = (Math.floor(i / 4) % 3) * 50;
-            const horde = new BlightNightHorde(this, centerPos + 260 + offsetX, centerPos - 180 + offsetY, target);
-            this.blightNightHorde.push(horde);
         }
     }
 
@@ -389,16 +634,64 @@ export class MainScene extends Phaser.Scene {
     }
 
     public update(time: number, delta: number) {
-        if (this.scene.isActive('NexusScene')) return;
+        if (this.scene.isActive('DungeonScene')) return;
 
-        this.player.update();
-        this.spiderBot.update(time, delta);
-        
-        // Overworld Spawning from Tunnels
-        if (time > this.nextSpawnTime) {
-            this.spawnFromTunnels();
-            this.nextSpawnTime = time + 10000; // Spawn every 10s
+        const input = this.inputManager.poll();
+
+        // Weaver's Watch toggle
+        if (input.watch) {
+            if (this.scene.isActive('WeaversWatch')) {
+                this.scene.stop('WeaversWatch');
+                this.physics.resume();
+            } else {
+                this.physics.pause();
+                this.scene.launch('WeaversWatch', { spiderBot: this.spiderBot });
+            }
         }
+
+        if (this.scene.isActive('WeaversWatch')) {
+            return;
+        }
+
+        // Contextual Interaction Resolution
+        const interaction = this.resolveInteraction();
+        if (interaction) {
+            this.promptText.setText(interaction.prompt);
+            this.promptText.setVisible(true);
+            this.game.events.emit('hud_prompt', interaction.prompt);
+            if (input.interact) {
+                interaction.execute();
+            }
+        } else {
+            this.promptText.setVisible(false);
+            this.game.events.emit('hud_prompt', '');
+        }
+
+        this.player.update(input);
+        this.spiderBot.update(time, delta);
+        this.lootSystem.update(time, delta);
+
+        const taggedPositions = this.worldState.getTaggedLocations().map(loc => ({
+            x: this.margin + loc.c * this.cellSize + this.cellSize / 2,
+            y: this.margin + loc.r * this.cellSize + this.cellSize / 2
+        }));
+        this.spiderBot.checkTaggedProximity(taggedPositions, time);
+
+        this.combatSystem.update(time, delta);
+        this.awarenessSystem.update(time);
+        this.spawnSystem.update(time);
+        this.packManager.update(delta);
+
+        // Update debug HUD & deep pulse
+        const px = Math.floor((this.player.x - this.margin) / this.cellSize);
+        const py = Math.floor((this.player.y - this.margin) / this.cellSize);
+        if (this.debugText) {
+            const arrowType = this.player.getArrowType().toUpperCase();
+            const trackingRemaining = this.player.getTrackingArrows();
+            const pop = this.worldState.getTotalBlightPopulation();
+            this.debugText.setText(`POS: [${px}:${py}] THREADS: [${this.worldState.getInventory().threads}] ARROW: [${arrowType} (${trackingRemaining})] POP: [${pop}]`);
+        }
+        this.updateDeepPulse();
 
         // Update all active enemies
         this.enemies.getChildren().forEach((enemy: any) => {
@@ -407,13 +700,21 @@ export class MainScene extends Phaser.Scene {
             }
         });
 
-        this.blightNightHorde = this.blightNightHorde.filter(enemy => enemy.active);
-        this.blightNightHorde.forEach(enemy => enemy.update());
+        // Update Fortifications
+        const allEnemies = [
+            ...this.enemies.getChildren(),
+            ...this.blightNightSystem.getHordeEntities()
+        ];
+        this.fortificationEntities.forEach(f => f.update(time, delta, allEnemies, this.projectileSystem));
+
+        // Update Blight Night System
+        this.blightNightSystem.update(time, delta);
+
+        // Update HeartStone HUD bar
+        this.heartStoneEntity.updateHp(this.worldState.getHeartStoneHp(), this.worldState.getIsHeartStoneFallen());
+        this.heartStoneEntity.updateHudBarVisibility(this.player.x, this.player.y);
 
         // Fog of War: Discovery around the active character
-        const px = Math.floor((this.player.x - this.margin) / this.cellSize);
-        const py = Math.floor((this.player.y - this.margin) / this.cellSize);
-        
         let discoveredNew = false;
         for (let r = py - 8; r <= py + 8; r++) {
             for (let c = px - 8; c <= px + 8; c++) {
@@ -428,6 +729,7 @@ export class MainScene extends Phaser.Scene {
         }
 
         if (discoveredNew) {
+            this.territoryDirty = true;
             this.minimap.updateMap();
         }
 
@@ -447,81 +749,77 @@ export class MainScene extends Phaser.Scene {
     }
 
     private setupCombatListeners() {
-        this.events.on('player_attack', (hitbox: any) => {
-            this.enemies.getChildren().forEach((enemy: any) => {
-                if (enemy.active && this.combatEngine.checkHitbox(hitbox, enemy)) {
-                    enemy.takeDamage(15, DamageType.SLASH);
-                    this.telemetryBuffer.logDamage(DamageType.SLASH, 15);
-                }
-            });
-        });
-
         this.events.on('stalker_defeated', (enemy: any) => {
             const r = Math.floor((enemy.y - this.margin) / this.cellSize);
             const c = Math.floor((enemy.x - this.margin) / this.cellSize);
             
-            // Dynamic Territory Capture
+            // Dynamic Territory Capture & Thread Reward
             if (r >= 0 && r < WorldState.GRID_SIZE && c >= 0 && c < WorldState.GRID_SIZE) {
                 this.worldState.updateCell(r, c, Owner.HUMAN);
+                this.territoryDirty = true;
                 this.renderGrid();
                 this.minimap.updateMap();
             }
-        });
-
-        this.events.on('stalker_attack', (enemy: any) => {
-            const dist = Phaser.Math.Distance.Between(enemy.x, enemy.y, this.player.x, this.player.y);
-            if (dist < 45) {
-                const incomingDamage = 10;
-                const intercepted = this.spiderBot.checkPreLethalIntercept(this.player.getHealth(), incomingDamage);
-                if (!intercepted) {
-                    this.player.takeDamage(incomingDamage);
-                    console.log('[MainScene] Weaver Child struck by Soot-Walker.');
-                }
-            }
+            const inv = this.worldState.getInventory();
+            inv.threads += 5;
         });
 
         this.events.on('player_death', (data: any) => {
-            this.syncPlayer(data.x, data.y, true);
-        });
-
-        this.events.on('panic_stun', (data: any) => {
-            this.enemies.getChildren().forEach((enemy: any) => {
-                const dist = Phaser.Math.Distance.Between(data.x, data.y, enemy.x, enemy.y);
-                if (dist <= data.radius) (enemy as any).stun(3000);
-            });
-        });
-
-        this.events.on('spider_bot_request_target', (s: SpiderBot) => {
-             const nearest = this.physics.closest(s, this.enemies.getChildren() as any);
-             if (nearest) s.performAttack(nearest, this.time.now);
-        });
-
-        this.events.on('spider_bot_attack', (enemy: any) => {
-             if (enemy && enemy.active) {
-                enemy.setTint(0xffcc00);
-                this.time.delayedCall(100, () => { if (enemy.active) enemy.setTint(0x660066); });
-             }
+            this.handlePlayerDeath(data.x, data.y);
         });
 
         this.events.on('enemy_tagged', ({ enemyId }: { enemyId: string }) => {
             this.worldState.tagEnemy(enemyId);
         });
+
+        this.events.on('signal_alpha_defeated', (enemy: any) => {
+            this.blightNightSystem.onEnemyDefeated(enemy);
+            const inv = this.worldState.getInventory();
+            inv.threads += 50;
+            console.log('[MainScene] Pure Scarf-Thread gleams. +50 threads from Signal-Alpha bounty.');
+            this.cameras.main.flash(300, 255, 200, 100);
+        });
+
+        this.events.on('pack_cleared', (packRecord: PackRecord) => {
+            this.handlePackCleared(packRecord);
+        });
     }
 
-    private spawnFromTunnels() {
-        const tunnels = this.worldState.getTunnels();
-        tunnels.forEach(t => {
-            if (!(this.worldState as any).isPurified(t.r, t.c)) {
-                const worldX = this.margin + t.c * this.cellSize + (this.cellSize / 2);
-                const worldY = this.margin + t.r * this.cellSize + (this.cellSize / 2);
-                
-                // Euclidean Distance difficulty scaling
-                const dist = Phaser.Math.Distance.Between(t.r, t.c, 50, 50);
-                const diff = 1.0 + (dist / 50);
-                
-                this.enemies.spawn(worldX, worldY, diff);
+    private handlePackCleared(packRecord: PackRecord) {
+        console.log(`[MainScene] Pack cleared at [${packRecord.homeR}, ${packRecord.homeC}]. Reclaiming territory.`);
+        const flipRadius = 4;
+        let flippedCount = 0;
+
+        for (let r = packRecord.homeR - flipRadius; r <= packRecord.homeR + flipRadius; r++) {
+            for (let c = packRecord.homeC - flipRadius; c <= packRecord.homeC + flipRadius; c++) {
+                if (r >= 0 && r < WorldState.GRID_SIZE && c >= 0 && c < WorldState.GRID_SIZE) {
+                    const dist = Math.hypot(r - packRecord.homeR, c - packRecord.homeC);
+                    if (dist <= flipRadius) {
+                        const cell = this.worldState.getCell(r, c);
+                        if (cell && cell.owner === Owner.BLIGHT) {
+                            this.worldState.updateCell(r, c, Owner.HUMAN);
+                            flippedCount++;
+                        }
+                    }
+                }
             }
-        });
+        }
+
+        if (flippedCount > 0) {
+            this.territoryDirty = true;
+            this.renderGrid();
+            this.minimap.updateMap();
+        }
+
+        if (this.cameras?.main?.flash) {
+            this.cameras.main.flash(400, 200, 240, 255);
+        }
+        this.game?.events?.emit('hud_prompt', 'The Steady Breath falters here.');
+        if (this.time?.delayedCall) {
+            this.time.delayedCall(4000, () => {
+                this.game?.events?.emit('hud_prompt', '');
+            });
+        }
     }
 
     private hash2D(x: number, y: number): number {
@@ -561,18 +859,28 @@ export class MainScene extends Phaser.Scene {
         return img;
     }
 
-    private renderGrid() {
+    public renderGrid(force: boolean = false) {
         if (!this.gridGraphics || !this.structureGraphics) return;
+
+        // 4. Procedural Window: Only render around camera center to stay in viewport
+        const cam = this.cameras.main;
+        const cx = Math.floor((cam.scrollX + cam.width / 2 - this.margin) / this.cellSize);
+        const cy = Math.floor((cam.scrollY + cam.height / 2 - this.margin) / this.cellSize);
+
+        // Early return if camera hasn't crossed a cell boundary and territory hasn't changed
+        if (!force && !this.territoryDirty && cx === this.lastRenderedCamCellX && cy === this.lastRenderedCamCellY) {
+            return;
+        }
+
+        this.lastRenderedCamCellX = cx;
+        this.lastRenderedCamCellY = cy;
+        this.territoryDirty = false;
+
         this.gridGraphics.clear();
         this.structureGraphics.clear();
         this.tileImageIndex = 0;
         
         const grid: TerritoryCell[][] = this.worldState.getGrid();
-        
-        // 4. Procedural Window: Only render around camera center to stay in viewport
-        const cam = this.cameras.main;
-        const cx = Math.floor((cam.scrollX + cam.width / 2 - this.margin) / this.cellSize);
-        const cy = Math.floor((cam.scrollY + cam.height / 2 - this.margin) / this.cellSize);
         const viewDist = 15; // Radius of window
 
         const startR = Math.max(0, cy - viewDist);
@@ -584,115 +892,45 @@ export class MainScene extends Phaser.Scene {
             for (let c = startC; c <= endC; c++) {
                 const cell = grid[r][c];
                 
-                // 5. Fog of War: Skip if not discovered
-                if (!cell.discovered) continue;
-
                 const x = this.margin + c * this.cellSize;
                 const y = this.margin + r * this.cellSize;
 
-                let color = 0x222222;
-                let isNormalTerrain = false;
-                let isBlightTerrain = false;
-
-                if (cell.owner === Owner.HUMAN) {
-                    color = 0x4e7b3f;
-                    isNormalTerrain = true;
-                } else if (cell.owner === Owner.BLIGHT) {
-                    // Check distance to nearest tunnel to restrict blight tiles to tunnel vicinity
-                    const tunnels = this.worldState.getTunnels();
-                    let minDist = 99999;
-                    tunnels.forEach(t => {
-                        const d = Phaser.Math.Distance.Between(r, c, t.r, t.c);
-                        if (d < minDist) minDist = d;
-                    });
-
-                    if (minDist <= 12) {
-                        color = 0x4e465c;
-                        isBlightTerrain = true;
-                    } else {
-                        // Rest of the world renders as healthy green normal terrain
-                        color = 0x4e7b3f;
-                        isNormalTerrain = true;
-                    }
-                } else if (cell.owner === Owner.MOUNTAIN) {
-                    color = 0x555555;
-                } else if (cell.owner === Owner.WATER) {
-                    color = 0x000088;
+                // 5. Fog of War: cover undiscovered cells with dark overlay and skip tile rendering
+                if (!cell.discovered) {
+                    this.gridGraphics.fillStyle(0x080810, 0.92);
+                    this.gridGraphics.fillRect(x, y, this.cellSize, this.cellSize);
+                    continue;
                 }
 
-                // Draw background color cell
-                this.gridGraphics.fillStyle(color, 1.0);
-                this.gridGraphics.fillRect(x, y, this.cellSize, this.cellSize);
+                if (cell.owner === Owner.BLIGHT) {
+                    // Blight creep overlay
+                    this.gridGraphics.fillStyle(0x3e2848, 0.45);
+                    this.gridGraphics.fillRect(x, y, this.cellSize, this.cellSize);
 
-                // Place assets randomly based on a deterministic hash and coherent noise maps
-                if (isNormalTerrain || isBlightTerrain) {
+                    // Scatter blight decor
                     const randVal = this.hash2D(r, c);
                     let tileKey: string = '';
-                    
-                    if (isNormalTerrain) {
-                        const treeNoise = this.noise2D(r * 0.15, c * 0.15);
-                        const rockNoise = this.noise2D(r * 0.2, c * 0.2);
-                        const flowerNoise = this.noise2D(r * 0.25, c * 0.25);
-                        const grassNoise = this.noise2D(r * 0.3, c * 0.3);
+                    const blightRiftNoise = this.noise2D(r * 0.1, c * 0.1);
+                    const blightTreeNoise = this.noise2D(r * 0.15, c * 0.15);
+                    const blightShroomNoise = this.noise2D(r * 0.25, c * 0.25);
+                    const blightPlantNoise = this.noise2D(r * 0.2, c * 0.2);
 
-                        if (treeNoise > 0.65) {
-                            // Clustered forest grove
-                            const choices = ['tree1', 'youngtree1', 'sapling1', 'bush1'];
-                            tileKey = choices[Math.floor(randVal * choices.length)];
-                        } else if (rockNoise > 0.72) {
-                            // Rocky outcropping
-                            const choices = ['rocks1', 'rocks2', 'dirt1'];
-                            tileKey = choices[Math.floor(randVal * choices.length)];
-                        } else if (flowerNoise > 0.65) {
-                            // Meadow with flowers interspersed in grass
-                            if (randVal > 0.4) {
-                                tileKey = 'smallflowers1';
-                            } else {
-                                const choices = ['grass1', 'grass2'];
-                                tileKey = choices[Math.floor(randVal * choices.length)];
-                            }
-                        } else {
-                            // General grassy meadows / dirt clusters
-                            if (grassNoise > 0.4) {
-                                const choices = ['grass1', 'grass2', 'shortgrass1', 'tallgrass1'];
-                                tileKey = choices[Math.floor(randVal * choices.length)];
-                            } else if (randVal > 0.85) {
-                                const choices = ['bush2', 'bush3'];
-                                tileKey = choices[Math.floor(randVal * choices.length)];
-                            } else {
-                                tileKey = 'dirt1';
-                            }
-                        }
-                    } else if (isBlightTerrain) {
-                        const blightRiftNoise = this.noise2D(r * 0.1, c * 0.1);
-                        const blightTreeNoise = this.noise2D(r * 0.15, c * 0.15);
-                        const blightShroomNoise = this.noise2D(r * 0.25, c * 0.25);
-                        const blightPlantNoise = this.noise2D(r * 0.2, c * 0.2);
-
-                        if (blightRiftNoise > 0.78) {
-                            // Corrupted rifts cluster
-                            const choices = ['blightrift1', 'blightrift2', 'blightrift3', 'blightrift4'];
-                            tileKey = choices[Math.floor(randVal * choices.length)];
-                        } else if (blightTreeNoise > 0.65) {
-                            // Blighted forest
-                            const choices = ['blighttree1', 'blighttree2', 'blighttree3', 'blighttree4'];
-                            tileKey = choices[Math.floor(randVal * choices.length)];
-                        } else if (blightShroomNoise > 0.72) {
-                            // Fungal infestation patch
-                            const choices = ['blightshroom1', 'blightshroom2'];
-                            tileKey = choices[Math.floor(randVal * choices.length)];
-                        } else if (blightPlantNoise > 0.55) {
-                            // Blighted flora meadow
-                            const choices = ['blightplant1', 'blightplant2', 'blightplant3', 'blightplant4', 'blightplant5', 'blightplant6'];
-                            tileKey = choices[Math.floor(randVal * choices.length)];
-                        } else {
-                            // Blighted ground cover
-                            if (randVal > 0.85) {
-                                tileKey = 'blightboulder1';
-                            } else {
-                                tileKey = 'blightshortgrass1';
-                            }
-                        }
+                    if (blightRiftNoise > 0.78) {
+                        const choices = ['blightrift1', 'blightrift2', 'blightrift3', 'blightrift4'];
+                        tileKey = choices[Math.floor(randVal * choices.length)];
+                    } else if (blightTreeNoise > 0.65) {
+                        const choices = ['blighttree1', 'blighttree2', 'blighttree3', 'blighttree4'];
+                        tileKey = choices[Math.floor(randVal * choices.length)];
+                    } else if (blightShroomNoise > 0.72) {
+                        const choices = ['blightshroom1', 'blightshroom2'];
+                        tileKey = choices[Math.floor(randVal * choices.length)];
+                    } else if (blightPlantNoise > 0.55) {
+                        const choices = ['blightplant1', 'blightplant2', 'blightplant3', 'blightplant4', 'blightplant5', 'blightplant6'];
+                        tileKey = choices[Math.floor(randVal * choices.length)];
+                    } else if (randVal > 0.85) {
+                        tileKey = 'blightboulder1';
+                    } else if (randVal > 0.6) {
+                        tileKey = 'blightshortgrass1';
                     }
 
                     if (tileKey) {
@@ -702,7 +940,14 @@ export class MainScene extends Phaser.Scene {
                         img.setDisplaySize(this.cellSize, this.cellSize);
                         img.setVisible(true);
                     }
+                } else if (cell.owner === Owner.MOUNTAIN) {
+                    this.gridGraphics.fillStyle(0x444455, 0.4);
+                    this.gridGraphics.fillRect(x, y, this.cellSize, this.cellSize);
+                } else if (cell.owner === Owner.WATER) {
+                    this.gridGraphics.fillStyle(0x224466, 0.4);
+                    this.gridGraphics.fillRect(x, y, this.cellSize, this.cellSize);
                 }
+                // HUMAN cells: map.png untouched (no fill, no scatter)
                 
                 // Render Heart-Beacons
                 if (this.worldState.getBeacons().some(b => b.r === r && b.c === c)) {
@@ -785,46 +1030,123 @@ export class MainScene extends Phaser.Scene {
         console.log(`[MainScene] Interaction detected for [${row}:${col}]. IsTunnel: ${isTunnel}`);
 
         if (isTunnel && !isPurified) {
-             console.log(`[MainScene] LAUNCHING NEXUS SCENE at [${row}:${col}]`);
+             console.log(`[MainScene] LAUNCHING DUNGEON SCENE at Artery [${row}:${col}]`);
+             this.saveSystem?.save();
+             if (this.cameras?.main) this.cameras.main.setVisible(false);
              this.player.setVisible(false);
              this.player.setActive(false);
-             this.scene.launch('NexusScene', { cell, tunnel: { r: row, c: col } });
+             this.scene.pause();
+             this.scene.launch('DungeonScene', { cell, artery: { r: row, c: col }, tunnel: { r: row, c: col } });
              return;
         }
 
         // Note: Generic cell clicking no longer launches CombatScene.
         // Engagement is now purely real-time on the map.
+
+        // Soft Game Over: Base Reclaim Encounter
+        if (this.worldState.getIsHeartStoneFallen()) {
+            const center = Math.floor(WorldState.GRID_SIZE / 2);
+            const isBaseCell = row >= center - 2 && row <= center + 1 && col >= center - 2 && col <= center + 1;
+            if (isBaseCell) {
+                console.log('[MainScene] LAUNCHING BASE RECLAIM at corrupted Blue Heron Estates.');
+                this.saveSystem?.save();
+                if (this.cameras?.main) this.cameras.main.setVisible(false);
+                this.player.setVisible(false);
+                this.player.setActive(false);
+                const reclaimCell = { row, col, owner: Owner.BLIGHT, discovered: true, capturedAt: 0 };
+                this.scene.pause();
+                this.scene.launch('DungeonScene', {
+                    cell: reclaimCell,
+                    tunnel: { r: row, c: col },
+                    isBaseReclaim: true
+                });
+            }
+        }
     }
 
-    public syncPlayer(x: number, y: number, isDeath: boolean = false) {
-        if (this.player) {
-            this.player.setPosition(x, y);
-            this.player.setVisible(true);
-            this.player.setActive(true);
-            
-            if (isDeath) {
-                // Drop a fragment at death position
-                this.fragmentPos = { x, y };
-                this.fragment = this.add.circle(x, y, 10, 0xff0000).setDepth(4);
+    public handlePlayerDeath(deathX: number, deathY: number) {
+        // 1. Record fragment position at exact death coordinates
+        this.fragmentPos = { x: deathX, y: deathY };
+
+        // 2. Spawn red Scarf Fragment with pulsing aura ring
+        if (this.fragment) this.fragment.destroy();
+        if (this.textures?.exists('scarf_fragment')) {
+            const fragSprite = this.add.sprite(deathX, deathY, 'scarf_fragment').setDepth(4);
+            if (this.anims?.exists('scarf_fragment_flutter')) {
+                fragSprite.play('scarf_fragment_flutter');
+            }
+            this.fragment = fragSprite;
+        } else {
+            this.fragment = this.add.circle(deathX, deathY, 12, 0xd03030).setDepth(4);
+            if (typeof this.add.tween === 'function') {
                 this.add.tween({
                     targets: this.fragment,
-                    alpha: 0.3,
-                    duration: 500,
+                    scale: 1.35,
+                    alpha: 0.4,
+                    duration: 600,
                     yoyo: true,
                     repeat: -1
                 });
             }
+        }
 
-            // Force a camera snap to avoid lerp lag after teleport
+        // 3. Screen fade / shake
+        this.cameras.main.shake(300, 0.02);
+        this.cameras.main.fade(1000, 10, 5, 15);
+
+        // 4. Dramatic beat before reviving at base Heart-Stone
+        this.time.delayedCall(1500, () => {
+            const baseCenterX = this.margin + 50 * this.cellSize + (this.cellSize / 2);
+            const baseCenterY = this.margin + 50 * this.cellSize + (this.cellSize / 2);
+
+            if (this.player) {
+                this.player.respawn(baseCenterX, baseCenterY);
+            }
+            if (this.spiderBot) {
+                this.spiderBot.setPosition(baseCenterX - 40, baseCenterY + 20);
+            }
+            this.cameras.main.centerOn(baseCenterX, baseCenterY);
+            this.cameras.main.fadeIn(500, 10, 5, 15);
+            console.log(`[MainScene] Scarf Fragment remains adrift at [${deathX.toFixed(0)}, ${deathY.toFixed(0)}]. Travel back to reclaim lost purity.`);
+        });
+    }
+
+    public syncPlayer(x: number, y: number, isDeath: boolean = false) {
+        if (isDeath) {
+            this.handlePlayerDeath(x, y);
+            return;
+        }
+
+        if (this.player) {
+            this.player.setPosition(x, y);
+            this.player.setVisible(true);
+            this.player.setActive(true);
             this.cameras.main.centerOn(x, y);
         }
     }
 
     public getBlightNightHorde() {
-        return this.blightNightHorde;
+        return this.blightNightSystem ? this.blightNightSystem.getHordeEntities() : [];
     }
 
     public getBlightNightActive() {
-        return this.blightNightActive;
+        return this.blightNightSystem ? this.blightNightSystem.getIsActive() : false;
+    }
+
+    private syncProfileToWorldState(): void {
+        if (!this.player || !this.worldState) return;
+        const profile = this.worldState.getPlayerProfile();
+        profile.currentMaxScarf = this.player.getMaxHealth();
+        profile.maxScarf = this.player.getMaxHealth();
+        profile.scarf = this.player.getHealth();
+        profile.trackingArrows = this.player.getTrackingArrows();
+        profile.lastPos = { x: this.player.x, y: this.player.y };
+        if (this.fragmentPos) {
+            profile.fragment = { ...this.fragmentPos };
+        }
+        if (this.spiderBot) {
+            profile.sparky = this.spiderBot.serialize();
+        }
+        this.worldState.setPlayerProfile(profile);
     }
 }

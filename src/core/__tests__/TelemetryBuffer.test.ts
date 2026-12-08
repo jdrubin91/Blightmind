@@ -27,13 +27,13 @@ describe('TelemetryBuffer', () => {
         expect(tb.getTelemetryData()[DamageType.SLASH]).toBe(100);
     });
 
-    it('should calculate a resistance profile based on frequency', () => {
+    it('should calculate a resistance profile based on frequency capped at GameConfig.telemetry.maxResistance', () => {
         tb.logDamage(DamageType.FIRE, 80);
         tb.logDamage(DamageType.SLASH, 20);
         
         const profile = tb.getResistanceProfile();
-        // Fire is 80% (80/100). Profile cap is 0.8.
-        expect(profile[DamageType.FIRE]).toBe(0.8);
+        // Fire is 80% (80/100), but profile cap is GameConfig.telemetry.maxResistance (0.35).
+        expect(profile[DamageType.FIRE]).toBe(0.35);
         expect(profile[DamageType.SLASH]).toBe(0.2);
     });
 

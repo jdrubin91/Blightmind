@@ -1,0 +1,24 @@
+{
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "totalRows": 2,
+  "totalCols": 4,
+  "rows": [
+    "idle",
+    "ringing"
+  ],
+  "anims": {
+    "idle": {
+      "start": 0,
+      "end": 0,
+      "frameRate": 8,
+      "repeat": -1
+    },
+    "ringing": {
+      "start": 4,
+      "end": 7,
+      "frameRate": 8,
+      "repeat": -1
+    }
+  }
+}

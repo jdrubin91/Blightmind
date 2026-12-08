@@ -1,0 +1,80 @@
+{
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "totalRows": 10,
+  "totalCols": 4,
+  "rows": [
+    "idle_east",
+    "idle_north",
+    "idle_south",
+    "idle_west",
+    "loot_south",
+    "scuttle_east",
+    "scuttle_north",
+    "scuttle_south",
+    "scuttle_west",
+    "zap_south"
+  ],
+  "anims": {
+    "idle_east": {
+      "start": 0,
+      "end": 1,
+      "frameRate": 8,
+      "repeat": -1
+    },
+    "idle_north": {
+      "start": 4,
+      "end": 5,
+      "frameRate": 8,
+      "repeat": -1
+    },
+    "idle_south": {
+      "start": 8,
+      "end": 9,
+      "frameRate": 8,
+      "repeat": -1
+    },
+    "idle_west": {
+      "start": 12,
+      "end": 13,
+      "frameRate": 8,
+      "repeat": -1
+    },
+    "loot_south": {
+      "start": 16,
+      "end": 19,
+      "frameRate": 8,
+      "repeat": -1
+    },
+    "scuttle_east": {
+      "start": 20,
+      "end": 23,
+      "frameRate": 8,
+      "repeat": -1
+    },
+    "scuttle_north": {
+      "start": 24,
+      "end": 27,
+      "frameRate": 8,
+      "repeat": -1
+    },
+    "scuttle_south": {
+      "start": 28,
+      "end": 31,
+      "frameRate": 8,
+      "repeat": -1
+    },
+    "scuttle_west": {
+      "start": 32,
+      "end": 35,
+      "frameRate": 8,
+      "repeat": -1
+    },
+    "zap_south": {
+      "start": 36,
+      "end": 38,
+      "frameRate": 8,
+      "repeat": -1
+    }
+  }
+}

@@ -35,6 +35,44 @@ export interface DamageTelemetry {
     [key: string]: number; // Map of DamageType -> total accumulated damage
 }
 
+export interface PlayerProfile {
+    maxScarf: number;
+    currentMaxScarf: number;
+    scarf: number;
+    neuralSkills: string[];
+    sparky: {
+        lastStunTriggeredAt: number;
+        upgrades: {
+            legServos: number;
+            capacitorTweak: number;
+            deepScan: boolean;
+        };
+    };
+    traps: {
+        vineSnare: number;
+        glassSpikes: number;
+        noisemaker: number;
+    };
+    trackingArrows: number;
+    fragment: { x: number; y: number } | null;
+    lastPos: { x: number; y: number } | null;
+    stats: {
+        kills: number;
+        deaths: number;
+        tunnelsPurified: number;
+        playTimeMs: number;
+    };
+}
+
+export interface PackRecord {
+    id: string;
+    homeR: number;
+    homeC: number;
+    alive: number;
+    alphaAlive: boolean;
+    crippled: { speedMul: number }[];
+}
+
 export interface WorldStateData {
     grid: TerritoryCell[][];
     lastSaved: number;
@@ -50,11 +88,20 @@ export interface WorldStateData {
     totalBlightPopulation: number;
     taggedEnemyIds: string[];
     worldAgeMs: number;
+    playerProfile?: PlayerProfile;
+    // V1.3 Pack & World Seed additions
+    worldSeed?: number;
+    packs?: PackRecord[];
+    arteryProgress?: Record<string, any>;
 }
 
 export interface InputState {
     moveX: number;
     moveY: number;
+    /** Aim vector X — from mouse world position or right stick. Defaults to facingX when no aim source active. */
+    aimX: number;
+    /** Aim vector Y — from mouse world position or right stick. Defaults to facingY when no aim source active. */
+    aimY: number;
     /** True while the bow draw key is held down. */
     drawHeld: boolean;
     /** True on the frame the bow draw key is released (fires arrow). */
@@ -65,4 +112,10 @@ export interface InputState {
     /** Opens the Weaver's Watch UI. */
     watch: boolean;
     map: boolean;
+    /** Frame the switch arrow button/key is pressed. */
+    switchArrow: boolean;
+    /** Selected quick trap slot (1, 2, or 3) if pressed this frame. */
+    selectTrap: 1 | 2 | 3 | null;
+    /** True on the frame trap placement is triggered. */
+    placeTrap: boolean;
 }

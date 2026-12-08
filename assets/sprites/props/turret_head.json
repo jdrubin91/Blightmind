@@ -1,0 +1,17 @@
+{
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "totalRows": 1,
+  "totalCols": 8,
+  "rows": [
+    "aim"
+  ],
+  "anims": {
+    "aim": {
+      "start": 0,
+      "end": 7,
+      "frameRate": 8,
+      "repeat": -1
+    }
+  }
+}

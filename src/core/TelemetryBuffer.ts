@@ -1,4 +1,5 @@
 import { DamageTelemetry } from '../types';
+import { GameConfig } from '../config/GameConfig';
 
 /**
  * TelemetryBuffer (Adaptive Intelligence)
@@ -8,6 +9,8 @@ import { DamageTelemetry } from '../types';
  * 
  * Data Science Background: We calculate the relative frequency of 
  * each damage type and apply a resistance curve based on that frequency.
+ * Capped at GameConfig.telemetry.maxResistance (35%) so single-weapon
+ * play remains viable while encouraging strategic adaptation.
  */
 export class TelemetryBuffer {
     private telemetry: DamageTelemetry;
@@ -19,8 +22,8 @@ export class TelemetryBuffer {
     /**
      * Resistance Profiling Algorithm
      * 
-     * If a player is spamming 'FIRE', the Blightmind will develop 
-     * a resistance multiplier.
+     * If a player is spamming a specific damage type, the Blightmind will develop 
+     * a resistance multiplier up to GameConfig.telemetry.maxResistance.
      */
     public getResistanceProfile(): { [key: string]: number } {
         const totalDmg = Object.values(this.telemetry).reduce((a, b) => a + b, 0);
@@ -28,23 +31,18 @@ export class TelemetryBuffer {
 
         if (totalDmg === 0) return {};
 
+        const maxRes = GameConfig.telemetry.maxResistance;
         Object.keys(this.telemetry).forEach(type => {
             const frequency = this.telemetry[type] / totalDmg;
-            
-            // Logarithmic Scaling for Resistance
-            // 50% usage = 0.5 (take 50% damage)
-            // 80% usage = 0.8 (take 20% damage)
-            profile[type] = Math.min(0.8, frequency);
+            profile[type] = Math.min(maxRes, frequency);
         });
 
         return profile;
     }
 
     public logDamage(type: string, amount: number) {
-        if (this.telemetry[type] !== undefined) {
-            this.telemetry[type] += amount;
-            console.log(`[Telemetry] Adaptive Learning: ${type} increased to ${this.telemetry[type]}.`);
-        }
+        this.telemetry[type] = (this.telemetry[type] || 0) + amount;
+        console.log(`[Telemetry] Adaptive Learning: ${type} increased to ${this.telemetry[type]}.`);
     }
 
     public getTelemetryData(): DamageTelemetry {

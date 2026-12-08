@@ -17,8 +17,10 @@
     * **Silent Thread**: Reduced noise footprint for stealth.
 
 ### **Combat & Tracking**
-* **Infinite Ammo Bow**: High draw-time requires careful positioning.
-* **Tracking Arrows**: Specialized arrows that "tag" enemies. Sparky pulses red when within proximity of a tagged target.
+* **Dual Arrow System**:
+    * **Damage Arrows**: Infinite White-Root arrows. Hold-to-charge draw mechanic where damage (8–30) and speed scale with draw time. Full draw looses a penetrating Holy arrow.
+    * **Tracking Arrows**: Limited charges (restocked at base with threads). Deals low damage but tags enemies.
+* **Tracking Benefits**: Tagged enemies take +25% damage from all sources. Sparky pulses red when in proximity to a tagged target.
 * **Tracking UI**: Tagged packs appear as blurred "Heat Zones" on the physical map table at the base, rather than precise mini-map icons.
 
 ---
@@ -76,6 +78,9 @@ Weavers utilize a "Long Game" strategy to whittle down the finite Blight populat
 * **High-Value Elite Targets**:
     * **Signal-Alphas**: These units move slightly faster than the base horde and provide armor buffs to nearby enemies.
     * **The Bounty Hunt**: These elites are the only units during the siege that drop "Pure Scarf-Thread" and high-tier loot. Players must break formation and use their speed to "snipe" these units before they retreat.
+* **Event Schedule & Triggers**:
+    * **Weekly Canon**: Deterministically derived from UTC Friday evening (18:00–23:59 UTC).
+    * **Accelerated Cadence (Vertical Slice)**: In addition to the weekly epoch, Blight Night triggers 2 minutes after completing a Blight Artery purification, or via debug hotkey (F1), ensuring players experience siege defense during normal play.
 * **Maintenance & Repair**:
     * **The Soft Loop**: Since the combat is less lethal, mobile players can focus on "Turret Health" and wall repairs.
     * **Resource Management**: If a turret is overwhelmed by the slow-moving crowd, a Weaver must use a **Noisemaker** trap to lure the mass away so repairs can begin.
@@ -111,30 +116,31 @@ Weavers utilize a "Long Game" strategy to whittle down the finite Blight populat
 * **Network Resilience**: Automatic "Master" reelection via CRDT log consensus in the event of a host disconnect.
 
 ## 10. TWIN-STICK MOVEMENT & ANIMATION
-
+ 
 ### **Movement Model**
 * **Input**: True 360° omni-directional movement. Left stick / WASD controls the Weaver's movement vector. Right stick / Mouse cursor controls the **aim vector** independently.
-* **Decoupled Axes**: The Weaver can run north while aiming south. Movement and facing are no longer coupled.
+* **Decoupled Axes**: The Weaver can run north while aiming south. Movement velocity and aim facing are decoupled.
 
-### **Sprite Architecture: Two Free Sprites (No Container)**
-The Weaver is rendered as two independent `Phaser.Physics.Arcade.Sprite` objects positioned at the same world coordinate each frame — **not** a `Phaser.Container`. Containers add a per-frame matrix recalculation that scales poorly on low-end mobile GPUs when multiplied across 16 players + companions.
-
-* **Legs Sprite** (`player_legs_atlas`):
-    * Plays a walk cycle animation whose **frame rate scales with velocity magnitude** (idle → walk → run).
-    * Uses **8-direction snap rendering**: 5 hand-drawn directions (N, NE, E, SE, S) × mirroring = 8 visual angles. The sprite selects the closest snap-angle to the velocity vector using `Math.round(angle / (PI/4))`.
-    * When velocity is zero, the legs show an idle pose (frame 0 of the current direction).
-
-* **Torso Sprite** (`player_torso_atlas`):
-    * Rendered on top of legs at the same `(x, y)` but **faces the aim direction independently**.
-    * Uses the same **8-direction snap** technique (5 drawn angles + 3 mirrored).
-    * Shows the bow draw state: a tinted or alternate frame set when `drawHeld` is active.
+### **Sprite Architecture: Single Body Sprite + Bow Overlay (Decision D4)**
+Rather than an error-prone legs/torso split, the Weaver uses:
+1. **Full-Body Sprite (`weaver_idle` / `weaver_walk`)**:
+   * Faces the **aim direction** using crisp 8-direction snap rendering (no runtime `setAngle()`).
+   * Plays a walk-cycle animation whose playback speed scales with movement velocity (`clamp(speed / 16, 4, 12)`).
+   * When moving opposite to the aim vector, plays the walk cycle in reverse (`playReverse`) for a smooth backpedal animation.
+2. **Bow & Hands Overlay (`bow_overlay`)**:
+   * Positioned at the Weaver's hand offset (front/behind based on facing direction).
+   * Rendered from 3 hand-drawn angles (East, North-East, North) with horizontal/vertical flips for the remaining 5 angles.
+   * Advances through 3 draw frames (`rest` → `half` → `full`) based on the bow draw charge progress.
+3. **The Living Scarf**:
+   * Rendered procedurally via a `Phaser.GameObjects.Graphics` ribbon with sine-wave flutter trailing opposite to velocity.
+   * Color transitions from deep scarlet to desaturated ash grey as health depletes.
 
 ### **Why Snap Frames Instead of `setAngle()` Rotation**
-* Runtime `setAngle()` rotation causes **sub-pixel aliasing** on low-resolution pixel art, producing blurry/crunchy edges — especially noticeable on mobile screens at native DPI.
-* 8-direction snap looks intentionally crisp and is consistent with the art style.
-* Total art requirement: **5 directions × ~6 walk frames × 2 layers = 60 frames**, stored in two small atlas spritesheets. This is cheaper than a single large rotated atlas.
+* Runtime `setAngle()` rotation causes **sub-pixel aliasing** on 64×64 pixel art, producing blurry/crunchy edges.
+* 8-direction snap maintains consistent, hand-crafted pixel art fidelity across PC and high-DPI mobile screens.
+* Projectiles (arrows) are allowed to use `setRotation()` due to their small 16×16 size and high velocity.
 
 ### **Aim Input by Platform**
-* **Keyboard + Mouse (PC)**: Aim vector = `atan2(mouseWorldY - playerY, mouseWorldX - playerX)`. Updated every frame from `scene.input.activePointer`.
-* **Gamepad (Steam Deck / Controllers)**: Aim vector = right stick `(rightStick.x, rightStick.y)`. Falls back to movement direction when right stick is idle.
-* **Mobile (Touch)**: Aim vector = right-side virtual joystick. Left half = movement, right half = aim + draw. Releasing the right joystick fires the arrow (replaces the `drawRelease` key-up event).
+* **Keyboard + Mouse (PC)**: Aim vector = `atan2(mouseWorldY - playerY, mouseWorldX - playerX)`. Updated every frame from active mouse pointer. Left click or `F` holds bow draw.
+* **Gamepad (Steam Deck / Controllers)**: Aim vector = right stick `(rightStick.x, rightStick.y)`. Falls back to movement direction when right stick is in deadzone (< 0.15). Right trigger or A button draws the bow.
+* **Mobile (Touch)**: Left virtual joystick controls movement; right virtual joystick controls aim. Holding the right joystick draws the bow; releasing it looses the arrow.

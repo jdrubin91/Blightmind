@@ -51,6 +51,14 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
      * PANIC_STUN_PROXIMITY_RADIUS of the Weaver.
      */
     public isDetached: boolean = false;
+    public isPerched: boolean = false;
+    public isLooting: boolean = false;
+    public lootingTarget: { x: number; y: number } | null = null;
+    public lootProgressMs: number = 0;
+    public heldLootThreads: number = 0;
+    private lastTaggedPulseCheckTime: number = 0;
+    private isRedPulsing: boolean = false;
+    private shadow?: Phaser.GameObjects.Image;
 
     public upgrades: SpiderBotUpgrades = {
         legServos:       0,
@@ -72,44 +80,135 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
         y: number,
         target: Phaser.GameObjects.Sprite
     ) {
-        super(scene, x, y, 'player_atlas', 32);
+        const hasSparky = scene.textures?.exists('sparky');
+        super(scene, x, y, hasSparky ? 'sparky' : 'player_atlas', hasSparky ? undefined : 32);
         this.target = target;
 
         scene.add.existing(this);
         scene.physics.add.existing(this);
 
         this.setCollideWorldBounds(true);
-        this.setBodySize(64, 64);
-        this.setDisplaySize(32, 32);
+        this.setBodySize(20, 16);
+        if (typeof (this as any).setOffset === 'function') {
+            (this as any).setOffset(2, 4);
+        }
+
+        if (scene.textures?.exists('shadow') && typeof scene.add?.image === 'function') {
+            this.shadow = scene.add.image(x, y + 6, 'shadow');
+            this.shadow.setOrigin(0.5, 0.5);
+            this.shadow.setDepth(this.depth - 1);
+        }
     }
 
     // ─── Per-frame update ────────────────────────────────────────────────────
 
-    public update(_time: number, _delta: number) {
+    public update(_time: number, delta: number) {
         if (!this.active || !this.target.active) return;
 
-        if (!this.isDetached) {
+        if (this.isLooting && this.lootingTarget) {
+            this.handleLootingUpdate(delta);
+        } else if (this.isDetached) {
+            this.handleReturningUpdate();
+        } else {
             this.followTarget();
         }
 
         // Request the scene to find us a nearby attack target
-        this.scene.events.emit('spider_bot_request_target', this);
+        this.scene.events?.emit?.('spider_bot_request_target', this);
     }
 
     private followTarget() {
         const speed = SpiderBot.BASE_SPEED + this.upgrades.legServos * 20;
-        const distance = Phaser.Math.Distance.Between(
-            this.x, this.y, this.target.x, this.target.y
-        );
+        const dx = this.target.x - this.x;
+        const dy = this.target.y - this.y;
+        const distance = Math.hypot(dx, dy);
 
-        if (distance > this.followDistance) {
-            const angle = Math.atan2(
-                this.target.y - this.y,
-                this.target.x - this.x
-            );
-            this.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
-        } else {
+        // Perched state: within 24px, snap to Weaver's back
+        if (distance <= 24) {
+            this.isPerched = true;
             this.setVelocity(0, 0);
+
+            const targetAny = this.target as any;
+            const aimDir = typeof targetAny.getAimDirection === 'function' ? targetAny.getAimDirection() : 'south';
+
+            let ox = 0;
+            let oy = -18;
+            let behind = true;
+
+            if (aimDir === 'north') {
+                oy = -12;
+                behind = false;
+            } else if (aimDir === 'east' || aimDir === 'north-east' || aimDir === 'south-east') {
+                ox = -7;
+                oy = -16;
+                behind = true;
+            } else if (aimDir === 'west' || aimDir === 'north-west' || aimDir === 'south-west') {
+                ox = 7;
+                oy = -16;
+                behind = true;
+            }
+
+            if (typeof this.setPosition === 'function') {
+                this.setPosition(this.target.x + ox, this.target.y + oy);
+            } else {
+                this.x = this.target.x + ox;
+                this.y = this.target.y + oy;
+            }
+            const targetDepth = typeof targetAny.depth === 'number' ? targetAny.depth : this.target.y;
+            if (typeof this.setDepth === 'function') {
+                this.setDepth(behind ? targetDepth - 1 : targetDepth + 1);
+            }
+
+            if (this.scene.textures?.exists('sparky_perched') && typeof this.setTexture === 'function') {
+                this.setTexture('sparky_perched');
+                if (this.anims && typeof this.anims.play === 'function' && this.scene?.anims?.exists('sparky_perched_blink')) {
+                    this.anims.play('sparky_perched_blink', true);
+                }
+            }
+            if (this.shadow) {
+                this.shadow.setVisible(false);
+            }
+            return;
+        }
+
+        if (this.isPerched && distance > 28) {
+            this.isPerched = false;
+            if (this.scene.textures?.exists('sparky') && typeof this.setTexture === 'function') {
+                this.setTexture('sparky');
+            }
+        }
+
+        if (!this.isPerched) {
+            if (distance > this.followDistance) {
+                const angle = Math.atan2(dy, dx);
+                this.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
+
+                let dir = 'south';
+                const deg = (angle * 180) / Math.PI;
+                if (deg >= -45 && deg < 45) dir = 'east';
+                else if (deg >= 45 && deg < 135) dir = 'south';
+                else if (deg >= -135 && deg < -45) dir = 'north';
+                else dir = 'west';
+
+                const animKey = `sparky_scuttle_${dir}`;
+                if (this.anims && typeof this.anims.play === 'function' && this.scene?.anims?.exists(animKey)) {
+                    this.anims.play(animKey, true);
+                }
+            } else {
+                this.setVelocity(0, 0);
+                const animKey = 'sparky_idle_south';
+                if (this.anims && typeof this.anims.play === 'function' && this.scene?.anims?.exists(animKey)) {
+                    this.anims.play(animKey, true);
+                }
+            }
+            if (typeof this.setDepth === 'function') {
+                this.setDepth(this.y);
+            }
+            if (this.shadow) {
+                this.shadow.setVisible(this.active && this.visible);
+                this.shadow.setPosition(this.x, this.y + 6);
+                this.shadow.setDepth(this.depth - 1);
+            }
         }
     }
 
@@ -119,8 +218,12 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
         if (time - this.lastAttackTime > 1000) {
             this.scene.events.emit('spider_bot_attack', enemy);
             this.lastAttackTime = time;
-            this.setTint(0x00ffff);
-            this.scene.time.delayedCall(100, () => this.clearTint());
+            if (this.anims && typeof this.anims.play === 'function' && this.scene?.anims?.exists('sparky_zap')) {
+                this.anims.play('sparky_zap', true);
+            } else {
+                this.setTint(0x00ffff);
+                this.scene.time.delayedCall(100, () => this.clearTint());
+            }
         }
     }
 
@@ -170,20 +273,51 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
 
         this.scene.events.emit('panic_stun_speed_buff', { multiplier: 1.5 });
 
-        // Visual burst
-        const circle = this.scene.add.circle(
-            this.x, this.y, SpiderBot.PANIC_STUN_RADIUS, 0x00ffff, 0.3
-        );
-        this.scene.tweens.add({
-            targets: circle,
-            alpha:    0,
-            scale:    1.5,
-            duration: 500,
-            onComplete: () => circle.destroy()
-        });
+        // Visual burst: use panic_ring sprite if available, fallback to circle
+        if (this.scene.textures?.exists('panic_ring') && typeof this.scene.add?.sprite === 'function') {
+            const ring = this.scene.add.sprite(this.x, this.y, 'panic_ring');
+            if (typeof (ring as any).setBlendMode === 'function') {
+                (ring as any).setBlendMode(Phaser.BlendModes.ADD);
+            }
+            ring.setScale(0.2);
+            if (this.scene.tweens?.add) {
+                this.scene.tweens.add({
+                    targets: ring,
+                    scale: 3.125,
+                    alpha: 0,
+                    duration: 600,
+                    onComplete: () => ring.destroy()
+                });
+            }
+        } else if (this.scene.add && typeof this.scene.add.circle === 'function') {
+            const circle = this.scene.add.circle(
+                this.x, this.y, SpiderBot.PANIC_STUN_RADIUS, 0x00ffff, 0.3
+            );
+            if (this.scene.tweens?.add) {
+                this.scene.tweens.add({
+                    targets: circle,
+                    alpha:    0,
+                    scale:    1.5,
+                    duration: 500,
+                    onComplete: () => circle.destroy()
+                });
+            }
+        }
 
         console.log('[SpiderBot] The Unravelling paused — Ancient Light released.');
         return true;
+    }
+
+    public getIsPerched(): boolean {
+        return this.isPerched;
+    }
+
+    public destroy(fromScene?: boolean) {
+        if (this.shadow) {
+            this.shadow.destroy();
+            this.shadow = undefined;
+        }
+        super.destroy(fromScene);
     }
 
     // ─── Cooldown helpers ────────────────────────────────────────────────────
@@ -206,25 +340,107 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
         return Math.max(0, this.getCooldownDurationMs() - elapsed);
     }
 
-    // ─── Weaver's Watch: Looting stubs ───────────────────────────────────────
-
-    /**
-     * Detaches Sparky to gather resources at the given world position.
-     * Called by WeaversWatch when the player issues a loot command.
-     */
+    // ─── Weaver's Watch: Looting & Tag Proximity ──────────────────────────────
     public startLooting(targetX: number, targetY: number) {
         this.isDetached = true;
+        this.isLooting = true;
+        this.lootingTarget = { x: targetX, y: targetY };
+        this.lootProgressMs = 0;
         console.log(`[SpiderBot] Detaching to gather resources at [${targetX}:${targetY}].`);
-        // TODO (Phase 6): Navigate to targetX/targetY, gather, then call returnToPlayer()
     }
 
-    /**
-     * Returns Sparky to the Weaver and re-attaches.
-     * Called automatically after looting completes, or by player via Watch.
-     */
     public returnToPlayer() {
         this.isDetached = false;
+        this.isLooting = false;
+        this.lootingTarget = null;
+        this.lootProgressMs = 0;
         console.log('[SpiderBot] Returning to the Weaver. The Deep-Pulse fades.');
+    }
+
+    private handleLootingUpdate(delta: number) {
+        if (!this.lootingTarget) return;
+
+        const speed = SpiderBot.BASE_SPEED + this.upgrades.legServos * 20;
+        const dx = this.lootingTarget.x - this.x;
+        const dy = this.lootingTarget.y - this.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist > 14) {
+            const angle = Math.atan2(dy, dx);
+            this.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
+            this.updateScuttleAnimation(dx, dy);
+        } else {
+            this.setVelocity(0, 0);
+            if (this.anims?.exists?.('sparky_zap')) {
+                this.anims.play('sparky_zap', true);
+            }
+            this.lootProgressMs += delta;
+            if (this.lootProgressMs >= 3000) {
+                this.heldLootThreads += 8;
+                this.isLooting = false;
+                this.lootingTarget = null;
+                this.lootProgressMs = 0;
+                this.scene.events?.emit?.('sparky_node_looted');
+            }
+        }
+    }
+
+    private handleReturningUpdate() {
+        const speed = SpiderBot.BASE_SPEED + this.upgrades.legServos * 20;
+        const dx = this.target.x - this.x;
+        const dy = this.target.y - this.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist > 24) {
+            const angle = Math.atan2(dy, dx);
+            this.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
+            this.updateScuttleAnimation(dx, dy);
+        } else {
+            if (this.heldLootThreads > 0) {
+                this.scene.events?.emit?.('sparky_loot_delivered', { threads: this.heldLootThreads });
+                this.heldLootThreads = 0;
+            }
+            this.returnToPlayer();
+        }
+    }
+
+    private updateScuttleAnimation(dx: number, dy: number) {
+        const angle = Math.atan2(dy, dx);
+        let dir = 'south';
+        const deg = (angle * 180) / Math.PI;
+        if (deg >= -45 && deg < 45) dir = 'east';
+        else if (deg >= 45 && deg < 135) dir = 'south';
+        else if (deg >= -135 && deg < -45) dir = 'north';
+        else dir = 'west';
+
+        const animKey = `sparky_scuttle_${dir}`;
+        if (this.anims && typeof this.anims.play === 'function' && this.scene?.anims?.exists(animKey)) {
+            this.anims.play(animKey, true);
+        }
+    }
+
+    public checkTaggedProximity(taggedPositions: { x: number; y: number }[], time: number): void {
+        if (time - this.lastTaggedPulseCheckTime < 500) return;
+        this.lastTaggedPulseCheckTime = time;
+
+        const hasNearby = taggedPositions.some(
+            p => Math.hypot(p.x - this.x, p.y - this.y) <= 300
+        );
+
+        if (hasNearby && !this.isRedPulsing) {
+            this.isRedPulsing = true;
+            if (typeof this.setTint === 'function') {
+                this.setTint(0xff4444);
+            }
+            if (this.scene?.time?.delayedCall) {
+                this.scene.time.delayedCall(300, () => {
+                    if (typeof this.clearTint === 'function') this.clearTint();
+                    this.isRedPulsing = false;
+                });
+            } else {
+                this.isRedPulsing = false;
+            }
+        }
     }
 
     // ─── Save / Load (for CRDT serialisation) ────────────────────────────────

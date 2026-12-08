@@ -1,10 +1,19 @@
 import Phaser from 'phaser';
 import { CombatEngine } from '../core/CombatEngine';
 import { InputManager } from '../core/InputManager';
+import { GameConfig } from '../config/GameConfig';
+import { Events } from '../config/Events';
+import { InputState } from '../types';
+import { ProjectileSystem } from '../systems/ProjectileSystem';
+import { BowOverlay } from './BowOverlay';
 import {
     PLAYER_DIRECTIONS,
     PLAYER_IDLE_FRAME_COUNT,
     PLAYER_WALK_FRAME_COUNT,
+    PLAYER_DODGE_FRAME_COUNT,
+    PLAYER_HURT_FRAME_COUNT,
+    PLAYER_STUMBLE_FRAME_COUNT,
+    PLAYER_DEATH_FRAME_COUNT,
     PlayerDirection,
     playerFrameKey
 } from '../core/PlayerSpriteConfig';
@@ -77,12 +86,15 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     private maxHealth: number = 100;
     private currentMaxHealth: number = 100;
     private healthScarf: Phaser.GameObjects.Graphics;
+    private shadow?: Phaser.GameObjects.Image;
+    private bowOverlay?: BowOverlay;
     private isDead: boolean = false;
 
     // ── Neural Skills ─────────────────────────────────────────────────────────
     public neuralSkills: Set<NeuralSkill> = new Set();
 
     // ── Dodge Roll ────────────────────────────────────────────────────────────
+    public isRolling: boolean = false;
     private isStumbling: boolean = false;
     /** Timestamps (ms) of the last few dodge presses, for overuse detection. */
     private recentDodgeTimes: number[] = [];
@@ -93,36 +105,61 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     // ── Bow ───────────────────────────────────────────────────────────────────
     private isDrawing: boolean = false;
-    /** World direction the Weaver last moved. Used to aim arrows. */
+    private drawStartTime: number = 0;
+    private isSpeedBuffed: boolean = false;
+    private projectileSystem: ProjectileSystem;
+    private trackingArrows: number = GameConfig.bow.trackingCharges;
+    private currentArrowType: 'damage' | 'tracking' = 'damage';
+    /** World direction the Weaver last moved (for walk animation). */
     private facingX: number = 1;
     private facingY: number = 0;
     private facingDirection: PlayerDirection = 'south';
-    private static readonly ARROW_SPEED = 600;
+    /** Aim direction (from mouse/right stick). Used for arrow firing & torso snap. */
+    private aimX: number = 0;
+    private aimY: number = 1;
+    private aimDirection: PlayerDirection = 'south';
 
     constructor(
         scene: Phaser.Scene,
         x: number,
         y: number,
         combatEngine: CombatEngine,
-        inputManager: InputManager
+        inputManager: InputManager,
+        projectileSystem?: ProjectileSystem
     ) {
         super(scene, x, y, playerFrameKey('idle', 'south', 0));
         this.combatEngine = combatEngine;
         this.inputManager = inputManager;
+        this.projectileSystem = projectileSystem ?? new ProjectileSystem(scene);
 
         scene.add.existing(this);
         scene.physics.add.existing(this);
 
         this.setCollideWorldBounds(true);
-        this.setOrigin(0.5, 0.75);
-        this.setBodySize(30, 34);
-        this.setOffset(17, 24);
-        this.setDisplaySize(48, 48);
+        this.setOrigin(0.5, 0.85);
+        this.setBodySize(20, 14);
+        this.setOffset(22, 50);
 
         this.createAnimations();
 
+        if (scene.textures?.exists('shadow') && typeof scene.add?.image === 'function') {
+            this.shadow = scene.add.image(x, y, 'shadow');
+            this.shadow.setOrigin(0.5, 0.5);
+            this.shadow.setDepth(this.depth - 1);
+        }
+
+        if (scene.textures?.exists('bow_overlay')) {
+            this.bowOverlay = new BowOverlay(scene, x, y);
+        }
+
         this.healthScarf = scene.add.graphics();
         this.healthScarf.setDepth(this.depth - 1);
+
+        if (scene.events && typeof scene.events.on === 'function') {
+            scene.events.on('panic_stun_speed_buff', () => {
+                this.applySpeedBuff();
+            });
+        }
     }
 
     // ─── Animation setup ─────────────────────────────────────────────────────
@@ -130,7 +167,14 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     private createAnimations() {
         if (this.scene.anims.exists('player_idle_south')) return;
 
-        for (const direction of PLAYER_DIRECTIONS) {
+        const hasDodge = this.scene.textures?.exists ? this.scene.textures.exists('weaver_dodge') : false;
+        const hasHurt = this.scene.textures?.exists ? this.scene.textures.exists('weaver_hurt') : false;
+        const hasStumble = this.scene.textures?.exists ? this.scene.textures.exists('weaver_stumble') : false;
+        const hasDeath = this.scene.textures?.exists ? this.scene.textures.exists('weaver_death') : false;
+
+        for (let dirIdx = 0; dirIdx < PLAYER_DIRECTIONS.length; dirIdx++) {
+            const direction = PLAYER_DIRECTIONS[dirIdx];
+
             this.scene.anims.create({
                 key: `player_idle_${direction}`,
                 frames: this.buildAnimationFrames('idle', direction, PLAYER_IDLE_FRAME_COUNT),
@@ -144,6 +188,54 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
                 frameRate: 10,
                 repeat: -1
             });
+
+            if (hasDodge && typeof this.scene.anims.generateFrameNumbers === 'function') {
+                this.scene.anims.create({
+                    key: `player_dodge_${direction}`,
+                    frames: this.scene.anims.generateFrameNumbers('weaver_dodge', {
+                        start: dirIdx * PLAYER_DODGE_FRAME_COUNT,
+                        end: dirIdx * PLAYER_DODGE_FRAME_COUNT + (PLAYER_DODGE_FRAME_COUNT - 1)
+                    }),
+                    frameRate: 18,
+                    repeat: 0
+                });
+            }
+
+            if (hasHurt && typeof this.scene.anims.generateFrameNumbers === 'function') {
+                this.scene.anims.create({
+                    key: `player_hurt_${direction}`,
+                    frames: this.scene.anims.generateFrameNumbers('weaver_hurt', {
+                        start: dirIdx * PLAYER_HURT_FRAME_COUNT,
+                        end: dirIdx * PLAYER_HURT_FRAME_COUNT + (PLAYER_HURT_FRAME_COUNT - 1)
+                    }),
+                    frameRate: 10,
+                    repeat: 0
+                });
+            }
+
+            if (hasStumble && typeof this.scene.anims.generateFrameNumbers === 'function') {
+                this.scene.anims.create({
+                    key: `player_stumble_${direction}`,
+                    frames: this.scene.anims.generateFrameNumbers('weaver_stumble', {
+                        start: dirIdx * PLAYER_STUMBLE_FRAME_COUNT,
+                        end: dirIdx * PLAYER_STUMBLE_FRAME_COUNT + (PLAYER_STUMBLE_FRAME_COUNT - 1)
+                    }),
+                    frameRate: 8,
+                    repeat: -1
+                });
+            }
+
+            if (hasDeath && typeof this.scene.anims.generateFrameNumbers === 'function') {
+                this.scene.anims.create({
+                    key: `player_death_${direction}`,
+                    frames: this.scene.anims.generateFrameNumbers('weaver_death', {
+                        start: dirIdx * PLAYER_DEATH_FRAME_COUNT,
+                        end: dirIdx * PLAYER_DEATH_FRAME_COUNT + (PLAYER_DEATH_FRAME_COUNT - 1)
+                    }),
+                    frameRate: 8,
+                    repeat: 0
+                });
+            }
         }
     }
 
@@ -159,44 +251,114 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     // ─── Per-frame update ─────────────────────────────────────────────────────
 
-    public update() {
+    public update(inputState?: InputState) {
         if (!this.active) return;
 
-        const input = this.inputManager.poll();
+        const input = inputState ?? this.inputManager.poll();
 
-        // 1. Movement (blocked during stumble or full drawing lock)
-        if (!this.isStumbling) {
-            const speed = this.neuralSkills.has('momentum') ? 192 : 160;
-            this.combatEngine.applyVelocity(this as any, input.moveX, input.moveY, speed);
-            this.updateFacing(input.moveX, input.moveY);
-            this.playPlayerAnim(input.moveX, input.moveY);
-        } else {
-            this.setVelocity(0, 0);
-            this.anims.play(`player_idle_${this.facingDirection}`, true);
+        if (input.switchArrow) {
+            this.switchArrowType();
         }
 
-        // 2. Dodge Roll
-        if (input.dodge && !this.isStumbling) {
+        // 0. Track aim direction (twin-stick: independent of movement)
+        if (input.aimX !== 0 || input.aimY !== 0) {
+            this.aimX = input.aimX;
+            this.aimY = input.aimY;
+            this.aimDirection = this.getDirectionFromVector(this.aimX, this.aimY);
+        }
+
+        // 1. Bow — draw charge state update
+        const now = Date.now();
+        let charge01 = 0;
+        if (input.drawHeld) {
+            if (!this.isDrawing) {
+                this.isDrawing = true;
+                this.drawStartTime = now;
+            }
+            charge01 = Math.min(1.0, (now - this.drawStartTime) / GameConfig.bow.fullDrawMs);
+            if (charge01 >= 1.0) {
+                this.setTint(0xffffff); // Full draw White-Root gleam
+            } else {
+                this.setTint(0xffdd88); // Warm glow while drawing
+            }
+        }
+
+        // 2. Movement (blocked during stumble, roll, or full drawing lock)
+        let currentSpeed = 0;
+        if (!this.isStumbling && !this.isRolling) {
+            let speed = this.neuralSkills.has('momentum') ? GameConfig.player.momentumSpeed : GameConfig.player.baseSpeed;
+            if (this.isSpeedBuffed) speed *= GameConfig.sparky.panicStunSpeedBuffMultiplier;
+            if (this.isDrawing) speed *= GameConfig.bow.drawSpeedMultiplier;
+            currentSpeed = speed;
+
+            this.combatEngine.applyVelocity(this as any, input.moveX, input.moveY, speed);
+            this.updateFacing(input.moveX, input.moveY);
+            // Twin-stick: sprite visually faces aim direction, walk cycle uses velocity
+            this.playPlayerAnim(input.moveX, input.moveY, currentSpeed);
+        } else if (!this.isRolling) {
+            this.setVelocity(0, 0);
+            if (this.anims && typeof this.anims.play === 'function') {
+                if (this.isStumbling) {
+                    const stumbleAnim = `player_stumble_${this.aimDirection}`;
+                    if (this.scene?.anims?.exists(stumbleAnim)) {
+                        this.anims.play(stumbleAnim, true);
+                    } else {
+                        this.anims.play(`player_idle_${this.aimDirection}`, true);
+                    }
+                } else {
+                    this.anims.play(`player_idle_${this.aimDirection}`, true);
+                }
+            }
+        }
+
+        // 3. Dodge Roll
+        if (input.dodge && !this.isStumbling && !this.isRolling) {
             this.performDodge();
         }
 
-        // 3. Bow — draw charge tint
-        if (input.drawHeld && !this.isDrawing) {
-            this.isDrawing = true;
-            this.setTint(0xffdd88); // warm glow while drawing
-        } else if (!input.drawHeld && this.isDrawing) {
-            // Key was released between frames — handled by drawRelease below
+        // 4. Bow — fire on release (uses AIM direction, not movement direction)
+        if (input.drawRelease && this.isDrawing) {
+            const duration = now - this.drawStartTime;
             this.clearTint();
             this.isDrawing = false;
-        }
 
-        // 4. Bow — fire on release
-        if (input.drawRelease) {
-            this.fireArrow();
+            if (duration < GameConfig.bow.minDrawMs) {
+                console.log('[Player] Draw loosed too swiftly — the thread fizzles.');
+            } else {
+                const releaseCharge01 = Math.min(1.0, duration / GameConfig.bow.fullDrawMs);
+                this.fireArrow(releaseCharge01);
+            }
         }
 
         // 5. Scarf health visual
         this.drawScarf();
+
+        // 6. Bow overlay visual
+        if (this.bowOverlay) {
+            this.bowOverlay.updateOverlay(
+                this.x,
+                this.y,
+                this.aimDirection,
+                charge01,
+                this.depth,
+                this.isDead,
+                this.visible
+            );
+        }
+
+        // 7. Shadow visual & depth sorting
+        if (typeof this.setDepth === 'function') {
+            this.setDepth(this.y);
+        }
+        if (this.shadow) {
+            if (this.isDead || !this.visible) {
+                this.shadow.setVisible(false);
+            } else {
+                this.shadow.setVisible(true);
+                this.shadow.setPosition(this.x, this.y);
+                this.shadow.setDepth(this.depth - 1);
+            }
+        }
     }
 
     // ─── Dodge Roll ───────────────────────────────────────────────────────────
@@ -218,43 +380,112 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         }
 
         // Normal dodge: burst in facing direction
+        this.isRolling = true;
         const speed = Player.DODGE_IMPULSE;
         this.setVelocity(this.facingX * speed, this.facingY * speed);
         console.log('[Player] The Weaver rolls through the Steady Breath...');
+        this.scene.events?.emit(Events.PLAYER_DODGE, { x: this.x, y: this.y });
+
+        const dodgeDir = this.getDirectionFromVector(this.facingX, this.facingY);
+        if (this.anims && typeof this.anims.play === 'function') {
+            const dodgeAnim = `player_dodge_${dodgeDir}`;
+            if (this.scene?.anims?.exists(dodgeAnim)) {
+                this.anims.play(dodgeAnim, true);
+            }
+        }
 
         // Brief ghost tint
         this.setTint(0xaaddff);
-        this.scene.time.delayedCall(120, () => { if (this.active) this.clearTint(); });
+        if (this.scene?.time && typeof this.scene.time.delayedCall === 'function') {
+            this.scene.time.delayedCall(120, () => { if (this.active && !this.isDrawing) this.clearTint(); });
+            this.scene.time.delayedCall(330, () => { if (this.active) this.isRolling = false; });
+        } else {
+            this.isRolling = false;
+        }
     }
 
     private triggerStumble() {
         this.isStumbling = true;
+        this.isRolling = false;
+        this.setVelocity(0, 0);
         this.setTint(0xff6666);
         console.log('[Player] Stumble — the Weaver overreaches, left vulnerable!');
 
-        this.scene.time.delayedCall(Player.STUMBLE_DURATION_MS, () => {
-            if (this.active) {
-                this.isStumbling = false;
-                this.clearTint();
+        if (this.anims && typeof this.anims.play === 'function') {
+            const stumbleAnim = `player_stumble_${this.aimDirection}`;
+            if (this.scene?.anims?.exists(stumbleAnim)) {
+                this.anims.play(stumbleAnim, true);
             }
-        });
+        }
+
+        if (this.scene?.time && typeof this.scene.time.delayedCall === 'function') {
+            this.scene.time.delayedCall(Player.STUMBLE_DURATION_MS, () => {
+                if (this.active) {
+                    this.isStumbling = false;
+                    this.clearTint();
+                }
+            });
+        } else {
+            this.isStumbling = false;
+        }
     }
 
     // ─── Bow ─────────────────────────────────────────────────────────────────
 
-    private fireArrow() {
+    public fireArrow(charge01: number = 0) {
         this.clearTint();
         this.isDrawing = false;
 
-        const speed = Player.ARROW_SPEED;
+        if (this.currentArrowType === 'tracking') {
+            if (this.trackingArrows <= 0) {
+                console.log('[Player] No tracking threads remaining!');
+                return;
+            }
+            this.trackingArrows--;
+        }
 
-        // Normalise to avoid zero-velocity arrows when standing still
-        const len = Math.sqrt(this.facingX ** 2 + this.facingY ** 2) || 1;
-        const vx = (this.facingX / len) * speed;
-        const vy = (this.facingY / len) * speed;
+        this.projectileSystem.fire(
+            this.currentArrowType,
+            this.x,
+            this.y,
+            this.aimX,
+            this.aimY,
+            charge01
+        );
+        console.log(`[Player] A ${this.currentArrowType} thread is loosed (charge: ${(charge01 * 100).toFixed(0)}%).`);
+        if (charge01 >= 1.0) {
+            this.scene.events?.emit(Events.ARROW_FIRED_FULL_DRAW, { x: this.x, y: this.y });
+        }
+    }
 
-        new TrackingArrow(this.scene, this.x, this.y, vx, vy);
-        console.log('[Player] A thread of light is loosed. Sparky pulses with curiosity.');
+    public applySpeedBuff(durationMs: number = GameConfig.sparky.panicStunSpeedBuffDurationMs): void {
+        this.isSpeedBuffed = true;
+        if (this.scene.time && typeof this.scene.time.delayedCall === 'function') {
+            this.scene.time.delayedCall(durationMs, () => {
+                if (this.active) this.isSpeedBuffed = false;
+            });
+        }
+    }
+
+    public switchArrowType(): void {
+        this.currentArrowType = this.currentArrowType === 'damage' ? 'tracking' : 'damage';
+        console.log(`[Player] Arrow selected: ${this.currentArrowType}`);
+    }
+
+    public getArrowType(): 'damage' | 'tracking' {
+        return this.currentArrowType;
+    }
+
+    public getTrackingArrows(): number {
+        return this.trackingArrows;
+    }
+
+    public setTrackingArrows(count: number): void {
+        this.trackingArrows = Math.max(0, count);
+    }
+
+    public restockTrackingArrows(count: number = GameConfig.bow.trackingCharges): void {
+        this.trackingArrows = Math.min(GameConfig.bow.trackingCharges, this.trackingArrows + count);
     }
 
     // ─── Movement helpers ─────────────────────────────────────────────────────
@@ -268,7 +499,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     }
 
     private getDirectionFromVector(mx: number, my: number): PlayerDirection {
-        const angle = Phaser.Math.RadToDeg(Math.atan2(my, mx));
+        const angle = (Math.atan2(my, mx) * 180) / Math.PI;
 
         if (angle >= -22.5 && angle < 22.5) return 'east';
         if (angle >= 22.5 && angle < 67.5) return 'south-east';
@@ -280,45 +511,112 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         return 'west';
     }
 
-    private playPlayerAnim(mx: number, my: number) {
-        const state = mx !== 0 || my !== 0 ? 'walk' : 'idle';
-        this.anims.play(`player_${state}_${this.facingDirection}`, true);
-        this.setFlipX(false);
+    private playPlayerAnim(mx: number, my: number, speed: number) {
+        if (this.isDead || this.isRolling) return;
+        if (this.isStumbling) {
+            const stumbleAnim = `player_stumble_${this.aimDirection}`;
+            if (this.scene?.anims?.exists(stumbleAnim) && this.anims && typeof this.anims.play === 'function') {
+                this.anims.play(stumbleAnim, true);
+                return;
+            }
+        }
+
+        const isMoving = mx !== 0 || my !== 0;
+        const animDir = this.aimDirection;
+
+        if (this.anims && typeof this.anims.play === 'function') {
+            if (isMoving) {
+                const animKey = `player_walk_${animDir}`;
+                const dot = mx * this.aimX + my * this.aimY;
+                const isBackpedaling = dot < -0.2;
+
+                if (isBackpedaling && typeof (this.anims as any).playReverse === 'function') {
+                    this.anims.playReverse(animKey, true);
+                } else {
+                    this.anims.play(animKey, true);
+                }
+
+                const frameRate = Math.min(12, Math.max(4, Math.round(speed / 16)));
+                if (this.anims.currentAnim) {
+                    this.anims.currentAnim.frameRate = frameRate;
+                }
+            } else {
+                this.anims.play(`player_idle_${animDir}`, true);
+            }
+        }
+        if (typeof (this as any).setFlipX === 'function') {
+            this.setFlipX(false);
+        }
     }
 
     // ─── Scarf visual ─────────────────────────────────────────────────────────
 
     private drawScarf() {
+        if (!this.healthScarf) return;
         this.healthScarf.clear();
+        if (this.isDead || !this.visible) return;
 
-        const ratio = this.health / this.currentMaxHealth;
-        const scarfLength = 40 * ratio;
-        const segments = 5;
+        const ratio = Math.max(0, Math.min(1.0, this.health / this.currentMaxHealth));
+        const scarfLength = 36 * ratio;
+        if (scarfLength <= 2) return;
 
+        const segments = 6;
         const v = this.body?.velocity || { x: 0, y: 0 };
-        const angle = v.x !== 0 || v.y !== 0 ? Math.atan2(v.y, v.x) + Math.PI : Math.PI;
+        const baseAngle = v.x !== 0 || v.y !== 0 ? Math.atan2(v.y, v.x) + Math.PI : Math.PI * 0.75;
+        const perpAngle = baseAngle + Math.PI / 2;
 
-        // Scarf colour fades from red to dark grey at low health
-        const colour = ratio > 0.5 ? 0xff3333 : 0x884444;
-        this.healthScarf.lineStyle(6, colour, 1.0);
-        this.healthScarf.beginPath();
-        this.healthScarf.moveTo(this.x, this.y);
+        const isLowHealth = ratio < 0.35;
+        const rootColor = isLowHealth ? 0x463f4f : 0x7a1f24;
+        const midColor = isLowHealth ? 0x6b6372 : 0xc4343a;
+        const tipColor = isLowHealth ? 0x9a93a0 : 0xff5a4f;
+
+        const time = Date.now() / 140;
+        let prevX = this.x;
+        let prevY = this.y - 12; // Scarf attaches at neck / shoulders
 
         for (let i = 1; i <= segments; i++) {
-            const sx = this.x + Math.cos(angle) * (i * (scarfLength / segments));
-            const sy = this.y + Math.sin(angle) * (i * (scarfLength / segments));
+            const segRatio = i / segments;
+            const waveOffset = Math.sin(time + i * 0.9) * (2.5 * segRatio);
+
+            const segDist = (scarfLength / segments) * i;
+            const sx = this.x + Math.cos(baseAngle) * segDist + Math.cos(perpAngle) * waveOffset;
+            const sy = (this.y - 12) + Math.sin(baseAngle) * segDist + Math.sin(perpAngle) * waveOffset;
+
+            const segColor = segRatio < 0.4 ? rootColor : (segRatio < 0.75 ? midColor : tipColor);
+            this.healthScarf.lineStyle(2, segColor, 1.0);
+            this.healthScarf.beginPath();
+            this.healthScarf.moveTo(prevX, prevY);
             this.healthScarf.lineTo(sx, sy);
+            this.healthScarf.strokePath();
+
+            prevX = sx;
+            prevY = sy;
         }
-        this.healthScarf.strokePath();
     }
 
     // ─── Damage & Death ───────────────────────────────────────────────────────
 
     public takeDamage(amount: number) {
-        if (this.isDead) return;
+        if (this.isDead || this.isRolling) return;
 
         this.health -= amount;
-        this.scene.cameras.main.shake(100, 0.01);
+        if (typeof (this as any).setTintFill === 'function') {
+            (this as any).setTintFill(0xffffff);
+            if (this.scene?.time && typeof this.scene.time.delayedCall === 'function') {
+                this.scene.time.delayedCall(60, () => {
+                    if (this.active && !this.isDrawing) (this as any).clearTint();
+                });
+            }
+        }
+        if (!this.isDead && this.health > 0) {
+            const hurtAnim = `player_hurt_${this.aimDirection}`;
+            if (this.scene?.anims?.exists(hurtAnim) && this.anims && typeof this.anims.play === 'function') {
+                this.anims.play(hurtAnim, true);
+            }
+        }
+        if (this.scene?.cameras?.main?.shake) {
+            this.scene.cameras.main.shake(100, 0.01);
+        }
         if (this.health <= 0) {
             this.onDeath();
         }
@@ -327,6 +625,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     private onDeath() {
         if (this.isDead) return;
         this.isDead = true;
+        this.isRolling = false;
+        this.isStumbling = false;
 
         // CRITICAL: Neural Skills are lost on every death (V1.2 spec)
         this.neuralSkills.clear();
@@ -334,10 +634,53 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         console.log('[Player] Hero has fallen. Blight Surge incoming!');
         this.currentMaxHealth = Math.max(30, this.currentMaxHealth - 20);
         this.health = 0;
+        this.setVelocity(0, 0);
+        this.bowOverlay?.setVisible(false);
+
+        if (this.anims && typeof this.anims.play === 'function') {
+            const deathAnim = `player_death_${this.aimDirection}`;
+            if (this.scene?.anims?.exists(deathAnim)) {
+                this.anims.play(deathAnim, true);
+            } else if (this.scene?.anims?.exists('player_death_south')) {
+                this.anims.play('player_death_south', true);
+            }
+        }
 
         this.scene.events.emit('player_death', { x: this.x, y: this.y });
-        this.setActive(false);
-        this.setVisible(false);
+
+        if (this.scene?.time && typeof this.scene.time.delayedCall === 'function') {
+            this.scene.time.delayedCall(750, () => {
+                this.setActive(false);
+                this.setVisible(false);
+                this.shadow?.setVisible(false);
+            });
+        } else {
+            this.setActive(false);
+            this.setVisible(false);
+            this.shadow?.setVisible(false);
+        }
+    }
+
+    public respawn(x: number, y: number) {
+        this.isDead = false;
+        this.health = this.currentMaxHealth;
+        this.isStumbling = false;
+        this.isRolling = false;
+        this.recentDodgeTimes = [];
+        this.setPosition(x, y);
+        this.setActive(true);
+        this.setVisible(true);
+        this.shadow?.setVisible(true);
+        this.shadow?.setPosition(x, y);
+        this.bowOverlay?.setVisible(true);
+        this.clearTint();
+        if (this.anims && typeof this.anims.play === 'function') {
+            this.anims.play(`player_idle_south`, true);
+        }
+        if (this.body) {
+            (this.body as Phaser.Physics.Arcade.Body).velocity.set(0, 0);
+        }
+        console.log(`[Player] Weaver Child revived at the Heart-Stone. Scarf health: ${this.health}/${this.currentMaxHealth}`);
     }
 
     public recoverFragment() {
@@ -348,7 +691,21 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         this.recentDodgeTimes = [];
         this.setActive(true);
         this.setVisible(true);
+        this.shadow?.setVisible(true);
+        this.bowOverlay?.setVisible(true);
         console.log('[Player] Scarf Fragment retrieved. Purity restored.');
+    }
+
+    public destroy(fromScene?: boolean) {
+        if (this.shadow) {
+            this.shadow.destroy();
+            this.shadow = undefined;
+        }
+        if (this.bowOverlay) {
+            this.bowOverlay.destroy();
+            this.bowOverlay = undefined;
+        }
+        super.destroy(fromScene);
     }
 
     public expandScarf(amount: number) {
@@ -372,8 +729,13 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     // ─── Accessors ────────────────────────────────────────────────────────────
 
     public getHealth()    { return this.health; }
+    public setHealth(hp: number) { this.health = Math.max(0, Math.min(this.currentMaxHealth, hp)); }
     public getMaxHealth() { return this.currentMaxHealth; }
     public getFacingX()   { return this.facingX; }
     public getFacingY()   { return this.facingY; }
+    public getAimX()      { return this.aimX; }
+    public getAimY()      { return this.aimY; }
+    public getFacingDirection() { return this.facingDirection; }
+    public getAimDirection() { return this.aimDirection; }
     public getIsStumbling() { return this.isStumbling; }
 }

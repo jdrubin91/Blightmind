@@ -6,11 +6,11 @@
 ---
 
 ## I. THE WORLD ABOVE: THE SILENT WEALD
-The world did not end with a bang, but with a rhythmic, pulsing silence. The great stone keeps of the elders are now just skeletal ribs poking through a sea of violet-black vines.
+The world did not end with a bang, but with a rhythmic, pulsing silence. The great concrete towers and rail viaducts of the Old World are now just skeletal ribs poking through a sea of violet-black vines.
 
 * **The Atmosphere:** A permanent, thick twilight. The air is heavy with "Blight-Dust" (spores) that catches the light like falling ash.
 * **The Safe Zones:** Small patches of earth where "White-Root" trees still grow. These trees emit a faint, natural light that repels the Blight.
-* **Environmental Storytelling:** You find empty sets of rusted armor and abandoned tools, but never remains. The Blight does not kill; it *assimilates*.
+* **Environmental Storytelling:** You find abandoned vehicles, ruined factories, fractured asphalt, and weathered tools of the Old Engineers, but never human remains. The Blight does not kill; it *assimilates*.
 
 ---
 
@@ -21,7 +21,7 @@ You are a small, nameless child—the last flicker of uninfected life in a world
     * **High Health:** The scarf is long, vibrant, and trails gracefully behind you.
     * **Low Health:** The scarf becomes frayed, grey, and short.
 * **The Silence:** The child does not speak. The story is told through the movement of the scarf, the mechanical chirps of the companion, and the changing environment.
-+* **The Weaver's Bow:** A slender, recurve bow made of uncorrupted White-Root wood. It fires threads of light that do not kill but "stitch" or "tag" the Echo-Mind's nodes.
+* **The Weaver's Bow:** A slender, recurve bow made of uncorrupted White-Root wood. Damage Arrows are carved White-Root shafts that disrupt corrupt tissue; Tracking Arrows are threads of light that stitch and tag the Echo-Mind's nodes for Sparky and the Map Table.
 
 ---
 
@@ -37,7 +37,7 @@ A small, brass-and-glass robotic spider. It is an anomaly—a relic of the "Old 
 The Blight is not a mindless fungus; it is a **Neural Network of the Earth**. It is a calculating, planetary nervous system.
 
 * **Movement Learning:** The **Soot-Walkers** don't just chase; they *anticipate*. They are the white blood cells of a hostile planet, calculating your trajectory to intercept you.
-* **The Tunnels (The Veins/Arteries):** Deep underground, the world shifts from stone to biology. The tunnels are moist, pulsing, and rhythmic—the "throat" of the world. Known as **Blight Arteries**, these veins serve as the highways for the Echo-Mind's expansion.
+* **The Tunnels (The Veins/Arteries):** Deep underground, the world shifts from stone and rebar to biology. The tunnels are moist, pulsing, and rhythmic—the "throat" of the world. Known as **Blight Arteries**, these veins serve as the highways for the Echo-Mind's expansion.
 * **The Blightmind:** A massive, stationary cathedral of nerves and pulsing cores. It does not speak in words, but in "hums" that vibrate the very earth.
 * **The Alpha Hierarchy**: 
     * **Alphas**: Tactical commanders of the pack. They coordinate the "Engagement Slots."
@@ -57,7 +57,7 @@ When generating text, item descriptions, or dialogue, use these terms:
 | **Heart-Beacons** | The outposts/light sources you build to push back the dark. |
 | **The Deep-Pulse** | The rhythmic sound heard when near a Blightmind tunnel. |
 | **Scarf-Fragment** | The "soul" dropped upon death that must be retrieved. |
-| **Blight Night** | The weekly Friday surge; a test of endurance and fortification. |
+| **Blight Night** | The periodic horde surge; a test of endurance and fortification. |
 | **Heart-Stone** | The central core of the Blue Heron base; the anchor of human presence. |
 | **Strain Heart** | The pulsating core of a Blight Artery; the boss of the deep. |
 | **Weaver's Watch** | The interface used to coordinate Sparky and manage the world. |

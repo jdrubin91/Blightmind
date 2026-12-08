@@ -19,7 +19,26 @@ export class StrainHeart {
     private readonly regenRatePerHour = 0.05;
     private spiderBot: SpiderBot | null = null;
 
-    constructor(private readonly artery: BlightArtery) {}
+    constructor(private readonly artery: BlightArtery) {
+        const persisted = this.artery.getPersistedProgress();
+        if (persisted) {
+            this.regenStartedAt = persisted.regenStartedAt;
+            this.vessels = this.vessels.map((v, i) => {
+                const isBroken = persisted.brokenVessels.includes(v.id);
+                const hp = isBroken ? 0 : (persisted.vesselHp[i] ?? v.maxHp);
+                return { ...v, isBroken, hp };
+            });
+            if (this.regenStartedAt !== null) {
+                this.applyRegen(Date.now());
+            }
+        }
+    }
+
+    private persistProgress(): void {
+        const brokenVessels = this.vessels.filter(v => v.isBroken).map(v => v.id);
+        const vesselHp = this.vessels.map(v => v.hp);
+        this.artery.savePersistedProgress(brokenVessels, vesselHp, this.regenStartedAt);
+    }
 
     public getVessels(): BlightVessel[] {
         return this.vessels.map(vessel => ({ ...vessel }));
@@ -52,6 +71,7 @@ export class StrainHeart {
             this.artery.recordBrokenVessel(vesselId, now);
         }
 
+        this.persistProgress();
         return { ...vessel };
     }
 
@@ -61,10 +81,12 @@ export class StrainHeart {
 
     public startRegen(now: number = Date.now()) {
         this.regenStartedAt = now;
+        this.persistProgress();
     }
 
     public stopRegen() {
         this.regenStartedAt = null;
+        this.persistProgress();
     }
 
     public getRegenStartedAt() {
@@ -88,6 +110,7 @@ export class StrainHeart {
         });
 
         this.regenStartedAt = now;
+        this.persistProgress();
     }
 
     public getEscalationState() {

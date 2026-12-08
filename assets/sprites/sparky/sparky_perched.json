@@ -1,0 +1,17 @@
+{
+  "frameWidth": 24,
+  "frameHeight": 24,
+  "totalRows": 1,
+  "totalCols": 2,
+  "rows": [
+    "perched"
+  ],
+  "anims": {
+    "perched": {
+      "start": 0,
+      "end": 1,
+      "frameRate": 8,
+      "repeat": -1
+    }
+  }
+}

@@ -14,7 +14,12 @@ export class Alpha extends Stalker {
     ) {
         super(scene, x, y, target, resistanceProfile);
         this.isAlpha = true;
-        this.setTint(0xaa2244);
+        if (scene.textures?.exists && scene.textures.exists('alpha')) {
+            if (typeof this.setTexture === 'function') this.setTexture('alpha');
+            if (typeof this.clearTint === 'function') this.clearTint();
+        } else if (typeof this.setTint === 'function') {
+            this.setTint(0xaa2244);
+        }
     }
 
     public setPack(pack: Stalker[]) {
@@ -32,6 +37,15 @@ export class Alpha extends Stalker {
         if (playerCount < threshold) return;
 
         const rotation: StalkerMutator[] = ['hardenedBark', 'shadowStep'];
+        this.grantedMutators = rotation;
+        this.pack.forEach((member, index) => {
+            member.addMutator(rotation[index % rotation.length]);
+        });
+    }
+
+    public grantMutatorsForWorldAgeTier(tier: number) {
+        if (tier < 2) return;
+        const rotation: StalkerMutator[] = tier >= 3 ? ['hardenedBark', 'shadowStep'] : ['hardenedBark'];
         this.grantedMutators = rotation;
         this.pack.forEach((member, index) => {
             member.addMutator(rotation[index % rotation.length]);

@@ -1,0 +1,66 @@
+{
+  "frameWidth": 64,
+  "frameHeight": 64,
+  "totalRows": 8,
+  "totalCols": 6,
+  "rows": [
+    "south",
+    "south-east",
+    "east",
+    "north-east",
+    "north",
+    "north-west",
+    "west",
+    "south-west"
+  ],
+  "anims": {
+    "south": {
+      "start": 0,
+      "end": 5,
+      "frameRate": 18,
+      "repeat": -1
+    },
+    "south-east": {
+      "start": 6,
+      "end": 11,
+      "frameRate": 18,
+      "repeat": -1
+    },
+    "east": {
+      "start": 12,
+      "end": 17,
+      "frameRate": 18,
+      "repeat": -1
+    },
+    "north-east": {
+      "start": 18,
+      "end": 23,
+      "frameRate": 18,
+      "repeat": -1
+    },
+    "north": {
+      "start": 24,
+      "end": 29,
+      "frameRate": 18,
+      "repeat": -1
+    },
+    "north-west": {
+      "start": 30,
+      "end": 35,
+      "frameRate": 18,
+      "repeat": -1
+    },
+    "west": {
+      "start": 36,
+      "end": 41,
+      "frameRate": 18,
+      "repeat": -1
+    },
+    "south-west": {
+      "start": 42,
+      "end": 47,
+      "frameRate": 18,
+      "repeat": -1
+    }
+  }
+}

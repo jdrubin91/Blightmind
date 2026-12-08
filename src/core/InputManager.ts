@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { InputState } from '../types';
+import { TouchInput } from './TouchInput';
 
 /**
  * InputManager (Unified Control Layer)
@@ -13,16 +14,27 @@ import { InputState } from '../types';
  *  - Added `dodge` (Shift / Gamepad RB).
  *  - Replaced `attack` with `drawHeld` / `drawRelease` for bow charge mechanic.
  *  - Added `watch` (Tab / Gamepad Select) to open the Weaver's Watch UI.
+ *  - Added `aimX` / `aimY` for twin-stick aiming (mouse world position or right stick).
  */
 export class InputManager {
     private scene: Phaser.Scene;
     private wasd: { [key: string]: Phaser.Input.Keyboard.Key } | null = null;
+    private touchInput: TouchInput | null = null;
 
     /** Tracks the previous frame's draw key state to detect release edge. */
     private wasDrawHeld: boolean = false;
 
-    constructor(scene: Phaser.Scene) {
+    /** Last known movement direction — used as aim fallback when no aim source is active. */
+    private lastMoveX: number = 0;
+    private lastMoveY: number = 1; // Default facing south
+
+    private wheelSwitched: boolean = false;
+    private lastPolledFrame: number = -1;
+    private cachedState: InputState | null = null;
+
+    constructor(scene: Phaser.Scene, touchInput?: TouchInput) {
         this.scene = scene;
+        this.touchInput = touchInput ?? null;
         this.setupKeyboard();
     }
 
@@ -30,28 +42,48 @@ export class InputManager {
         if (!this.scene.input.keyboard) return;
         this.scene.input.keyboard.createCursorKeys();
         this.wasd = this.scene.input.keyboard.addKeys({
-            up:       Phaser.Input.Keyboard.KeyCodes.W,
-            down:     Phaser.Input.Keyboard.KeyCodes.S,
-            left:     Phaser.Input.Keyboard.KeyCodes.A,
-            right:    Phaser.Input.Keyboard.KeyCodes.D,
-            draw:     Phaser.Input.Keyboard.KeyCodes.F,   // Hold to charge, release to fire
-            dodge:    Phaser.Input.Keyboard.KeyCodes.SHIFT,
-            interact: Phaser.Input.Keyboard.KeyCodes.E,
-            watch:    Phaser.Input.Keyboard.KeyCodes.TAB,
-            map:      Phaser.Input.Keyboard.KeyCodes.M
+            up:          Phaser.Input.Keyboard.KeyCodes.W,
+            down:        Phaser.Input.Keyboard.KeyCodes.S,
+            left:        Phaser.Input.Keyboard.KeyCodes.A,
+            right:       Phaser.Input.Keyboard.KeyCodes.D,
+            draw:        Phaser.Input.Keyboard.KeyCodes.F,   // Hold to charge, release to fire
+            dodge:       Phaser.Input.Keyboard.KeyCodes.SPACE,
+            interact:    Phaser.Input.Keyboard.KeyCodes.E,
+            watch:       Phaser.Input.Keyboard.KeyCodes.TAB,
+            map:         Phaser.Input.Keyboard.KeyCodes.M,
+            switchArrow: Phaser.Input.Keyboard.KeyCodes.Q,
+            trap1:       Phaser.Input.Keyboard.KeyCodes.ONE,
+            trap2:       Phaser.Input.Keyboard.KeyCodes.TWO,
+            trap3:       Phaser.Input.Keyboard.KeyCodes.THREE
         }) as any;
+
+        if (this.scene.input && typeof (this.scene.input as any).on === 'function') {
+            this.scene.input.on('wheel', () => {
+                this.wheelSwitched = true;
+            });
+        }
     }
 
     public poll(): InputState {
+        const currentFrame = (this.scene.game?.loop as any)?.frame;
+        if (currentFrame !== undefined && currentFrame >= 0 && currentFrame === this.lastPolledFrame && this.cachedState) {
+            return { ...this.cachedState };
+        }
+
         const state: InputState = {
             moveX:       0,
             moveY:       0,
+            aimX:        0,
+            aimY:        0,
             drawHeld:    false,
             drawRelease: false,
             dodge:       false,
             interact:    false,
             watch:       false,
-            map:         false
+            map:         false,
+            switchArrow: false,
+            selectTrap:  null,
+            placeTrap:   false
         };
 
         // 1. Keyboard Polling
@@ -62,16 +94,46 @@ export class InputManager {
             if (this.wasd.up?.isDown)       state.moveY = -1;
             else if (this.wasd.down?.isDown)  state.moveY = 1;
 
-            // Bow draw: held vs released
-            const drawIsDown = this.wasd.draw?.isDown || this.scene.input.activePointer.isDown;
+            // Bow draw: held vs released (via F key or left mouse button)
+            const pointer = this.scene.input.activePointer;
+            const pointerDown = pointer?.leftButtonDown ? pointer.leftButtonDown() : (pointer?.isDown ?? false);
+            const drawIsDown = (this.wasd.draw?.isDown ?? false) || pointerDown;
             state.drawHeld    = drawIsDown;
             state.drawRelease = !drawIsDown && this.wasDrawHeld;
 
-            // Single-frame actions
-            state.dodge    = Phaser.Input.Keyboard.JustDown(this.wasd.dodge);
-            state.interact = this.wasd.interact?.isDown;
-            state.watch    = Phaser.Input.Keyboard.JustDown(this.wasd.watch);
-            state.map      = this.wasd.map?.isDown;
+            // Single-frame actions (edge-triggered)
+            state.dodge       = Phaser.Input.Keyboard.JustDown(this.wasd.dodge);
+            state.interact    = Phaser.Input.Keyboard.JustDown(this.wasd.interact);
+            state.watch       = Phaser.Input.Keyboard.JustDown(this.wasd.watch);
+            state.map         = Phaser.Input.Keyboard.JustDown(this.wasd.map);
+            state.switchArrow = Phaser.Input.Keyboard.JustDown(this.wasd.switchArrow) || this.wheelSwitched;
+            this.wheelSwitched = false;
+
+            if (Phaser.Input.Keyboard.JustDown(this.wasd.trap1)) state.selectTrap = 1;
+            else if (Phaser.Input.Keyboard.JustDown(this.wasd.trap2)) state.selectTrap = 2;
+            else if (Phaser.Input.Keyboard.JustDown(this.wasd.trap3)) state.selectTrap = 3;
+
+            // Mouse Aim: compute aim vector from pointer world position
+            // Only active when a pointer exists (keyboard+mouse mode)
+            if (this.scene.input?.activePointer && this.scene.cameras?.main) {
+                const pointer = this.scene.input.activePointer;
+                const cam = this.scene.cameras.main;
+                const worldPoint = cam.getWorldPoint(pointer.x, pointer.y);
+
+                // Need player position to compute relative aim. The scene must
+                // have a 'player' that we can reference. We'll read from registry
+                // or use the camera follow target as a proxy for the player position.
+                const followTarget = (cam as any)._follow;
+                if (followTarget) {
+                    const dx = worldPoint.x - followTarget.x;
+                    const dy = worldPoint.y - followTarget.y;
+                    const len = Math.sqrt(dx * dx + dy * dy);
+                    if (len > 1) {
+                        state.aimX = dx / len;
+                        state.aimY = dy / len;
+                    }
+                }
+            }
         }
 
         // 2. Gamepad API Polling (Steam Deck / controllers)
@@ -89,11 +151,28 @@ export class InputManager {
             state.drawHeld    = state.drawHeld || padDrawDown;
             state.drawRelease = state.drawRelease || (!padDrawDown && this.wasDrawHeld);
 
+            // Right stick aim (overrides mouse aim when active)
+            const rsX = pad.rightStick.x;
+            const rsY = pad.rightStick.y;
+            const rsLen = Math.sqrt(rsX * rsX + rsY * rsY);
+            if (rsLen > 0.15) {  // Deadzone
+                state.aimX = rsX / rsLen;
+                state.aimY = rsY / rsLen;
+            }
+
             // RB (button index 5): dodge
             if (pad.buttons[5]?.pressed) state.dodge = true;
 
             // B button: interact
             if (pad.buttons[1]?.pressed) state.interact = true;
+
+            // Y button (index 3): switch arrow
+            if (pad.buttons[3]?.pressed) state.switchArrow = true;
+
+            // D-Pad for quick trap selection (14: Left, 13: Down, 15: Right)
+            if (pad.buttons[14]?.pressed) state.selectTrap = 1;
+            else if (pad.buttons[13]?.pressed) state.selectTrap = 2;
+            else if (pad.buttons[15]?.pressed) state.selectTrap = 3;
 
             // Select / Back (button 8): Weaver's Watch
             if (pad.buttons[8]?.pressed) state.watch = true;
@@ -102,9 +181,32 @@ export class InputManager {
             if (pad.buttons[9]?.pressed) state.map = true;
         }
 
+        // 3. Touch Input Polling (virtual joysticks)
+        if (this.touchInput) {
+            this.touchInput.poll(state);
+        }
+
+        // Track last movement direction for aim fallback
+        if (state.moveX !== 0 || state.moveY !== 0) {
+            this.lastMoveX = state.moveX;
+            this.lastMoveY = state.moveY;
+        }
+
+        // Aim fallback: if no aim source provided aim, use last movement direction
+        if (state.aimX === 0 && state.aimY === 0) {
+            state.aimX = this.lastMoveX;
+            state.aimY = this.lastMoveY;
+        }
+
         // Persist draw state for release-edge detection next frame
         this.wasDrawHeld = state.drawHeld;
+
+        if (currentFrame !== undefined && currentFrame >= 0) {
+            this.lastPolledFrame = currentFrame;
+            this.cachedState = { ...state };
+        }
 
         return state;
     }
 }
+

@@ -24,7 +24,21 @@ describe('DungeonScene', () => {
         };
         scene.physics = {
             add: {
-                existing: vi.fn()
+                existing: vi.fn(),
+                group: () => ({
+                    get: vi.fn(() => ({
+                        setActive: vi.fn(),
+                        setVisible: vi.fn(),
+                        setPosition: vi.fn(),
+                        setRotation: vi.fn(),
+                        setDepth: vi.fn(),
+                        setTint: vi.fn(),
+                        clearTint: vi.fn(),
+                        body: { reset: vi.fn(), enable: true, setVelocity: vi.fn(), stop: vi.fn() }
+                    })),
+                    getChildren: () => []
+                }),
+                overlap: vi.fn()
             },
             world: {}
         };
@@ -33,6 +47,9 @@ describe('DungeonScene', () => {
         scene.events = { on: vi.fn() };
         scene.scene = {
             stop: vi.fn(),
+            resume: vi.fn(),
+            pause: vi.fn(),
+            launch: vi.fn(),
             get: vi.fn(() => ({ syncPlayer: vi.fn() }))
         };
         return scene;

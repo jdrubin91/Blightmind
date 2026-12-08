@@ -1,0 +1,187 @@
+import Phaser from 'phaser';
+import { Player } from '../entities/Player';
+import { SpiderBot } from '../entities/SpiderBot';
+import { TelemetryBuffer } from '../core/TelemetryBuffer';
+import { ProjectileSystem, ProjectileSprite } from './ProjectileSystem';
+import { GameConfig } from '../config/GameConfig';
+import { DamageType } from '../types';
+
+export interface CombatTarget extends Phaser.GameObjects.GameObject {
+    x: number;
+    y: number;
+    active: boolean;
+    takeDamage: (amount: number, type: string) => void;
+    id?: string;
+    isTagged?: boolean;
+    tag?: () => void;
+    stun?: (duration: number) => void;
+}
+
+/**
+ * CombatSystem
+ *
+ * Central combat controller shared across gameplay scenes (MainScene, DungeonScene).
+ * Coordinates:
+ *  - Projectile <-> enemy overlaps
+ *  - Damage calculation, tag bonuses (+25%), and telemetry logging
+ *  - Enemy melee attacks with pre-lethal intercept (SpiderBot)
+ *  - Sparky auto-zap targeting (4 BLUNT damage / 1.2s within 140px)
+ *  - Panic Stun AoE
+ */
+export class CombatSystem {
+    private scene: Phaser.Scene;
+    private player: Player;
+    private spiderBot: SpiderBot;
+    private projectiles: ProjectileSystem;
+    private telemetryBuffer: TelemetryBuffer;
+    private enemyGroups: (Phaser.Physics.Arcade.Group | Phaser.GameObjects.GameObject[])[] = [];
+    private bossTargets: CombatTarget[] = [];
+    private lastSparkyZapTime: number = 0;
+
+    constructor(
+        scene: Phaser.Scene,
+        player: Player,
+        spiderBot: SpiderBot,
+        projectiles: ProjectileSystem,
+        telemetryBuffer: TelemetryBuffer
+    ) {
+        this.scene = scene;
+        this.player = player;
+        this.spiderBot = spiderBot;
+        this.projectiles = projectiles;
+        this.telemetryBuffer = telemetryBuffer;
+
+        this.setupEventListeners();
+    }
+
+    public registerEnemyGroup(group: Phaser.Physics.Arcade.Group | Phaser.GameObjects.GameObject[]): void {
+        this.enemyGroups.push(group);
+        if (this.scene.physics && typeof this.scene.physics.add?.overlap === 'function' && 'getChildren' in group) {
+            this.scene.physics.add.overlap(
+                this.projectiles.damageArrows,
+                group as any,
+                (arrow, enemy) => this.handleArrowHitEnemy(arrow as ProjectileSprite, enemy as CombatTarget)
+            );
+            this.scene.physics.add.overlap(
+                this.projectiles.trackingArrows,
+                group as any,
+                (arrow, enemy) => this.handleArrowHitEnemy(arrow as ProjectileSprite, enemy as CombatTarget)
+            );
+        }
+    }
+
+    public registerBossTarget(target: CombatTarget): void {
+        this.bossTargets.push(target);
+        if (this.scene.physics && typeof this.scene.physics.add?.overlap === 'function') {
+            this.scene.physics.add.overlap(
+                this.projectiles.damageArrows,
+                target as any,
+                (arrow, boss) => this.handleArrowHitEnemy(arrow as ProjectileSprite, boss as CombatTarget)
+            );
+            this.scene.physics.add.overlap(
+                this.projectiles.trackingArrows,
+                target as any,
+                (arrow, boss) => this.handleArrowHitEnemy(arrow as ProjectileSprite, boss as CombatTarget)
+            );
+        }
+    }
+
+    public handleArrowHitEnemy(arrow: ProjectileSprite, enemy: CombatTarget): void {
+        if (!arrow.active || !enemy.active) return;
+
+        let finalDamage = arrow.damage;
+        if (enemy.isTagged) {
+            finalDamage = Math.round(finalDamage * GameConfig.bow.taggedDamageMultiplier);
+        }
+
+        // Apply damage to enemy
+        enemy.takeDamage(finalDamage, arrow.damageType);
+        this.telemetryBuffer.logDamage(arrow.damageType, finalDamage);
+
+        // Tracking arrow tags enemy
+        if (arrow.arrowType === 'tracking') {
+            if (typeof enemy.tag === 'function') {
+                enemy.tag();
+            } else {
+                enemy.isTagged = true;
+                this.scene.events.emit('enemy_tagged', { enemyId: enemy.id ?? 'unknown', x: enemy.x, y: enemy.y });
+            }
+        }
+
+        // Handle piercing
+        if (arrow.pierceCount > 0) {
+            arrow.pierceCount--;
+        } else {
+            this.projectiles.recycle(arrow);
+        }
+    }
+
+    public handleEnemyMeleeAttack(_enemy: CombatTarget, damage: number = GameConfig.enemies.stalkerAttackDamage): void {
+        if (!this.player.active) return;
+
+        const intercepted = this.spiderBot.checkPreLethalIntercept(this.player.getHealth(), damage);
+        if (!intercepted) {
+            this.player.takeDamage(damage);
+        }
+    }
+
+    public update(time: number, _delta: number): void {
+        this.updateSparkyZap(time);
+    }
+
+    private updateSparkyZap(time: number): void {
+        if (!this.spiderBot.active) return;
+        if (time < this.lastSparkyZapTime + GameConfig.sparky.zapIntervalMs) return;
+
+        let nearestEnemy: CombatTarget | null = null;
+        let nearestDist: number = GameConfig.sparky.zapRange; // 140px
+
+        for (const group of this.enemyGroups) {
+            const children = 'getChildren' in group ? (group as Phaser.Physics.Arcade.Group).getChildren() : group;
+            for (const child of children) {
+                const target = child as CombatTarget;
+                if (!target.active) continue;
+                const dist = Math.hypot(this.spiderBot.x - target.x, this.spiderBot.y - target.y);
+                if (dist < nearestDist) {
+                    nearestDist = dist;
+                    nearestEnemy = target;
+                }
+            }
+        }
+
+        if (nearestEnemy) {
+            this.lastSparkyZapTime = time;
+            this.spiderBot.performAttack(nearestEnemy, time);
+            const zapDamage = GameConfig.sparky.zapDamage;
+            const finalDamage = nearestEnemy.isTagged ? Math.round(zapDamage * GameConfig.bow.taggedDamageMultiplier) : zapDamage;
+            nearestEnemy.takeDamage(finalDamage, DamageType.BLUNT);
+            this.telemetryBuffer.logDamage(DamageType.BLUNT, finalDamage);
+        }
+    }
+
+    private setupEventListeners(): void {
+        // Panic Stun AoE
+        this.scene.events?.on('panic_stun', (data: { x: number; y: number; radius: number }) => {
+            const radius = data?.radius || GameConfig.sparky.panicStunRadius;
+            for (const group of this.enemyGroups) {
+                const children = 'getChildren' in group ? (group as Phaser.Physics.Arcade.Group).getChildren() : group;
+                for (const child of children) {
+                    const target = child as CombatTarget;
+                    if (!target.active) continue;
+                    const dist = Math.hypot(data.x - target.x, data.y - target.y);
+                    if (dist <= radius && typeof target.stun === 'function') {
+                        target.stun(3000);
+                    }
+                }
+            }
+        });
+
+        // Melee attack event
+        this.scene.events?.on('stalker_attack', (enemy: CombatTarget) => {
+            const dist = Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y);
+            if (dist < 45) {
+                this.handleEnemyMeleeAttack(enemy);
+            }
+        });
+    }
+}

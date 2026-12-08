@@ -1,0 +1,17 @@
+{
+  "frameWidth": 128,
+  "frameHeight": 128,
+  "totalRows": 1,
+  "totalCols": 6,
+  "rows": [
+    "ring"
+  ],
+  "anims": {
+    "ring": {
+      "start": 0,
+      "end": 5,
+      "frameRate": 8,
+      "repeat": -1
+    }
+  }
+}

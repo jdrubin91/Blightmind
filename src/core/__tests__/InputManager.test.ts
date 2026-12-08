@@ -28,8 +28,9 @@ function buildMockScene(overrides: Partial<ReturnType<typeof defaultMockWasd>> =
                     createCursorKeys: () => ({}),
                     addKeys: () => mockWasd
                 },
-                activePointer: { isDown: false },
-                gamepad: { gamepads: [] }
+                activePointer: { isDown: false, leftButtonDown: () => false },
+                gamepad: { gamepads: [] },
+                on: vi.fn()
             }
         } as any
     };
@@ -37,15 +38,19 @@ function buildMockScene(overrides: Partial<ReturnType<typeof defaultMockWasd>> =
 
 function defaultMockWasd() {
     return {
-        left:     { isDown: false },
-        right:    { isDown: false },
-        up:       { isDown: false },
-        down:     { isDown: false },
-        draw:     { isDown: false },
-        dodge:    { isDown: false },
-        interact: { isDown: false },
-        watch:    { isDown: false },
-        map:      { isDown: false }
+        left:        { isDown: false },
+        right:       { isDown: false },
+        up:          { isDown: false },
+        down:        { isDown: false },
+        draw:        { isDown: false },
+        dodge:       { isDown: false },
+        interact:    { isDown: false },
+        watch:       { isDown: false },
+        map:         { isDown: false },
+        switchArrow: { isDown: false },
+        trap1:       { isDown: false },
+        trap2:       { isDown: false },
+        trap3:       { isDown: false }
     };
 }
 
@@ -58,7 +63,8 @@ vi.mock('phaser', () => ({
             Keyboard: {
                 KeyCodes: {
                     W: 87, S: 83, A: 65, D: 68,
-                    F: 70, SHIFT: 16, E: 69, TAB: 9, M: 77
+                    F: 70, SHIFT: 16, E: 69, TAB: 9, M: 77,
+                    Q: 81, ONE: 49, TWO: 50, THREE: 51, SPACE: 32
                 },
                 // JustDown returns true if the key's isDown flag is set (simplified for tests)
                 JustDown: (key: any) => key?.isDown ?? false
@@ -139,5 +145,43 @@ describe('InputManager (V1.2)', () => {
         expect(state.interact).toBe(false);
         expect(state.watch).toBe(false);
         expect(state.map).toBe(false);
+        expect(state.switchArrow).toBe(false);
+        expect(state.selectTrap).toBeNull();
+    });
+
+    it('reports interact=true when E is pressed', () => {
+        const { scene } = buildMockScene({ interact: { isDown: true } });
+        const manager = new InputManager(scene);
+        const state = manager.poll();
+
+        expect(state.interact).toBe(true);
+    });
+
+    it('reports switchArrow=true when Q is pressed', () => {
+        const { scene } = buildMockScene({ switchArrow: { isDown: true } });
+        const manager = new InputManager(scene);
+        const state = manager.poll();
+
+        expect(state.switchArrow).toBe(true);
+    });
+
+    it('reports selectTrap correctly when numeric trap keys are pressed', () => {
+        const { scene: s1 } = buildMockScene({ trap1: { isDown: true } });
+        expect(new InputManager(s1).poll().selectTrap).toBe(1);
+
+        const { scene: s2 } = buildMockScene({ trap2: { isDown: true } });
+        expect(new InputManager(s2).poll().selectTrap).toBe(2);
+
+        const { scene: s3 } = buildMockScene({ trap3: { isDown: true } });
+        expect(new InputManager(s3).poll().selectTrap).toBe(3);
+    });
+
+    it('reports drawHeld=true when left mouse button is pressed', () => {
+        const { scene } = buildMockScene();
+        scene.input.activePointer.leftButtonDown = () => true;
+        const manager = new InputManager(scene);
+        const state = manager.poll();
+
+        expect(state.drawHeld).toBe(true);
     });
 });

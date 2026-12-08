@@ -34,7 +34,19 @@ function buildMockScene() {
             add: {
                 existing: (obj: any) => {
                     if (!obj.body) obj.body = { setAllowGravity: vi.fn(), setEnable: vi.fn(), velocity: { x: 0, y: 0 } };
-                }
+                },
+                group: () => ({
+                    get: vi.fn(() => ({
+                        setActive: vi.fn(),
+                        setVisible: vi.fn(),
+                        setPosition: vi.fn(),
+                        setRotation: vi.fn(),
+                        setDepth: vi.fn(),
+                        setTint: vi.fn(),
+                        clearTint: vi.fn(),
+                        body: { reset: vi.fn(), setVelocity: vi.fn(), stop: vi.fn() }
+                    }))
+                })
             }
         },
         events:  { emit: emitSpy },
@@ -177,3 +189,103 @@ describe('Player — Dodge Roll', () => {
         expect((player as any).recentDodgeTimes.length).toBe(0);
     });
 });
+
+// ─── Bow & Arrows ─────────────────────────────────────────────────────────────
+
+describe('Player — Bow & Arrows (V2.0)', () => {
+    it('fizzles and does not fire when released below minDrawMs (150ms)', () => {
+        const scene = buildMockScene();
+        const mockProjectiles: any = { fire: vi.fn() };
+        const player = new Player(scene, 0, 0, mockCombatEngine, neutralInput() as any, mockProjectiles);
+
+        const now = 1000;
+        vi.spyOn(Date, 'now').mockReturnValue(now);
+
+        // Frame 1: Hold draw
+        player.update({
+            moveX: 0, moveY: 0, aimX: 1, aimY: 0,
+            drawHeld: true, drawRelease: false,
+            dodge: false, interact: false, watch: false, map: false,
+            switchArrow: false, selectTrap: null, placeTrap: false
+        });
+
+        // Frame 2: Release after 100ms (< 150ms)
+        vi.spyOn(Date, 'now').mockReturnValue(now + 100);
+        player.update({
+            moveX: 0, moveY: 0, aimX: 1, aimY: 0,
+            drawHeld: false, drawRelease: true,
+            dodge: false, interact: false, watch: false, map: false,
+            switchArrow: false, selectTrap: null, placeTrap: false
+        });
+
+        expect(mockProjectiles.fire).not.toHaveBeenCalled();
+        vi.restoreAllMocks();
+    });
+
+    it('fires arrow with charge when held past minDrawMs', () => {
+        const scene = buildMockScene();
+        const mockProjectiles: any = { fire: vi.fn() };
+        const player = new Player(scene, 0, 0, mockCombatEngine, neutralInput() as any, mockProjectiles);
+
+        const now = 1000;
+        vi.spyOn(Date, 'now').mockReturnValue(now);
+
+        // Frame 1: Hold draw
+        player.update({
+            moveX: 0, moveY: 0, aimX: 1, aimY: 0,
+            drawHeld: true, drawRelease: false,
+            dodge: false, interact: false, watch: false, map: false,
+            switchArrow: false, selectTrap: null, placeTrap: false
+        });
+
+        // Frame 2: Release after 700ms (full draw)
+        vi.spyOn(Date, 'now').mockReturnValue(now + 700);
+        player.update({
+            moveX: 0, moveY: 0, aimX: 1, aimY: 0,
+            drawHeld: false, drawRelease: true,
+            dodge: false, interact: false, watch: false, map: false,
+            switchArrow: false, selectTrap: null, placeTrap: false
+        });
+
+        expect(mockProjectiles.fire).toHaveBeenCalledWith('damage', 0, 0, 1, 0, 1.0);
+        vi.restoreAllMocks();
+    });
+
+    it('reduces movement speed by 0.55 while drawing', () => {
+        const scene = buildMockScene();
+        const combatMock: any = { applyVelocity: vi.fn() };
+        const player = new Player(scene, 0, 0, combatMock, neutralInput() as any);
+
+        // Drawing while moving
+        player.update({
+            moveX: 1, moveY: 0, aimX: 1, aimY: 0,
+            drawHeld: true, drawRelease: false,
+            dodge: false, interact: false, watch: false, map: false,
+            switchArrow: false, selectTrap: null, placeTrap: false
+        });
+
+        const expectedSpeed = 160 * 0.55; // 88
+        expect(combatMock.applyVelocity).toHaveBeenCalledWith(expect.anything(), 1, 0, expectedSpeed);
+    });
+
+    it('depletes tracking charges on fire and restores via restockTrackingArrows', () => {
+        const scene = buildMockScene();
+        const mockProjectiles: any = { fire: vi.fn() };
+        const player = new Player(scene, 0, 0, mockCombatEngine, neutralInput() as any, mockProjectiles);
+
+        expect(player.getTrackingArrows()).toBe(3);
+
+        player.switchArrowType();
+        expect(player.getArrowType()).toBe('tracking');
+
+        player.fireArrow(0.5);
+        expect(player.getTrackingArrows()).toBe(2);
+
+        player.fireArrow(0.5);
+        expect(player.getTrackingArrows()).toBe(1);
+
+        player.restockTrackingArrows(3);
+        expect(player.getTrackingArrows()).toBe(3);
+    });
+});
+

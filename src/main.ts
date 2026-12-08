@@ -1,29 +1,37 @@
 import Phaser from 'phaser';
 import { BootScene } from './scenes/BootScene';
+import { PreloadScene } from './scenes/PreloadScene';
+import { TitleScene } from './scenes/TitleScene';
 import { MainScene } from './scenes/MainScene';
-import { CombatScene } from './scenes/CombatScene';
-import { NexusScene } from './scenes/NexusScene';
+import { HudScene } from './scenes/HudScene';
 import { DungeonScene } from './scenes/DungeonScene';
+import { EndingScene } from './scenes/EndingScene';
 import { NetworkManager } from './network/NetworkManager';
 import { WeaversWatch } from './ui/WeaversWatch';
 
 const config: Phaser.Types.Core.GameConfig = {
     type: Phaser.AUTO,
-    width: 800,
-    height: 600,
     parent: 'game-container',
-    backgroundColor: '#1a1a1a',
-    pixelArt: true,
+    backgroundColor: '#0b0a10',
+    scale: {
+        mode: Phaser.Scale.FIT,
+        autoCenter: Phaser.Scale.CENTER_BOTH,
+        width: 1280,
+        height: 720
+    },
+    render: {
+        pixelArt: true,
+        roundPixels: true,
+        antialias: false
+    },
     physics: {
         default: 'arcade',
         arcade: {
             gravity: { x: 0, y: 0 },
-            debug: false,
-            width: 4400, // Covering the 100x100 grid + margin
-            height: 4400
+            debug: false
         }
     },
-    scene: [BootScene, MainScene, CombatScene, NexusScene, DungeonScene, WeaversWatch],
+    scene: [BootScene, PreloadScene, TitleScene, MainScene, HudScene, DungeonScene, WeaversWatch, EndingScene],
     input: { gamepad: true }
 };
 

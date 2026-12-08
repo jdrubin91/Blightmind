@@ -12,19 +12,43 @@ describe('WeaversWatch', () => {
         const scene = new WeaversWatch() as any;
         scene.registry = { get: vi.fn(() => new WorldState()) };
         scene.scale = { width: 800, height: 600 };
+
+        const mockText = () => {
+            const obj: any = {
+                setOrigin: vi.fn().mockReturnValue(null as any),
+                setScrollFactor: vi.fn().mockReturnValue(null as any),
+                setInteractive: vi.fn().mockReturnValue(null as any),
+                setVisible: vi.fn().mockReturnValue(null as any),
+                setColor: vi.fn().mockReturnValue(null as any),
+                setDepth: vi.fn().mockReturnValue(null as any),
+                setText: vi.fn().mockReturnValue(null as any),
+                on: vi.fn().mockReturnValue(null as any),
+            };
+            // All chainable methods return obj
+            for (const key of Object.keys(obj)) {
+                obj[key].mockReturnValue(obj);
+            }
+            return obj;
+        };
+
         scene.add = {
             rectangle: vi.fn(() => ({ setScrollFactor: vi.fn().mockReturnThis(), setOrigin: vi.fn().mockReturnThis() })),
-            text: vi.fn(() => ({ setOrigin: vi.fn().mockReturnThis(), setScrollFactor: vi.fn().mockReturnThis() })),
+            text: vi.fn(() => mockText()),
             graphics: vi.fn(() => ({
                 setScrollFactor: vi.fn().mockReturnThis(),
                 fillStyle: vi.fn(),
-                fillRect: vi.fn()
+                fillRect: vi.fn(),
+                fillCircle: vi.fn(),
+                clear: vi.fn()
             }))
         };
         scene.input = {
             keyboard: {
                 on: vi.fn()
             }
+        };
+        scene.cameras = {
+            main: { flash: vi.fn() }
         };
         scene.scene = { stop: vi.fn() };
         return scene;
@@ -43,6 +67,6 @@ describe('WeaversWatch', () => {
         scene.create();
 
         expect(scene.add.text).toHaveBeenCalled();
-        expect(scene.input.keyboard.on).toHaveBeenCalledWith('keydown-TAB', expect.any(Function));
+        expect(scene.input.keyboard.on).toHaveBeenCalledWith('keydown-ESC', expect.any(Function));
     });
 });

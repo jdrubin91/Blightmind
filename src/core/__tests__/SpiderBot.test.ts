@@ -21,8 +21,12 @@ vi.mock('phaser', () => ({
                     constructor(_s: any, x: number, y: number) { this.x = x; this.y = y; }
                     setCollideWorldBounds = vi.fn().mockReturnThis();
                     setBodySize           = vi.fn().mockReturnThis();
+                    setOffset             = vi.fn().mockReturnThis();
                     setDisplaySize        = vi.fn().mockReturnThis();
                     setVelocity           = vi.fn().mockReturnThis();
+                    setPosition           = vi.fn(function(this: any, x: number, y: number) { this.x = x; this.y = y; return this; });
+                    setTexture            = vi.fn().mockReturnThis();
+                    setDepth              = vi.fn().mockReturnThis();
                     setTint               = vi.fn().mockReturnThis();
                     clearTint             = vi.fn().mockReturnThis();
                     destroy               = vi.fn();
@@ -200,5 +204,25 @@ describe('SpiderBot — Serialize / Deserialize', () => {
         expect(bot2.upgrades.capacitorTweak).toBe(1);
         expect(bot2.upgrades.deepScan).toBe(true);
         expect(bot2.isStunReady()).toBe(false); // cooldown carried over
+    });
+});
+
+// ── Perched State ─────────────────────────────────────────────────────────────
+
+describe('SpiderBot — Perched State (V2.0 / Phase 3.3)', () => {
+    it('perches when following and within 24px of Weaver', () => {
+        const { bot } = buildSpiderBot({ botX: 100, botY: 100, targetX: 110, targetY: 100 });
+        bot.update(1000, 16);
+        expect(bot.getIsPerched()).toBe(true);
+    });
+
+    it('unperches when distance exceeds 28px', () => {
+        const { bot, mockTarget } = buildSpiderBot({ botX: 100, botY: 100, targetX: 110, targetY: 100 });
+        bot.update(1000, 16);
+        expect(bot.getIsPerched()).toBe(true);
+
+        mockTarget.x = 200;
+        bot.update(1016, 16);
+        expect(bot.getIsPerched()).toBe(false);
     });
 });

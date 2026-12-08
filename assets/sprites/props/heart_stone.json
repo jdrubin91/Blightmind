@@ -1,0 +1,17 @@
+{
+  "frameWidth": 48,
+  "frameHeight": 48,
+  "totalRows": 1,
+  "totalCols": 3,
+  "rows": [
+    "states"
+  ],
+  "anims": {
+    "states": {
+      "start": 0,
+      "end": 2,
+      "frameRate": 8,
+      "repeat": -1
+    }
+  }
+}

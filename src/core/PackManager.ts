@@ -1,5 +1,6 @@
 import { Alpha } from '../entities/Alpha';
 import { Stalker } from '../entities/Stalker';
+import { GameConfig } from '../config/GameConfig';
 
 export interface Pack {
     alpha: Alpha | null;
@@ -21,7 +22,7 @@ export class PackManager {
     private loneSurvivorSince = new Map<Stalker, number>();
 
     constructor(config: PackManagerConfig = {}) {
-        this.feralEvolutionMinMs = config.feralEvolutionMinMs ?? (2 * 24 * 60 * 60 * 1000);
+        this.feralEvolutionMinMs = config.feralEvolutionMinMs ?? GameConfig.packs.feralEvolutionMs;
         this.recruitFactory = config.recruitFactory;
         this.alphaFactory = config.alphaFactory;
     }
@@ -31,6 +32,18 @@ export class PackManager {
         if (pack.alpha) {
             pack.alpha.setPack(pack.members);
         }
+    }
+
+    public removePack(pack: Pack) {
+        const idx = this.packs.indexOf(pack);
+        if (idx !== -1) {
+            this.packs.splice(idx, 1);
+        }
+    }
+
+    public clearPacks() {
+        this.packs = [];
+        this.loneSurvivorSince.clear();
     }
 
     public getPacks(): Pack[] {

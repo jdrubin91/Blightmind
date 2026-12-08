@@ -1,4 +1,4 @@
-import { Owner, TerritoryCell, WorldStateData, DamageTelemetry } from '../types';
+import { Owner, TerritoryCell, WorldStateData, DamageTelemetry, PlayerProfile, PackRecord } from '../types';
 import { FortificationRecord } from '../entities/Fortification';
 
 /**
@@ -11,6 +11,43 @@ import { FortificationRecord } from '../entities/Fortification';
  *
  * All fields are serializable for Gun.js / CRDT sync.
  */
+export function createDefaultPlayerProfile(): PlayerProfile {
+    return {
+        maxScarf: 100,
+        currentMaxScarf: 100,
+        scarf: 100,
+        neuralSkills: [],
+        sparky: {
+            lastStunTriggeredAt: 0,
+            upgrades: {
+                legServos: 0,
+                capacitorTweak: 0,
+                deepScan: false
+            }
+        },
+        traps: {
+            vineSnare: 3,
+            glassSpikes: 3,
+            noisemaker: 3
+        },
+        trackingArrows: 3,
+        fragment: null,
+        lastPos: null,
+        stats: {
+            kills: 0,
+            deaths: 0,
+            tunnelsPurified: 0,
+            playTimeMs: 0
+        }
+    };
+}
+
+export interface ArteryProgressRecord {
+    brokenVessels: string[];
+    vesselHp: number[];
+    regenStartedAt: number | null;
+}
+
 export class WorldState {
     private grid: TerritoryCell[][] = [];
     private lastSaved: number = Date.now();
@@ -19,6 +56,7 @@ export class WorldState {
     private structures: FortificationRecord[] = [];
     private tunnels: { r: number, c: number }[] = [];
     private purifiedZones: { r: number, c: number }[] = [];
+    private arteryProgress: Record<string, ArteryProgressRecord> = {};
     private telemetry: DamageTelemetry = {
         'slash': 0, 'pierce': 0, 'blunt': 0, 'fire': 0, 'holy': 0
     };
@@ -49,6 +87,7 @@ export class WorldState {
 
     /** UTC timestamp (ms) of when each tag was applied. Used for expiry (10 min). */
     private tagTimestamps: Map<string, number> = new Map();
+    private tagLocations: Map<string, { r: number; c: number; updatedAt: number }> = new Map();
     private static readonly TAG_EXPIRY_MS = 10 * 60 * 1000; // 10 minutes
 
     // ── V1.2: World Age (Blight Night Scaling) ────────────────────────────────
@@ -59,9 +98,18 @@ export class WorldState {
      */
     private worldAgeMs: number = 0;
 
+    // ── V1.3: Deterministic World Seed & Finite Packs ─────────────────────────
+    private worldSeed: number = 1337;
+    private packs: PackRecord[] = [];
+
     public static readonly GRID_SIZE = 100;
 
-    constructor() {
+    constructor(worldSeed?: number) {
+        if (worldSeed !== undefined) {
+            this.worldSeed = worldSeed;
+        } else {
+            this.worldSeed = Math.floor(Math.random() * 1000000) + 1;
+        }
         this.initializeDefaultGrid();
     }
 
@@ -88,8 +136,9 @@ export class WorldState {
             }
         }
 
-        // Count initial Blight population from generated grid
-        this.totalBlightPopulation = this.countBlightCells();
+        // Generate packs deterministically from BLIGHT clusters
+        this.packs = this.generatePacks(this.worldSeed);
+        this.totalBlightPopulation = this.packs.reduce((acc, p) => acc + (p.alphaAlive ? 1 : 0) + p.alive, 0);
 
         // Three Blight Artery tunnels
         this.tunnels.push({ r: 55, c: 55 }); // fixed test tunnel
@@ -102,8 +151,201 @@ export class WorldState {
         this.tunnels.forEach(t => this.discoverCell(t.r, t.c));
     }
 
+    public generatePacks(seed: number = this.worldSeed): PackRecord[] {
+        let a = seed;
+        const rng = () => {
+            let t = (a += 0x6D2B79F5);
+            t = Math.imul(t ^ (t >>> 15), t | 1);
+            t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+
+        const visited: boolean[][] = Array.from({ length: WorldState.GRID_SIZE }, () => Array(WorldState.GRID_SIZE).fill(false));
+        const packs: PackRecord[] = [];
+        let packIndex = 0;
+
+        for (let r = 0; r < WorldState.GRID_SIZE; r++) {
+            for (let c = 0; c < WorldState.GRID_SIZE; c++) {
+                if (visited[r][c] || this.grid[r][c].owner !== Owner.BLIGHT) continue;
+
+                // BFS flood-fill to extract connected cluster of BLIGHT cells
+                const cluster: { r: number; c: number }[] = [];
+                const queue: { r: number; c: number }[] = [{ r, c }];
+                visited[r][c] = true;
+
+                while (queue.length > 0) {
+                    const curr = queue.shift()!;
+                    cluster.push(curr);
+
+                    const neighbors = [
+                        { r: curr.r - 1, c: curr.c },
+                        { r: curr.r + 1, c: curr.c },
+                        { r: curr.r, c: curr.c - 1 },
+                        { r: curr.r, c: curr.c + 1 }
+                    ];
+
+                    for (const n of neighbors) {
+                        if (
+                            n.r >= 0 && n.r < WorldState.GRID_SIZE &&
+                            n.c >= 0 && n.c < WorldState.GRID_SIZE &&
+                            !visited[n.r][n.c] &&
+                            this.grid[n.r][n.c].owner === Owner.BLIGHT
+                        ) {
+                            visited[n.r][n.c] = true;
+                            queue.push(n);
+                        }
+                    }
+                }
+
+                // Minimum 10 cells Chebyshev distance from base center (50, 50)
+                const candidates = cluster.filter(
+                    pt => Math.max(Math.abs(pt.r - 50), Math.abs(pt.c - 50)) >= 10
+                );
+                if (candidates.length === 0) continue;
+
+                // ~1 pack per 120 blight cells
+                const numPacks = Math.max(1, Math.floor(cluster.length / 120));
+
+                // Deterministic Fisher-Yates shuffle of candidates using seeded PRNG
+                const shuffled = [...candidates];
+                for (let i = shuffled.length - 1; i > 0; i--) {
+                    const j = Math.floor(rng() * (i + 1));
+                    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+                }
+
+                const placed: { r: number; c: number }[] = [];
+                for (const candidate of shuffled) {
+                    if (placed.length >= numPacks) break;
+                    const tooClose = placed.some(
+                        p => Math.hypot(p.r - candidate.r, p.c - candidate.c) < 6
+                    );
+                    if (!tooClose || placed.length + (shuffled.length - placed.length) <= numPacks) {
+                        placed.push(candidate);
+                        packs.push({
+                            id: `pack_${packIndex++}`,
+                            homeR: candidate.r,
+                            homeC: candidate.c,
+                            alive: 3,
+                            alphaAlive: true,
+                            crippled: []
+                        });
+                    }
+                }
+            }
+        }
+
+        return packs;
+    }
+
+    private playerProfile: PlayerProfile = createDefaultPlayerProfile();
+
+    public getPlayerProfile(): PlayerProfile {
+        return this.playerProfile;
+    }
+
+    public setPlayerProfile(profile: PlayerProfile): void {
+        this.playerProfile = profile;
+    }
+
+    /**
+     * Initializes the central 5x5 safe area around baseCenterCell (default [50, 50])
+     * owned by HUMAN, with base fortifications placed in the core cells.
+     */
+    public initializeBaseZone(): void {
+        const center = Math.floor(WorldState.GRID_SIZE / 2);
+        for (let r = center - 2; r <= center + 2; r++) {
+            for (let c = center - 2; c <= center + 2; c++) {
+                if (r >= 0 && r < WorldState.GRID_SIZE && c >= 0 && c < WorldState.GRID_SIZE) {
+                    this.updateCell(r, c, Owner.HUMAN);
+                    this.discoverCell(r, c);
+                }
+            }
+        }
+    }
+
+    /**
+     * Re-seeds the grid from a pre-classified 100×100 string[][] produced by
+     * the map.png → terrain classifier script.  Owners:
+     *   'human'    → Owner.HUMAN (green terrain)
+     *   'blight'   → Owner.BLIGHT (corrupted)
+     *   'water'    → Owner.WATER
+     *   'mountain' → Owner.MOUNTAIN
+     *
+     * The player base (center 4×4) is always forced to HUMAN + discovered.
+     * Tunnels are auto-placed at approximate blight cluster centroids far from centre.
+     */
+    public loadFromMapGrid(mapGrid: string[][]) {
+        const center = Math.floor(WorldState.GRID_SIZE / 2);
+
+        // Re-map string → Owner and rebuild the grid
+        for (let r = 0; r < WorldState.GRID_SIZE; r++) {
+            if (!this.grid[r]) this.grid[r] = [];
+            for (let c = 0; c < WorldState.GRID_SIZE; c++) {
+                const isBase = r >= center - 2 && r <= center + 1 && c >= center - 2 && c <= center + 1;
+                let owner: Owner;
+                if (isBase) {
+                    owner = Owner.HUMAN;
+                } else {
+                    const raw = (mapGrid[r] && mapGrid[r][c]) ? mapGrid[r][c] : 'human';
+                    switch (raw) {
+                        case 'water':    owner = Owner.WATER;    break;
+                        case 'mountain': owner = Owner.MOUNTAIN; break;
+                        case 'blight':   owner = Owner.BLIGHT;   break;
+                        default:         owner = Owner.HUMAN;    break;
+                    }
+                }
+                this.grid[r][c] = {
+                    row: r, col: c,
+                    owner,
+                    discovered: isBase,
+                    capturedAt: Date.now()
+                };
+            }
+        }
+
+        this.packs = this.generatePacks(this.worldSeed);
+        this.totalBlightPopulation = this.packs.reduce((acc, p) => acc + (p.alphaAlive ? 1 : 0) + p.alive, 0);
+
+        // Place tunnels at the corners of blight-heavy areas, avoiding the center
+        this.tunnels = [];
+        const candidates: { r: number; c: number; blightCount: number }[] = [];
+        const step = 15; // check every 15 cells
+        for (let r = 5; r < WorldState.GRID_SIZE - 5; r += step) {
+            for (let c = 5; c < WorldState.GRID_SIZE - 5; c += step) {
+                const distFromCenter = Math.sqrt(Math.pow(r - center, 2) + Math.pow(c - center, 2));
+                if (distFromCenter < 20) continue;
+                let blightCount = 0;
+                for (let dr = 0; dr < step && r + dr < WorldState.GRID_SIZE; dr++) {
+                    for (let dc = 0; dc < step && c + dc < WorldState.GRID_SIZE; dc++) {
+                        if (this.grid[r + dr][c + dc].owner === Owner.BLIGHT) blightCount++;
+                    }
+                }
+                candidates.push({ r: r + Math.floor(step / 2), c: c + Math.floor(step / 2), blightCount });
+            }
+        }
+        // Pick top 3 blight-dense quadrant representatives as tunnels
+        candidates.sort((a, b) => b.blightCount - a.blightCount);
+        const picked: { r: number; c: number }[] = [];
+        for (const cand of candidates) {
+            // Ensure tunnels are well-spaced from each other
+            const tooClose = picked.some(p => Math.abs(p.r - cand.r) < 20 && Math.abs(p.c - cand.c) < 20);
+            if (!tooClose) {
+                picked.push({ r: cand.r, c: cand.c });
+                if (picked.length === 3) break;
+            }
+        }
+        this.tunnels = picked.length > 0 ? picked : [{ r: 20, c: 20 }, { r: 20, c: 80 }, { r: 80, c: 50 }];
+        this.tunnels.forEach(t => {
+            // Force the tunnel cell and its immediate neighbours to BLIGHT + discovered
+            this.grid[t.r][t.c].owner = Owner.BLIGHT;
+            this.discoverCell(t.r, t.c);
+        });
+
+        console.log(`[WorldState] Map grid loaded. Tunnels at: ${JSON.stringify(this.tunnels)}`);
+    }
+
     /** Counts non-MOUNTAIN, non-WATER, non-HUMAN cells as the initial Blight count. */
-    private countBlightCells(): number {
+    public countBlightCells(): number {
         let count = 0;
         for (let r = 0; r < WorldState.GRID_SIZE; r++) {
             for (let c = 0; c < WorldState.GRID_SIZE; c++) {
@@ -185,12 +427,12 @@ export class WorldState {
 
     // ─── Purification ─────────────────────────────────────────────────────────
 
-    public purifyNexus(r: number, c: number) {
+    public purifyArtery(r: number, c: number, radius: number = 6): { allPurified: boolean } {
         if (!this.purifiedZones.some(z => z.r === r && z.c === c)) {
             this.purifiedZones.push({ r, c });
         }
-        for (let dr = -2; dr <= 2; dr++) {
-            for (let dc = -2; dc <= 2; dc++) {
+        for (let dr = -radius; dr <= radius; dr++) {
+            for (let dc = -radius; dc <= radius; dc++) {
                 const tr = r + dr, tc = c + dc;
                 if (this.grid[tr] && this.grid[tr][tc]) {
                     this.grid[tr][tc].owner = Owner.HUMAN;
@@ -198,7 +440,30 @@ export class WorldState {
                 }
             }
         }
-        console.log(`[WorldState] Deep Purification active at [${r}:${c}] (5x5 Zone)`);
+        if (this.playerProfile) {
+            this.playerProfile.stats.tunnelsPurified = (this.playerProfile.stats.tunnelsPurified || 0) + 1;
+        }
+        const totalTunnels = Math.max(3, this.tunnels.length);
+        const currentPurified = this.playerProfile?.stats.tunnelsPurified || 1;
+        const allPurified = currentPurified >= totalTunnels;
+        console.log(`[WorldState] Deep Artery Purification active at [${r}:${c}] (Radius: ${radius}). Purified: ${currentPurified}/${totalTunnels}`);
+        return { allPurified };
+    }
+
+    public purifyNexus(r: number, c: number) {
+        this.purifyArtery(r, c, 2);
+    }
+
+    public getArteryProgress(tunnelKey: string): ArteryProgressRecord | undefined {
+        return this.arteryProgress[tunnelKey];
+    }
+
+    public setArteryProgress(tunnelKey: string, progress: ArteryProgressRecord): void {
+        this.arteryProgress[tunnelKey] = {
+            brokenVessels: [...progress.brokenVessels],
+            vesselHp: [...progress.vesselHp],
+            regenStartedAt: progress.regenStartedAt
+        };
     }
 
     public isPurified(r: number, c: number): boolean {
@@ -242,6 +507,14 @@ export class WorldState {
     }
 
     public getIsHeartStoneFallen(): boolean { return this.isHeartStoneFallen; }
+
+    public setHeartStoneHp(hp: number) {
+        this.heartStoneHp = Math.max(0, Math.min(100, hp));
+    }
+
+    public setIsHeartStoneFallen(fallen: boolean) {
+        this.isHeartStoneFallen = fallen;
+    }
 
     public corruptBaseZone(radius: number = 2) {
         const center = Math.floor(WorldState.GRID_SIZE / 2);
@@ -311,17 +584,42 @@ export class WorldState {
     // ─── V1.2: Enemy Tagging ─────────────────────────────────────────────────
 
     /**
-     * Tags an enemy by ID (fired from `enemy_tagged` scene event).
+     * Tags an enemy by ID and cell coordinates (fired from `enemy_tagged` scene event).
      * Refreshes the tag timestamp so the Heat Zone stays visible.
      */
-    public tagEnemy(enemyId: string) {
+    public tagEnemy(enemyId: string, r?: number, c?: number) {
+        const now = Date.now();
         this.taggedEnemyIds.add(enemyId);
-        this.tagTimestamps.set(enemyId, Date.now());
+        this.tagTimestamps.set(enemyId, now);
+        if (r !== undefined && c !== undefined) {
+            this.tagLocations.set(enemyId, { r, c, updatedAt: now });
+        }
+    }
+
+    public updateTaggedEnemyLocation(enemyId: string, r: number, c: number) {
+        if (this.taggedEnemyIds.has(enemyId)) {
+            const now = Date.now();
+            this.tagLocations.set(enemyId, { r, c, updatedAt: now });
+        }
+    }
+
+    public getTaggedLocations(): { id: string; r: number; c: number; ageMs: number }[] {
+        const now = Date.now();
+        const results: { id: string; r: number; c: number; ageMs: number }[] = [];
+        for (const [id, loc] of this.tagLocations.entries()) {
+            if (!this.taggedEnemyIds.has(id)) continue;
+            const ageMs = now - loc.updatedAt;
+            if (ageMs <= WorldState.TAG_EXPIRY_MS) {
+                results.push({ id, r: loc.r, c: loc.c, ageMs });
+            }
+        }
+        return results;
     }
 
     public untagEnemy(enemyId: string) {
         this.taggedEnemyIds.delete(enemyId);
         this.tagTimestamps.delete(enemyId);
+        this.tagLocations.delete(enemyId);
     }
 
     public isEnemyTagged(enemyId: string): boolean {
@@ -338,6 +636,7 @@ export class WorldState {
             if (now - time > WorldState.TAG_EXPIRY_MS) {
                 this.taggedEnemyIds.delete(id);
                 this.tagTimestamps.delete(id);
+                this.tagLocations.delete(id);
             }
         }
     }
@@ -351,6 +650,36 @@ export class WorldState {
     /** Called by HostManager when simulating offline time. */
     public advanceWorldAge(deltaMs: number) {
         this.worldAgeMs += deltaMs;
+    }
+
+    /**
+     * World age tier for Blight mutators and difficulty scaling:
+     * Tier 1: Day 1 (< 1 hour)
+     * Tier 2: Day 2 (>= 1 hour, < 2 hours) -> hardenedBark
+     * Tier 3: Day 3+ (>= 2 hours) -> shadowStep
+     */
+    public getWorldAgeTier(): number {
+        const hourMs = 60 * 60 * 1000;
+        if (this.worldAgeMs >= 2 * hourMs) return 3;
+        if (this.worldAgeMs >= 1 * hourMs) return 2;
+        return 1;
+    }
+
+    // ─── V1.3: Packs & Seed ───────────────────────────────────────────────────
+
+    public getWorldSeed(): number { return this.worldSeed; }
+
+    public getPacks(): PackRecord[] { return this.packs; }
+
+    public getPack(id: string): PackRecord | undefined {
+        return this.packs.find(p => p.id === id);
+    }
+
+    public updatePack(pack: PackRecord) {
+        const idx = this.packs.findIndex(p => p.id === pack.id);
+        if (idx !== -1) {
+            this.packs[idx] = pack;
+        }
     }
 
     // ─── Telemetry / Inventory ────────────────────────────────────────────────
@@ -380,7 +709,11 @@ export class WorldState {
             isHeartStoneFallen:  this.isHeartStoneFallen,
             totalBlightPopulation: this.totalBlightPopulation,
             taggedEnemyIds:      Array.from(this.taggedEnemyIds),
-            worldAgeMs:          this.worldAgeMs
+            worldAgeMs:          this.worldAgeMs,
+            playerProfile:       this.playerProfile ?? undefined,
+            worldSeed:           this.worldSeed,
+            packs:               this.packs,
+            arteryProgress:      this.arteryProgress
         };
     }
 
@@ -397,10 +730,45 @@ export class WorldState {
         }));
         this.tunnels               = data.tunnels               || [];
         this.purifiedZones         = data.purifiedZones         || [];
+        this.arteryProgress        = data.arteryProgress        || {};
         this.heartStoneHp          = data.heartStoneHp          ?? 100;
         this.isHeartStoneFallen    = data.isHeartStoneFallen    ?? false;
-        this.totalBlightPopulation = data.totalBlightPopulation ?? 0;
         this.worldAgeMs            = data.worldAgeMs            ?? 0;
+        this.worldSeed             = data.worldSeed             ?? (Math.floor(Math.random() * 1000000) + 1);
+
+        if (data.packs && Array.isArray(data.packs)) {
+            this.packs = data.packs;
+        } else {
+            this.packs = this.generatePacks(this.worldSeed);
+        }
+
+        this.totalBlightPopulation = data.totalBlightPopulation ?? this.packs.reduce((acc, p) => acc + (p.alphaAlive ? 1 : 0) + p.alive, 0);
+
+        const defProfile = createDefaultPlayerProfile();
+        if (data.playerProfile) {
+            this.playerProfile = {
+                ...defProfile,
+                ...data.playerProfile,
+                sparky: {
+                    ...defProfile.sparky,
+                    ...(data.playerProfile.sparky ?? {}),
+                    upgrades: {
+                        ...defProfile.sparky.upgrades,
+                        ...(data.playerProfile.sparky?.upgrades ?? {})
+                    }
+                },
+                traps: {
+                    ...defProfile.traps,
+                    ...(data.playerProfile.traps ?? {})
+                },
+                stats: {
+                    ...defProfile.stats,
+                    ...(data.playerProfile.stats ?? {})
+                }
+            };
+        } else {
+            this.playerProfile = defProfile;
+        }
 
         // Re-hydrate Set from serialized array
         this.taggedEnemyIds = new Set(data.taggedEnemyIds || []);

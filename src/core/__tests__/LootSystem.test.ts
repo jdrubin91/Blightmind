@@ -1,0 +1,165 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { WorldState } from '../WorldState';
+import { LootSystem } from '../../systems/LootSystem';
+import { SpiderBot } from '../../entities/SpiderBot';
+
+function buildMockScene() {
+    const listeners = new Map<string, Function[]>();
+    return {
+        events: {
+            on: vi.fn((event: string, fn: Function) => {
+                if (!listeners.has(event)) listeners.set(event, []);
+                listeners.get(event)!.push(fn);
+            }),
+            off: vi.fn((event: string) => {
+                listeners.delete(event);
+            }),
+            emit: vi.fn((event: string, ...args: any[]) => {
+                const list = listeners.get(event) ?? [];
+                for (const fn of list) fn(...args);
+            })
+        },
+        add: {
+            existing: vi.fn(),
+            sprite: vi.fn(() => ({
+                setDepth: vi.fn().mockReturnThis(),
+                setPosition: vi.fn().mockReturnThis(),
+                play: vi.fn().mockReturnThis(),
+                destroy: vi.fn()
+            })),
+            circle: vi.fn(() => ({
+                setDepth: vi.fn().mockReturnThis(),
+                setPosition: vi.fn().mockReturnThis(),
+                setAlpha: vi.fn().mockReturnThis(),
+                destroy: vi.fn()
+            })),
+            text: vi.fn(() => ({
+                setOrigin: vi.fn().mockReturnThis(),
+                setDepth: vi.fn().mockReturnThis(),
+                setText: vi.fn().mockReturnThis(),
+                setColor: vi.fn().mockReturnThis(),
+                destroy: vi.fn()
+            }))
+        },
+        physics: {
+            add: { existing: vi.fn() }
+        },
+        textures: {
+            exists: vi.fn(() => true)
+        },
+        anims: {
+            exists: vi.fn(() => true)
+        },
+        time: {
+            delayedCall: vi.fn((_, cb) => cb())
+        }
+    } as any;
+}
+
+function buildMockPlayer(x: number, y: number) {
+    return {
+        x,
+        y,
+        active: true,
+        getHealth: () => 100,
+        hasSkill: () => false,
+        body: { velocity: { x: 0, y: 0 } }
+    } as any;
+}
+
+describe('LootSystem (Phase 4.4)', () => {
+    let scene: any;
+    let ws: WorldState;
+    let player: any;
+    let spiderBot: SpiderBot;
+    let lootSystem: LootSystem;
+
+    beforeEach(() => {
+        scene = buildMockScene();
+        ws = new WorldState(1234);
+        player = buildMockPlayer(500, 500);
+        spiderBot = new SpiderBot(scene, 480, 500, player);
+        lootSystem = new LootSystem(scene, ws, player, spiderBot);
+    });
+
+    it('spawns regular enemy drops (3..6 threads) and Alpha drops (15 threads)', () => {
+        const drop1 = lootSystem.spawnEnemyDrop(100, 100, false);
+        expect(drop1.amount).toBeGreaterThanOrEqual(3);
+        expect(drop1.amount).toBeLessThanOrEqual(6);
+
+        const dropAlpha = lootSystem.spawnEnemyDrop(200, 200, true);
+        expect(dropAlpha.amount).toBe(15);
+    });
+
+    it('does NOT magnetize pickups when player is farther than 40px', () => {
+        const pickup = lootSystem.spawnEnemyDrop(560, 500, false); // 60px away
+        lootSystem.update(0, 16);
+
+        expect(pickup.isMagnetized).toBe(false);
+        expect(pickup.x).toBe(560);
+    });
+
+    it('magnetizes pickups within 40px and collects when touching player', () => {
+        const initialThreads = ws.getInventory().threads;
+        const pickup = lootSystem.spawnEnemyDrop(530, 500, false); // 30px away
+
+        // Update loop brings it closer
+        lootSystem.update(0, 50); // delta 50ms -> moves ~11px closer
+        expect(pickup.isMagnetized).toBe(true);
+        expect(pickup.x).toBeLessThan(530);
+
+        // Move player right onto the pickup to collect
+        player.x = pickup.x;
+        player.y = pickup.y;
+        lootSystem.update(0, 16);
+
+        expect(ws.getInventory().threads).toBe(initialThreads + pickup.amount);
+        expect(lootSystem.getPickups().find(p => p.id === pickup.id)).toBeUndefined();
+    });
+
+    it('generates resource nodes with 3 charges on Human cells near ruins', () => {
+        const nodes = lootSystem.getResourceNodes();
+        expect(nodes.length).toBeGreaterThan(0);
+        for (const node of nodes) {
+            expect(node.charges).toBe(3);
+            expect(node.maxCharges).toBe(3);
+            expect(['scrap', 'wood', 'rubble']).toContain(node.type);
+        }
+    });
+
+    it('commands Sparky to salvage a node and delivers threads upon return', () => {
+        const node = lootSystem.getResourceNodes()[0];
+        const initialThreads = ws.getInventory().threads;
+
+        lootSystem.commandSparkyToNode(node);
+        expect(spiderBot.isDetached).toBe(true);
+        expect(spiderBot.isLooting).toBe(true);
+
+        // Sparky moves to node and completes 3s loot action
+        spiderBot.x = node.x;
+        spiderBot.y = node.y;
+        spiderBot.update(0, 3000);
+
+        expect(node.charges).toBe(2);
+        expect(spiderBot.isLooting).toBe(false);
+        expect(spiderBot.heldLootThreads).toBe(8);
+
+        // Sparky returns to player
+        spiderBot.x = player.x;
+        spiderBot.y = player.y;
+        spiderBot.update(0, 16);
+
+        expect(spiderBot.isDetached).toBe(false);
+        expect(ws.getInventory().threads).toBe(initialThreads + 8);
+    });
+
+    it('respawns depleted resource node after 30 minutes', () => {
+        const node = lootSystem.getResourceNodes()[0];
+        node.charges = 0;
+        node.depletedAt = Date.now() - (31 * 60 * 1000); // 31 min ago
+
+        lootSystem.update(0, 16);
+        expect(node.charges).toBe(3);
+        expect(node.depletedAt).toBe(0);
+    });
+});

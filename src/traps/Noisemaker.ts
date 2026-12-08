@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { Events } from '../config/Events';
 
 export class Noisemaker extends Phaser.Physics.Arcade.Image {
     private destroyedAt: number | null = null;
@@ -10,7 +11,7 @@ export class Noisemaker extends Phaser.Physics.Arcade.Image {
         private readonly attractionRadius: number = 180,
         private readonly lureDurationMs: number = 8000
     ) {
-        super(scene, x, y, 'spider_bot');
+        super(scene, x, y, 'trap_noise');
         scene.add.existing(this);
         scene.physics.add.existing(this);
         this.setDepth(3);
@@ -18,6 +19,7 @@ export class Noisemaker extends Phaser.Physics.Arcade.Image {
     }
 
     public lureEnemies(enemies: Array<{ x: number; y: number; lureTo?: (x: number, y: number, durationMs: number, now?: number) => void }>, now: number = Date.now()) {
+        this.scene?.events?.emit(Events.NOISEMAKER_PING, { x: this.x, y: this.y, radius: this.attractionRadius });
         enemies.forEach(enemy => {
             const dist = Phaser.Math.Distance.Between(this.x, this.y, enemy.x, enemy.y);
             if (dist <= this.attractionRadius) {

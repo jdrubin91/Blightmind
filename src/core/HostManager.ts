@@ -146,8 +146,13 @@ export class HostManager {
             isHeartStoneFallen: oldData.isHeartStoneFallen ?? false,
             totalBlightPopulation: oldData.totalBlightPopulation ?? newGrid.flat().filter(cell => cell.owner === Owner.BLIGHT).length,
             taggedEnemyIds: oldData.taggedEnemyIds || [],
-            worldAgeMs: oldData.worldAgeMs ?? 0
+            worldAgeMs: oldData.worldAgeMs ?? 0,
+            playerProfile: oldData.playerProfile ?? undefined
         };
+    }
+
+    public hasSave(): boolean {
+        return localStorage.getItem(HostManager.STORAGE_KEY) !== null;
     }
 
     public saveState(): void {

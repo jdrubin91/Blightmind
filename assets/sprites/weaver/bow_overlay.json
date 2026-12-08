@@ -1,0 +1,31 @@
+{
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "totalRows": 3,
+  "totalCols": 3,
+  "rows": [
+    "east",
+    "northeast",
+    "north"
+  ],
+  "anims": {
+    "east": {
+      "start": 0,
+      "end": 2,
+      "frameRate": 8,
+      "repeat": -1
+    },
+    "northeast": {
+      "start": 3,
+      "end": 5,
+      "frameRate": 8,
+      "repeat": -1
+    },
+    "north": {
+      "start": 6,
+      "end": 8,
+      "frameRate": 8,
+      "repeat": -1
+    }
+  }
+}

@@ -1,0 +1,31 @@
+/**
+ * Events — String Constants for Game Event Emitters and Listeners
+ */
+export const Events = Object.freeze({
+    // Player
+    PLAYER_ATTACK: 'player_attack',
+    PLAYER_DEATH: 'player_death',
+
+    // Enemies
+    STALKER_DEFEATED: 'stalker_defeated',
+    STALKER_ATTACK: 'stalker_attack',
+    ALPHA_KILLED: 'alpha_killed',
+    SIGNAL_ALPHA_DEFEATED: 'signal_alpha_defeated',
+    NEXUS_MASS_DEFEATED: 'nexus_mass_defeated',
+    ENEMY_TAGGED: 'enemy_tagged',
+
+    // Sparky & Companion
+    PANIC_STUN: 'panic_stun',
+    PANIC_STUN_SPEED_BUFF: 'panic_stun_speed_buff',
+    SPIDER_BOT_REQUEST_TARGET: 'spider_bot_request_target',
+    SPIDER_BOT_ATTACK: 'spider_bot_attack',
+
+    // UI & System
+    WATCH_CLOSED: 'watch_closed',
+
+    // Noise & Stealth
+    PLAYER_DODGE: 'player_dodge',
+    ARROW_FIRED_FULL_DRAW: 'arrow_fired_full_draw',
+    TRAP_TRIGGERED: 'trap_triggered',
+    NOISEMAKER_PING: 'noisemaker_ping'
+});

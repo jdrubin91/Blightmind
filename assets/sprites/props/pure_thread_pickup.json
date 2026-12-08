@@ -1,0 +1,17 @@
+{
+  "frameWidth": 16,
+  "frameHeight": 16,
+  "totalRows": 1,
+  "totalCols": 3,
+  "rows": [
+    "gold"
+  ],
+  "anims": {
+    "gold": {
+      "start": 0,
+      "end": 2,
+      "frameRate": 8,
+      "repeat": -1
+    }
+  }
+}

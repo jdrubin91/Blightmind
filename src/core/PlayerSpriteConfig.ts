@@ -16,9 +16,13 @@ export type PlayerDirection = typeof PLAYER_DIRECTIONS[number];
 
 export const PLAYER_IDLE_FRAME_COUNT = 4;
 export const PLAYER_WALK_FRAME_COUNT = 6;
+export const PLAYER_DODGE_FRAME_COUNT = 6;
+export const PLAYER_HURT_FRAME_COUNT = 2;
+export const PLAYER_STUMBLE_FRAME_COUNT = 4;
+export const PLAYER_DEATH_FRAME_COUNT = 6;
 
 export function playerFrameKey(
-    animation: 'idle' | 'walk',
+    animation: 'idle' | 'walk' | 'dodge' | 'hurt' | 'stumble' | 'death',
     direction: PlayerDirection,
     frame: number
 ) {

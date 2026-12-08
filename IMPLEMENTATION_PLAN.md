@@ -1,9 +1,10 @@
 # 🗺️ BLIGHTMIND: IMPLEMENTATION PLAN (V1.2)
 
-**Source of Truth:** `GAME_DESIGN.md` | **Architecture Ref:** `ARCHITECTURE.md` | **Lore Ref:** `BLIGHT_LORE.md`
+> [!WARNING]
+> **SUPERSEDED BY [VERTICAL_SLICE_PLAN.md](file:///Users/jrubin/Repositories/Blightmind/VERTICAL_SLICE_PLAN.md) — REFERENCE ONLY.**  
+> Phases 7–10 of this plan (multiplayer mesh, receipt gossiping, platforms) are deferred until after the single-player vertical slice is complete.
 
-> Each task is self-contained. Check off `[x]` when complete. Run `npm run test` after every Phase to verify stability.  
-> An agent reading this file MUST also read `PROMPT.md` before writing any code.
+**Source of Truth:** `VERTICAL_SLICE_PLAN.md` | **Design Ref:** `GAME_DESIGN.md` | **Lore Ref:** `BLIGHT_LORE.md`
 
 ---
 

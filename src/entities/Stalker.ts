@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
+import { GameConfig } from '../config/GameConfig';
 
 export type StalkerMutator = 'hardenedBark' | 'shadowStep';
+export type EnemyAwarenessState = 'roam' | 'suspicious' | 'hunt' | 'return';
 
 /**
  * Stalker (Blight Enemy)
@@ -27,42 +29,171 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
     private speedMultiplier: number = 1;
     private luredTo: { x: number; y: number; until: number } | null = null;
 
+    public id: string;
+    public isTagged: boolean = false;
+    private tagMarker: Phaser.GameObjects.Arc | null = null;
+    private shadow?: Phaser.GameObjects.Image;
+
+    // Awareness & Stealth State (Phase 4.1)
+    public awarenessState: EnemyAwarenessState = 'roam';
+    public homePosition: { x: number; y: number } = { x: 0, y: 0 };
+    public investigatePoint: { x: number; y: number } | null = null;
+    public lostTargetAt: number = 0;
+    public suspiciousEnteredAt: number = 0;
+    private roamAngle: number = 0;
+    private nextRoamChangeTime: number = 0;
+    private lastLodTickTime: number = 0;
+    public packRecordId?: string;
+    private nextTagReportTime: number = 0;
+    private alertText: Phaser.GameObjects.Text | null = null;
+
     constructor(scene: Phaser.Scene, x: number, y: number, target: Phaser.GameObjects.Sprite, resistanceProfile: any) {
-        super(scene, x, y, 'stalker');
+        const textureKey = scene.textures?.exists && scene.textures.exists('sootwalker') ? 'sootwalker' : 'stalker';
+        super(scene, x, y, textureKey);
         this.target = target;
         this.resistances = resistanceProfile;
+        this.id = 'enemy_' + Math.random().toString(36).substring(2, 9);
+        this.homePosition = { x, y };
 
         scene.add.existing(this);
         scene.physics.add.existing(this);
 
         this.setCollideWorldBounds(true);
         this.setBodySize(32, 32);
-        this.setDisplaySize(32, 32);
-        this.setTint(0x660066); // Blight purple
+
+        if (textureKey === 'sootwalker') {
+            if (typeof this.clearTint === 'function') this.clearTint();
+        } else {
+            this.setTint(0x660066); // Blight purple fallback
+        }
+
+        if (scene.textures?.exists && scene.textures.exists('shadow') && typeof scene.add?.image === 'function') {
+            this.shadow = scene.add.image(x, y + 14, 'shadow');
+            this.shadow.setOrigin(0.5, 0.5);
+            this.shadow.setDepth(this.depth - 1);
+        }
     }
 
     public update(time: number) {
+        if (this.shadow) {
+            if (!this.active || !this.visible) {
+                this.shadow.setVisible(false);
+            } else {
+                this.shadow.setVisible(true);
+                this.shadow.setPosition(this.x, this.y + 14);
+                this.shadow.setDepth(this.depth - 1);
+            }
+        }
+        if (typeof this.setDepth === 'function') {
+            this.setDepth(this.y);
+        }
+
+        if (this.tagMarker) {
+            if (!this.active) {
+                this.tagMarker.destroy();
+                this.tagMarker = null;
+            } else {
+                this.tagMarker.setPosition(this.x, this.y - 20);
+            }
+        }
+
+        if (this.isTagged && this.active && time > this.nextTagReportTime) {
+            this.nextTagReportTime = time + 1000;
+            this.scene.events?.emit('tagged_enemy_moved', {
+                enemyId: this.id,
+                x: this.x,
+                y: this.y
+            });
+        }
+
+        if (this.alertText) {
+            if (!this.active || !this.visible) {
+                this.alertText.setVisible(false);
+            } else {
+                this.alertText.setPosition(this.x, this.y - 28);
+                this.alertText.setDepth(this.depth + 2);
+            }
+        }
+
         if (!this.active || this.isStunned) return;
-        
-        const cam = this.scene?.cameras?.main;
-        if (!cam || !cam.worldView.contains(this.x, this.y)) {
+
+        // Distance LOD (Phase 4.1): > 900px from player ticks cheaply every 500ms
+        const distToPlayer = Phaser.Math.Distance.Between(this.x, this.y, this.target.x, this.target.y);
+        if (distToPlayer > GameConfig.awareness.lodDistance) {
+            if (time - this.lastLodTickTime > GameConfig.awareness.lodTickIntervalMs) {
+                this.lastLodTickTime = time;
+                this.roamUpdate(time);
+            }
+            return;
+        }
+
+        if (!this.target.active) {
             this.setVelocity(0, 0);
             return;
         }
 
-        if (!this.target.active) return;
-        
-        const activeTarget = this.getMovementTarget(time);
-        const distance = Phaser.Math.Distance.Between(this.x, this.y, activeTarget.x, activeTarget.y);
-        
-        if (distance < 450) {
-            if (this.isTactical) {
-                this.predictivePathing(time);
+        // Awareness State Machine
+        if (this.awarenessState === 'hunt') {
+            const activeTarget = this.getMovementTarget(time);
+            const distance = Phaser.Math.Distance.Between(this.x, this.y, activeTarget.x, activeTarget.y);
+            if (distance < 450) {
+                if (this.isTactical) {
+                    this.predictivePathing(time);
+                } else {
+                    this.simpleChase(time);
+                }
             } else {
-                this.simpleChase(time);
+                this.setVelocity(0, 0);
             }
+        } else if (this.awarenessState === 'suspicious') {
+            this.suspiciousUpdate(time);
+        } else if (this.awarenessState === 'return') {
+            this.returnUpdate(time);
         } else {
-            this.setVelocity(0, 0);
+            this.roamUpdate(time);
+        }
+
+        this.updateDirectionAnimation();
+    }
+
+    private updateDirectionAnimation() {
+        const body = this.body as Phaser.Physics.Arcade.Body;
+        const vx = body?.velocity ? body.velocity.x : 0;
+        const vy = body?.velocity ? body.velocity.y : 0;
+
+        let angle = 0;
+        if (vx !== 0 || vy !== 0) {
+            angle = (Math.atan2(vy, vx) * 180) / Math.PI;
+        } else if (this.target) {
+            angle = (Math.atan2(this.target.y - this.y, this.target.x - this.x) * 180) / Math.PI;
+        }
+
+        const dir = this.getDirectionFromAngle(angle);
+        const animPrefix = this.isAlpha ? 'alpha_float' : 'sootwalker_float';
+        const animKey = `${animPrefix}_${dir}`;
+        if (this.anims && typeof this.anims.play === 'function' && this.scene?.anims?.exists(animKey)) {
+            this.anims.play(animKey, true);
+        }
+    }
+
+    private getDirectionFromAngle(angle: number): string {
+        if (angle >= -22.5 && angle < 22.5) return 'east';
+        if (angle >= 22.5 && angle < 67.5) return 'south-east';
+        if (angle >= 67.5 && angle < 112.5) return 'south';
+        if (angle >= 112.5 && angle < 157.5) return 'south-west';
+        if (angle >= -67.5 && angle < -22.5) return 'north-east';
+        if (angle >= -112.5 && angle < -67.5) return 'north';
+        if (angle >= -157.5 && angle < -112.5) return 'north-west';
+        return 'west';
+    }
+
+    protected applyBaseTint() {
+        if (this.isTagged) {
+            this.setTint(0x88ffff);
+        } else if (this.scene?.textures?.exists && this.scene.textures.exists(this.isAlpha ? 'alpha' : 'sootwalker')) {
+            if (typeof this.clearTint === 'function') this.clearTint();
+        } else {
+            this.setTint(this.isAlpha ? 0xaa2244 : 0x660066);
         }
     }
 
@@ -129,11 +260,11 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
     public stun(duration: number) {
         this.isStunned = true;
         this.setVelocity(0, 0);
-        this.setTint(0x00ffff);
-        this.scene.time.delayedCall(duration, () => {
+        this.setTint(0x3fb6b0); // Stunned teal from palette
+        this.scene.time?.delayedCall(duration, () => {
             if (this.active) {
                 this.isStunned = false;
-                this.setTint(0x660066);
+                this.applyBaseTint();
             }
         });
     }
@@ -143,24 +274,40 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
         this.scene.events.emit('stalker_attack', this);
     }
 
+    public tag() {
+        if (this.isTagged) return;
+        this.isTagged = true;
+        if (this.scene.textures?.exists('tag_marker') && typeof this.scene.add?.image === 'function') {
+            this.tagMarker = (this.scene.add.image(this.x, this.y - 20, 'tag_marker') as any).setDepth(this.depth + 1);
+        } else if (this.scene.add && typeof this.scene.add.circle === 'function') {
+            this.tagMarker = this.scene.add.circle(this.x, this.y - 20, 4, 0x88ffff).setDepth(this.depth + 1);
+        }
+        this.scene.events?.emit('enemy_tagged', { enemyId: this.id, x: this.x, y: this.y });
+    }
+
     public takeDamage(amount: number, type: string) {
         if (this.mutatorAbilities.has('hardenedBark') && this.hitBuffer > 0) {
             this.hitBuffer -= 1;
             this.setTint(0xccaa66);
-            this.scene.time.delayedCall(100, () => {
-                if (this.active) this.setTint(0x660066);
+            this.scene.time?.delayedCall(100, () => {
+                if (this.active) this.applyBaseTint();
             });
             return;
         }
 
+        const effectiveAmount = this.isTagged ? amount * GameConfig.bow.taggedDamageMultiplier : amount;
         const res = this.resistances[type] || 0;
-        const finalDmg = amount * (1 - res);
+        const finalDmg = effectiveAmount * (1 - res);
 
         this.health -= finalDmg;
-        this.setTint(0xffffff); // Blink white
-        this.scene.time.delayedCall(100, () => {
-             if (this.active) this.setTint(0x660066);
-        });
+        if (typeof (this as any).setTintFill === 'function') {
+            (this as any).setTintFill(0xffffff);
+            this.scene.time?.delayedCall(60, () => {
+                if (this.active) {
+                    this.applyBaseTint();
+                }
+            });
+        }
 
         if (this.mutatorAbilities.has('shadowStep')) {
             this.performShadowStep();
@@ -172,10 +319,122 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
     }
 
     protected onDeath() {
-        this.scene.events.emit('stalker_defeated', this);
+        if (this.tagMarker) {
+            this.tagMarker.destroy();
+            this.tagMarker = null;
+        }
+        if (this.shadow) {
+            this.shadow.destroy();
+            this.shadow = undefined;
+        }
+        if (this.alertText) {
+            this.alertText.destroy();
+            this.alertText = null;
+        }
+        this.scene.events?.emit('stalker_defeated', this);
         this.setActive(false);
         this.setVisible(false);
         if (this.body) (this.body as Phaser.Physics.Arcade.Body).setEnable(false);
+    }
+
+    public setAwarenessState(state: EnemyAwarenessState, point?: { x: number; y: number }, now: number = Date.now()) {
+        if (this.awarenessState === state && state !== 'suspicious') return;
+        this.awarenessState = state;
+        if (state === 'suspicious') {
+            this.investigatePoint = point ?? { x: this.target.x, y: this.target.y };
+            this.suspiciousEnteredAt = now;
+            this.showStateIndicator('?');
+        } else if (state === 'hunt') {
+            this.investigatePoint = null;
+            this.lostTargetAt = 0;
+            this.showStateIndicator('!');
+        } else {
+            this.hideStateIndicator();
+        }
+    }
+
+    private showStateIndicator(symbol: '!' | '?') {
+        if (!this.scene) return;
+        if (!this.alertText && typeof this.scene.add?.text === 'function') {
+            this.alertText = this.scene.add.text(this.x, this.y - 28, symbol, {
+                fontFamily: 'monospace',
+                fontSize: '14px',
+                fontStyle: 'bold',
+                color: symbol === '!' ? '#ff9a3c' : '#ffd36b'
+            }).setOrigin(0.5);
+            this.alertText.setDepth(this.depth + 2);
+        } else if (this.alertText) {
+            this.alertText.setText(symbol);
+            this.alertText.setColor(symbol === '!' ? '#ff9a3c' : '#ffd36b');
+            this.alertText.setVisible(true);
+        }
+    }
+
+    private hideStateIndicator() {
+        if (this.alertText) {
+            this.alertText.setVisible(false);
+        }
+    }
+
+    private roamUpdate(time: number) {
+        if (this.isLured(time)) {
+            this.moveTowardPoint(this.luredTo!.x, this.luredTo!.y, time);
+            return;
+        }
+
+        if (time > this.nextRoamChangeTime) {
+            this.roamAngle = Math.random() * Math.PI * 2;
+            this.nextRoamChangeTime = time + 2000 + Math.random() * 2000;
+        }
+
+        const distFromHome = Phaser.Math.Distance.Between(this.x, this.y, this.homePosition.x, this.homePosition.y);
+        if (distFromHome > 80) {
+            this.roamAngle = Phaser.Math.Angle.Between(this.x, this.y, this.homePosition.x, this.homePosition.y);
+        }
+
+        const roamSpeed = this.getEffectiveSpeed() * 0.35;
+        this.setVelocity(Math.cos(this.roamAngle) * roamSpeed, Math.sin(this.roamAngle) * roamSpeed);
+    }
+
+    private suspiciousUpdate(time: number) {
+        if (this.isLured(time)) {
+            this.moveTowardPoint(this.luredTo!.x, this.luredTo!.y, time);
+            return;
+        }
+
+        if (!this.investigatePoint) {
+            this.setAwarenessState('return', undefined, time);
+            return;
+        }
+
+        const dist = Phaser.Math.Distance.Between(this.x, this.y, this.investigatePoint.x, this.investigatePoint.y);
+        if (dist > 16) {
+            const angle = Phaser.Math.Angle.Between(this.x, this.y, this.investigatePoint.x, this.investigatePoint.y);
+            const speed = this.getEffectiveSpeed() * 0.7;
+            this.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
+        } else {
+            this.setVelocity(0, 0);
+            if (time - this.suspiciousEnteredAt > GameConfig.awareness.suspiciousDurationMs) {
+                this.setAwarenessState('return', undefined, time);
+            }
+        }
+    }
+
+    private returnUpdate(time: number) {
+        if (this.isLured(time)) {
+            this.moveTowardPoint(this.luredTo!.x, this.luredTo!.y, time);
+            return;
+        }
+
+        const dist = Phaser.Math.Distance.Between(this.x, this.y, this.homePosition.x, this.homePosition.y);
+        if (dist > 20) {
+            const angle = Phaser.Math.Angle.Between(this.x, this.y, this.homePosition.x, this.homePosition.y);
+            const speed = this.getEffectiveSpeed() * 0.5;
+            this.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
+        } else {
+            this.setVelocity(0, 0);
+            this.setAwarenessState('roam', undefined, time);
+        }
     }
 
     private performShadowStep() {
@@ -219,6 +478,14 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
         this.speedMultiplier *= Math.max(0, multiplier);
     }
 
+    public getSpeedMultiplier(): number {
+        return this.speedMultiplier;
+    }
+
+    public setSpeedMultiplier(val: number) {
+        this.speedMultiplier = val;
+    }
+
     public lureTo(x: number, y: number, durationMs: number, now: number = Date.now()) {
         this.luredTo = { x, y, until: now + durationMs };
     }
@@ -259,7 +526,36 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
         this.hitBuffer = 0;
         this.speedMultiplier = 1;
         this.luredTo = null;
-        this.setTint(0x660066);
+        this.awarenessState = 'roam';
+        this.investigatePoint = null;
+        this.lostTargetAt = 0;
+        this.hideStateIndicator();
+        this.applyBaseTint();
+
+        if (!this.shadow && this.scene?.textures?.exists('shadow') && typeof this.scene.add?.image === 'function') {
+            this.shadow = this.scene.add.image(this.x, this.y + 14, 'shadow');
+            this.shadow.setOrigin(0.5, 0.5);
+            this.shadow.setDepth(this.depth - 1);
+        } else if (this.shadow) {
+            this.shadow.setVisible(true);
+            this.shadow.setPosition(this.x, this.y + 14);
+        }
+    }
+
+    public destroy(fromScene?: boolean) {
+        if (this.shadow) {
+            this.shadow.destroy();
+            this.shadow = undefined;
+        }
+        if (this.tagMarker) {
+            this.tagMarker.destroy();
+            this.tagMarker = null;
+        }
+        if (this.alertText) {
+            this.alertText.destroy();
+            this.alertText = null;
+        }
+        super.destroy(fromScene);
     }
 
     public getResistances() { return this.resistances; }

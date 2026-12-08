@@ -1,0 +1,301 @@
+# 🎨 BLIGHTMIND — ART & ANIMATION PLAN (V1.0)
+
+> **Audience:** Gemini executor agents producing art with the built-in **`generate_image`** tool.
+> **Read with:** `VERTICAL_SLICE_PLAN.md` (Phases 2, 3, 5, 6, 7 reference this file).
+> **Golden rule:** Every sprite must look like it belongs next to the existing Weaver child
+> (`assets/sprites/A_child_with_a_flowing_scarf_and_tattered_clothing/.../rotations/south.png`).
+
+---
+
+## 1. ART DIRECTION
+
+**Setting (locked):** a modern world (ruined cities, rail yards, dams, coasts, helipads) swallowed by the **Blight**: violet-black vines, ash, and glowing veins of the **Echo-Mind**. Survivors' tech is **Old Engineer** work: brass, glass, copper wire, little lamps, with a hand-made robot feel (Sparky, sentry turrets, Heart-Beacons).
+
+**Camera:** *high top-down ¾ view*, the same as the Weaver (you see the top of the head and the front of the body). Every character and prop must use this angle. **Never** use pure side view or isometric.
+
+**Pixel rules:**
+- Native resolution: characters use **64×64 frames** (the visible figure is about 28–40 px tall). Small props and projectiles use 16/32 px. Bosses use 192×192.
+- **1 art pixel = 1 world unit.** Only the camera zoom scales things (overworld ×2). Never scale a single sprite by a non-integer.
+- 1 px dark outline (`#120c18`) on characters and props. Light comes from the top-left. Shadows are a shared ellipse sprite, never baked into the art.
+- No anti-aliasing, no soft gradients, no glow halos baked into sprites (glows are separate additive sprites).
+- Stay within the **32-colour palette** in §1.1. Blight = violets/magentas. Human/Old Engineer = warm brass, teal glass, cream light. Danger = ember orange.
+
+**Readability rules:**
+- Weaver = red scarf (the only saturated red on screen besides damage feedback).
+- Enemies = violet/black silhouettes with ember or magenta eyes.
+- Interactables (nodes, plates, beacons, fragment) get a 1-frame-per-second rim highlight pulse.
+
+**Animation feasibility rule (important):** image models are weak at making many frames that stay consistent with each other. So designs favour **few drawn frames plus procedural motion** (tween bob, squash/stretch, particles, tints):
+- **Soot-Walkers are floating, hunched ash wraiths with trailing smoke instead of legs.** A 3–4 frame flicker plus a tween bob plus smoke particles reads as fluid motion.
+- Sparky's legs scuttle in 4 frames. The body bob is procedural.
+- The horde is bloated masses: 4-frame squash-walk.
+- The boss is a pulsing organ: a scale tween plus 6 frames of vein glow.
+
+### 1.1 Palette (`assets/palette/blightmind.png`, 32 swatches, 8×4 grid, 8 px squares)
+
+| Row | Colours (hex) | Use |
+|---|---|---|
+| 1 Darks & neutrals | `#0b0a10` `#120c18` `#1f1a26` `#2e2836` `#463f4f` `#6b6372` `#9a93a0` `#d8d2cf` | outlines, ash, stone, UI text |
+| 2 Blight | `#1a0f24` `#2d1640` `#4a1f63` `#6e2a86` `#9a3bb0` `#c95ad6` `#ff6ef2` `#ffd0fb` | creep, Soot-Walkers, veins, boss |
+| 3 Old World & nature | `#2b2a1c` `#4a4a2a` `#6b6a35` `#3a4a2c` `#56693a` `#7f8c4a` `#5a4632` `#8a6a45` | ruins, grass, wood, dirt (matches map.png) |
+| 4 Life & tech | `#7a1f24` `#c4343a` `#ff5a4f` `#ff9a3c` `#ffd36b` `#b08a4a` `#3fb6b0` `#bff7ff` | scarf, embers, brass, teal glass, Ancient Light |
+
+`palette_quantize.py` maps every finished sprite onto this palette (nearest colour in Lab space). Characters may use up to 20 of the 32 colours.
+
+---
+
+## 2. GENERATION PIPELINE (generate_image → game)
+
+```
+generate_image  →  assets/_raw/<asset>/<name>_vN.png       (git-ignored, keep all versions)
+      │  (magenta #FF00FF background, N×M grid of frames)
+      ▼
+tools/art/process_sheet.py   → background removal → slice grid → trim → uniform scale → baseline align
+      ▼
+tools/art/palette_quantize.py → snap to palette
+      ▼
+tools/art/qa_sheet.py        → automated checks (fails loudly)
+      ▼
+tools/art/pack_sheet.py      → assets/sprites/<group>/<name>.png + <name>.json (frame size, rows, anims)
+      ▼
+tools/art/make_preview.py    → assets/_raw/<asset>/preview.gif + contact.png  (view these with view_file)
+      ▼
+AssetManifest.ts entry + animation defs  →  in-game screenshot check
+```
+
+### 2.1 `generate_image` call recipe
+
+**Always pass reference images** in `ImagePaths` (max 3):
+1. `assets/style/style_board.png` (created in Phase 2.2). Until it exists, use the Weaver `rotations/south.png`.
+2. The closest existing sprite of the same entity, if any (e.g. the approved idle sheet when making the walk sheet).
+3. A concept image, if one exists (e.g. `weeping_mass.png` for the Strain Heart).
+
+**Use AspectRatio `1:1`** for square grids and `16:9` for wide strips. Ask for **at most 4 columns × 4 rows (16 frames) per image.** More frames than that badly hurts consistency.
+
+**Prompt template** (fill in the `{}` slots, and keep the boilerplate word-for-word):
+```
+Pixel art sprite sheet for a 2D top-down game. {SUBJECT DESCRIPTION}.
+Camera: high top-down three-quarter view, exactly matching the reference character's camera angle and pixel density.
+Layout: a grid of {COLS} columns by {ROWS} rows of equally sized cells, one frame per cell, {ROW MEANING}, {COLUMN MEANING}.
+Each frame shows the same character at the same size, centered horizontally, feet/base on the same baseline near the bottom of the cell.
+Style: crisp pixel art, 1-pixel dark purple-black outline, limited palette of dark violets, ash greys, brass and teal accents, lighting from top-left, no anti-aliasing, no blur, no gradients, no drop shadow, no glow halo.
+Background: perfectly flat solid pure magenta #FF00FF in every cell, no texture, no grid lines, no borders, no text, no labels, no numbers.
+```
+Add specifics per asset from §5 (the "Prompt notes" column).
+
+**Single keyframe recipe** (used when the grid approach fails, see §2.4): ask for **one** character on magenta at `1:1`, "large, filling 70% of the canvas", then derive frames procedurally or with targeted edit calls ("same character, same pose, left leg forward"), passing the keyframe as the reference.
+
+### 2.2 Tool specs (`tools/art/`, Python 3.10+, Pillow + numpy, all with `--help`)
+
+| Script | Responsibility |
+|---|---|
+| `remove_background.py` | Moved from `assets/` (leave a shim behind). Use `-c ff00ff -t 60 --global-replace` for magenta sheets. Add a **despill** pass: any pixel with `r>150 && b>150 && g<110` that touches transparency becomes transparent. |
+| `process_sheet.py` | `--in raw.png --cols C --rows R --frame 64 --baseline 58 --out-dir DIR [--bg ff00ff] [--pad 2] [--names south,south-east,...]`. Steps: (1) remove background, (2) split into C×R cells using **gutter detection** (columns/rows that are fully transparent) with an even-split fallback, (3) alpha-trim each frame, (4) compute **one** scale factor for the whole sheet from the largest trimmed bbox so it fits `frame - 2*pad` (nearest-neighbour; prefer integer divisors of the source size), (5) paste each frame horizontally centred with its bottom at `--baseline`, (6) write `DIR/<row>/frame_000.png…`. Print the per-frame bbox and scale. |
+| `palette_quantize.py` | `--in DIR --palette assets/palette/blightmind.png [--max-colors 20]`. Nearest-colour mapping in CIELab. Alpha is thresholded at 128 (no semi-transparency). |
+| `qa_sheet.py` | Fails (exit 1) when: any pixel has 0<alpha<255; magenta residue (`r>200,g<80,b>200`) > 0 px; a frame is empty or touches the cell edge; frame heights within an animation differ by >15%; horizontal centroid jitter >3 px within an animation; colours outside the palette. Prints a table. |
+| `pack_sheet.py` | Packs `DIR/<row>/frame_*.png` into a grid PNG (rows = directions/anim rows, cols = frames) plus JSON `{ frameWidth, frameHeight, rows: [...], anims: {...} }`. `--atlas` mode packs many small sprites into one atlas + Phaser JSON-hash. |
+| `make_preview.py` | Contact sheet at ×4 zoom with frame indices, plus an animated GIF per row at the declared fps. **Always `view_file` the contact sheet before integrating.** |
+| `repack_pixellab.py` | Converts the existing `A_child_…/animations/<Anim>/<dir>/frame_NNN.png` tree into `pack_sheet` input (row order = `PLAYER_DIRECTIONS`). |
+| `mirror_rows.py` | Generates the missing directions by horizontal flip: `west=flip(east)`, `south-west=flip(south-east)`, `north-west=flip(north-east)`. Used for every 5-direction asset. |
+| `recolor.py` | Palette-swap variants by a mapping table (e.g. Soot-Walker → Alpha, Horde → Signal-Alpha). |
+
+### 2.3 Directions convention
+- Sheet row order is **always** `south, south-east, east, north-east, north, north-west, west, south-west` (the existing `PLAYER_DIRECTIONS`).
+- Generate **5 drawn directions** (S, SE, E, NE, N) and mirror the other 3 with `mirror_rows.py`, **except** the Weaver body (already 8 real directions; the scarf is asymmetric).
+- In-game direction snapping uses `src/core/DirectionSnap.ts`. Do not add a second snapping implementation.
+
+### 2.4 When generation fails (expected; budget for it)
+Try at most **3 generations** per sheet. Then fall back in this order:
+1. **Split the request:** one direction per call (a 1×N strip, `16:9`), passing the approved direction as the reference.
+2. **Keyframe + edits:** one approved keyframe, then 1–2 edit calls for contact/passing poses. Fill the in-betweens with procedural motion.
+3. **Procedural-only animation:** a single frame per direction animated in Phaser (bob ±1 px at 6 Hz, 1-px squash on steps, tilt via snapped frame swap, particles). Note this in the plan's Decision Log.
+
+Never ship an inconsistent sheet. A clean 2-frame animation beats a flickering 6-frame one.
+
+### 2.5 Acceptance checklist (per asset, done by the agent)
+- [ ] `qa_sheet.py` passes.
+- [ ] The contact sheet has been viewed. Silhouette, size and palette match the style board.
+- [ ] In-game screenshot next to the Weaver at zoom ×2: pixel density matches, the feet sit on the shadow, no halo.
+- [ ] The asset is in `AssetManifest.ts` (key, path, frame size, anims), and `AssetManifest.test.ts` passes.
+- [ ] Row marked ✅ in §5 with the final path.
+
+---
+
+## 3. FILE LAYOUT
+
+```
+assets/
+  _raw/                     (git-ignored) raw generations, versions, previews
+  palette/blightmind.png
+  style/style_board.png
+  sprites/
+    weaver/   weaver_idle.png weaver_walk.png weaver_dodge.png weaver_hurt.png weaver_death.png weaver_stumble.png bow_overlay.png (+ .json each)
+    sparky/   sparky.png sparky_perched.png
+    enemies/  sootwalker.png alpha.png horde.png signal_alpha.png
+    boss/     strain_heart.png vessel.png boss_projectiles.png
+    fx/       arrows.png impacts.png tag_marker.png panic_ring.png particles.png alert_icons.png shadow.png telegraph.png
+    props/    traps.png pickups.png resource_nodes.png heart_stone.png beacon.png tunnel_mouth.png fortifications.png turret_head.png
+  tiles/
+    (existing decor tiles kept)
+    blight_creep.png        overworld creep overlay tiles (40×40)
+    fog.png                 soft fog-of-war tile set
+    dungeon_tiles.png       32×32 dungeon tileset
+  ui/       watch_frame.png panel_9slice.png buttons.png icons.png reticle.png joystick.png logo.png title_bg.png ending_bg.png favicon.png
+  legacy/   (old stalker.png, child*.png, spider_bot*.png, weeping_mass.png, tileset.png)
+public/fonts/ PixelifySans-*.woff2 (OFL) + OFL.txt
+assets/audio/ sfx/*.ogg music/*.ogg CREDITS.md
+```
+
+---
+
+## 4. INTEGRATION NOTES FOR CODE
+
+- Load with `this.load.spritesheet(key, path, { frameWidth, frameHeight })`. Create animations in `PreloadScene` from the JSON `anims` (frame index = `row * cols + col`).
+- Every character gets a shared `shadow` image at depth `entity.depth - 1`, origin (0.5, 0.5), positioned at the feet.
+- Depth sorting: `setDepth(y)` for all world entities, every frame or on movement (top-down y-sort).
+- Hit flash: `setTintFill(0xffffff)` for 60 ms, then `clearTint()`. Stunned: tint `0x3fb6b0` plus a small `fx/particles` spark. Lured: a `?` alert icon.
+- Additive glows (Heart-Stone, beacons, tracking arrow, vessel cores) are separate sprites with `setBlendMode(Phaser.BlendModes.ADD)`.
+- **Bow overlay** (`bow_overlay.png`, 32×32 frames): 3 drawn angles × 3 draw states (rest / half / full), arranged as **rows = angle (E, NE, N), cols = draw state**. Mapping from the snapped aim direction:
+
+  | Aim dir | Row | flipX | flipY | Hand offset from body origin (px, tune in GameConfig) |
+  |---|---|---|---|---|
+  | east | E | – | – | (+9, −14) |
+  | north-east | NE | – | – | (+7, −18) |
+  | north | N | – | – | (+3, −20) (render **behind** body) |
+  | north-west | NE | ✔ | – | (−7, −18) |
+  | west | E | ✔ | – | (−9, −14) |
+  | south-west | NE | ✔ | ✔ | (−7, −10) |
+  | south | N | – | ✔ | (−3, −8) |
+  | south-east | NE | – | ✔ | (+7, −10) |
+
+  The draw-state column comes from `charge01`: `<0.33 → 0`, `<1 → 1`, `==1 → 2`.
+
+---
+
+## 5. ASSET MANIFEST
+
+Priority: **P1** = Phase 3 (moment-to-moment combat), **P2** = Phases 4–6 (world, base, dungeon, boss), **P3** = Phase 7 (UI/polish).
+Frame counts are targets. Use the §2.4 fallbacks if needed and record what shipped.
+
+### 5.1 The Weaver (player)
+| ✓ | Key / file | Frame | Rows × Frames | FPS | Pri | Prompt notes / strategy |
+|---|---|---|---|---|---|---|
+| ✅ | `weaver_idle` (repack existing) | 64 | 8 × 4 | 4 | P1 | Existing Breathing_Idle. Repack only. |
+| ✅ | `weaver_walk` (repack existing) | 64 | 8 × 6 | 4–12 (velocity) | P1 | Existing Walk. Repack only. Use `playReverse` for backpedal. |
+| ✅ | `weaver_dodge` | 64 | 8 × 6 | 18 | P1 | `assets/sprites/weaver/weaver_dodge.png` (8 directions tuck-and-roll with trailing red scarf ribbons). QA passed. |
+| ✅ | `weaver_hurt` | 64 | 8 × 2 | 10 | P1 | `assets/sprites/weaver/weaver_hurt.png` (8 directions impact recoil and braced recovery). QA passed. |
+| ✅ | `weaver_stumble` | 64 | 8 × 4 | 8 | P1 | `assets/sprites/weaver/weaver_stumble.png` (8 directions off-balance trip, arm flail, and recovery). QA passed. |
+| ✅ | `weaver_death` | 64 | 8 × 6 | 8 | P1 | `assets/sprites/weaver/weaver_death.png` (8 directions collapse, body ash dissolution, leaving the fallen scarf). QA passed. |
+| ✅ | `bow_overlay` | 32 | 3 × 3 | – | P1 | `assets/sprites/weaver/bow_overlay.png` White-Root recurve bow with 3 draw states. |
+| ✅ | Scarf (procedural) | – | – | – | P1 | Implemented via `this.healthScarf` graphics strip, palette `#7a1f24/#c4343a/#ff5a4f`, low-health blend to slate. |
+
+### 5.2 Sparky (Weaver-Bot)
+| ✓ | Key / file | Frame | Layout | FPS | Pri | Prompt notes / strategy |
+|---|---|---|---|---|---|---|
+| ☐ | `sparky` | 32 | rows: idle(S,E,N)=2f, scuttle(S,E,N)=4f, zap(S)=3f, loot(S)=4f | 6–12 | P1 | "tiny brass-and-glass robot spider, round glass dome body with a teal glowing core, 8 thin copper legs, Old Engineer craftsmanship". Reference: `spider_botv2.png`. West = flip of East. Body bob is procedural. |
+| ☐ | `sparky_perched` | 24 | 1 × 2 | 3 | P1 | Folded legs, sitting on the child's back. Core blinks. |
+| ☐ | `panic_ring` | 128 | 1 × 6 | 20 | P1 | "expanding ring of pale cyan Ancient Light, pixel art shockwave". Additive. Also scale-tween to radius 200. |
+| ☐ | `sparky_tag_pulse` | – | – | – | P2 | Procedural: red tint pulse plus chirp SFX. |
+
+### 5.3 Enemies
+| ✓ | Key / file | Frame | Layout | FPS | Pri | Prompt notes / strategy |
+|---|---|---|---|---|---|---|
+| ☐ | `sootwalker` | 64 | 5→8 dirs × [float 4f] + south-only rows: attack 4f, stunned 2f, death 6f | 8 | P1 | "Soot-Walker: hunched humanoid wraith made of ash, black vines and shadow, no legs (lower body dissolves into trailing smoke), long clawed arms, two ember-orange eyes". Add ash particles behind. Death = dissolve into ash. |
+| ☐ | `alpha` | 64 | same as sootwalker | 8 | P1 | Run `recolor.py` on sootwalker (eyes → magenta `#ff6ef2`, vines lighter violet) and add a generated 32 px `alpha_crown` overlay sprite ("crown of thorny glowing vines") positioned on the head. Never scale the Alpha sprite. If the overlay looks wrong, generate a dedicated larger Alpha sheet at an 80 px frame instead. |
+| ☐ | `horde` | 64 | S,E,N × walk 4f; south-only: attack 3f, death 5f | 6 | P2 | "bloated, slow Blight mass on stubby root-legs, swollen violet pustules, sagging". Squash walk. |
+| ☐ | `signal_alpha` | 64 | recolor of horde + `signal_antenna` overlay 2f | 6 | P2 | Glowing antenna-stalk of magenta light. Aura circle is procedural (additive ring). |
+| ☐ | `alert_icons` | 16 | 1 × 3 (`!`, `?`, `zZ`) | – | P2 | Pixel glyphs, ember/teal/grey. |
+
+### 5.4 Boss — the Strain Heart
+| ✓ | Key / file | Frame | Layout | FPS | Pri | Prompt notes / strategy |
+|---|---|---|---|---|---|---|
+| ☐ | `strain_heart` | 192 | rows: idle pulse 6f, telegraph 4f, hurt 2f, mutate 4f, death 8f | 8 | P2 | Base it on the **concept** `legacy/weeping_mass.png` (it has a fake checkerboard background, so do not reuse its pixels). "colossal pulsing organ of violet flesh and black veins, magenta core light, rooted to the floor by tendrils". Generate idle first (2×3 grid), then other rows with idle as the reference. Pulse is also a scale tween (±4%). |
+| ☐ | `vessel` | 64 | 1 × 4: dormant, active (glowing), cracked, broken | – | P2 | "fleshy sac-like vessel connected by a thick vein, glowing when active". |
+| ☐ | `boss_projectiles` | 16 | spore 3f, slam telegraph decal 32 px (separate key `telegraph`) | 10 | P2 | Spores: violet glowing orbs. Telegraph: red-ember cracked circle decal. |
+| ☐ | `blight_fog` | 256 | 1 × 1 tileable | – | P2 | Soft-edged pixel fog texture, alpha via palette dithering. Scrolls slowly. |
+
+### 5.5 Projectiles, FX, pickups
+| ✓ | Key / file | Frame | Layout | Pri | Notes |
+|---|---|---|---|---|---|
+| ☐ | `arrows` | 16×16 | damage, white-root (full draw), tracking (thread of light) | P1 | Drawn pointing east. Rotated at runtime (allowed for projectiles). Tracking also gets a particle trail. |
+| ☐ | `impacts` | 16 | spark 4f, ash puff 4f | P1 | Hit feedback. |
+| ☐ | `tag_marker` | 16 | 1 × 4 pulse | P1 | Red-thread eye glyph above tagged enemies. |
+| ☐ | `particles` | 4–8 | blight dust, ash, ember, thread, spark, leaf | P1 | Single-frame particles for `this.add.particles`. |
+| ☐ | `shadow` | 24×8 | 1 | P1 | Dark ellipse, 2 tones, alpha via a palette colour. |
+| ☐ | `pickups` | 16 | threads (3f shimmer), pure scarf-thread (gold 3f), tracking-arrow bundle | P1 | |
+| ☐ | `scarf_fragment` | 32 | 1 × 4 flutter | P1 | Torn red scarf piece, floating, rim pulse. |
+
+### 5.6 Traps
+| ✓ | Key / file | Frame | Layout | Pri | Notes |
+|---|---|---|---|---|---|
+| ☐ | `trap_vine` | 32 | armed 2f, trigger/grab 4f | P1 | Coiled White-Root snare. On trigger, vines whip up and bind. |
+| ☐ | `trap_glass` | 32 | armed 1f (glint 2f), shatter 4f | P1 | Scattered teal glass shards. |
+| ☐ | `trap_noise` | 32 | idle 1f, ringing 4f | P1 | Old Engineer brass clockwork bell. Add a procedural expanding sound-ring circle. |
+
+### 5.7 World props & base
+| ✓ | Key / file | Frame | Layout | Pri | Notes |
+|---|---|---|---|---|---|
+| ☐ | `heart_stone` | 64×96 | rows: healthy 6f glow, damaged 6f, critical 6f, shattered 1f | P2 | "monolith of pale crystal wrapped in brass bands and cables, cream-teal inner light". Plus a separate additive glow sprite. |
+| ☐ | `beacon` | 32×64 | lit 4f flicker, unlit 1f | P2 | Old Engineer lamp post with a White-Root sapling in a glass jar. Additive light cone. |
+| ☐ | `tunnel_mouth` | 64 | active 4f breathe, purified 1f | P2 | Ground fissure ringed by veins, magenta glow. Purified = cracked stone with white roots. |
+| ☐ | `fortifications` | 40 | wall (3 damage states), spike pit (3), pit (2), turret base (3) | P2 | Scrap-metal barricade, sharpened rebar spikes, dug pit with planks, brass turret pedestal. |
+| ☐ | `turret_head` | 32 | E, NE, N × 2f (idle/fire) → flip for the rest | P2 | Brass turret with a teal lens. Fires an orange `turret_bolt` (8 px). |
+| ☐ | `resource_nodes` | 32 | scrap pile, dead tree, rubble: full/half/depleted each | P2 | |
+| ☐ | `blight_creep` | 40 | 16-tile edge set (4-bit NESW mask) + 4 interior variants | P2 | Semi-opaque violet vine mats overlaid on map.png cells. Mask index = N1|E2|S4|W8 of blight neighbours. Interior variants are chosen by a hash. |
+| ☐ | `fog` | 40 | 16-tile edge set (same mask scheme) + full | P2 | Near-black `#0b0a10` with dithered soft edges toward discovered cells. |
+
+### 5.8 Dungeon tileset (`dungeon_tiles.png`, 32×32, 8 cols)
+| ✓ | Tiles | Pri | Notes |
+|---|---|---|---|
+| ☐ | Floor ×4 variants (flesh-stone), floor-vein ×2, puddle ×1 | P2 | "moist organic cave floor, dark violet flesh fused with old concrete". Generate as a 4×4 grid of seamless tiles. Verify seams by tiling ×4 in the preview. |
+| ☐ | Wall autotile: 16-tile (4-bit mask) top-face set + 3 front-face variants | P2 | Ribbed tissue walls with cable roots. Front faces are 32×32 and show depth. |
+| ☐ | Pressure plate (up/down), membrane door (closed/opening 3f/open), crawlspace vent (closed/open), pustule light (3f), rest-shrine (White-Root sapling, 2f) | P2 | Props on the decor layer. |
+| ☐ | Corrupted-estate variant (base reclaim): recolor of floor/walls toward brick/concrete | P2 | `recolor.py`. |
+
+### 5.9 UI (P3)
+| ✓ | Key / file | Size | Notes |
+|---|---|---|---|
+| ☐ | `title_bg` | 1280×720 | Key art: the Weaver and Sparky small on a cliff overlooking a ruined, vine-choked city at twilight, violet sky with falling Blight-dust. Painterly pixel art. No text. |
+| ☐ | `logo` | ~640×160 | "BLIGHTMIND" wordmark, pixel letters with threads/vines weaving through. Transparent. If the generated text is garbled (likely), hand-build the logo from the pixel font plus generated vine decorations. |
+| ☐ | `watch_frame` | 960×600 | Weaver's Watch: brass pocket-watch-like device opened flat, glass panels, teal glow, room for 5 tab panels. Plus a `panel_9slice` (48×48, 16 px corners). |
+| ☐ | `buttons` | 9-slice 48×16 | normal/hover/pressed/disabled. |
+| ☐ | `icons` | 16 | vine-snare, glass-spikes, noisemaker, damage arrow, tracking arrow, threads, pure thread, Sparky, leg servos, capacitor, deep-scan, momentum, silent thread, heart-stone, beacon, wall, turret, spike pit, pit. One 8×3 sheet. |
+| ☐ | `reticle` | 32 | 1 × 4 (idle → full draw). |
+| ☐ | `joystick` | 96 base + 48 knob | Translucent brass rings. |
+| ☐ | `ending_bg` | 1280×720 | Dawn over a purified district, white roots glowing, the Weaver and Sparky small. |
+| ☐ | `favicon` | 32 / 180 | Red scarf knot icon. |
+| ☐ | Font | – | Pixelify Sans or Silkscreen (OFL), bundled locally. |
+
+---
+
+## 6. PRODUCTION ORDER (for Phase 2→7 executors)
+1. Palette and style board (Phase 2.2), then **get owner sign-off** on the style board screenshot before mass production (add a note to the Decision Log).
+2. P1 in this order: `shadow`, `arrows`, `sootwalker`, `sparky`, `bow_overlay`, `impacts`, `tag_marker`, traps, pickups, `scarf_fragment`, `weaver_dodge`/`hurt`/`stumble`/`death`, `alpha`, `panic_ring`, particles.
+3. P2: `blight_creep`, `fog`, `tunnel_mouth`, `heart_stone`, `beacon`, `resource_nodes`, fortifications and turret, `horde`, `signal_alpha`, alert icons, dungeon tileset, `vessel`, `strain_heart`, boss projectiles and fog.
+4. P3: UI set, title and ending art, logo, favicon.
+
+---
+
+## 7. AUDIO LIST (Phase 8; not generated with generate_image)
+Generate the SFX with jsfxr presets (`tools/audio/make_sfx.mjs`). Get music and ambience from CC0 sources, or use the WebAudio procedural fallback. Record each source in `assets/audio/CREDITS.md`.
+
+| Key | Type | Description |
+|---|---|---|
+| `sfx_draw` | jsfxr | Rising creak while charging (loop or 3 stages) |
+| `sfx_release` / `sfx_release_full` | jsfxr | Twang / brighter twang plus shimmer |
+| `sfx_hit` / `sfx_hit_tagged` | jsfxr | Soft thud / thud plus chime |
+| `sfx_tag` | jsfxr | Thread "stitch" zip |
+| `sfx_dodge` / `sfx_stumble` | jsfxr | Whoosh / scuff |
+| `sfx_hurt` / `sfx_death` | jsfxr | Muffled hit / descending unravel tone |
+| `sfx_sparky_chirp` / `sfx_sparky_zap` / `sfx_panic_stun` | jsfxr | Robot chirp / zap / big bright burst |
+| `sfx_enemy_alert` / `sfx_enemy_die` | jsfxr | Hiss / ash crumble |
+| `sfx_trap_vine` / `sfx_trap_glass` / `sfx_trap_noise` | jsfxr | Rustle-snap / shatter / clockwork bell |
+| `sfx_pickup` / `sfx_pickup_pure` | jsfxr | Soft blip / sparkle |
+| `sfx_build` / `sfx_repair` / `sfx_turret` | jsfxr | Clank / ratchet / pew |
+| `sfx_heartstone_hit` / `sfx_heartstone_shatter` | jsfxr | Crystal crack / big shatter |
+| `sfx_door_membrane` / `sfx_plate` | jsfxr | Wet squelch / stone click |
+| `sfx_boss_roar` / `sfx_boss_slam` / `sfx_vessel_break` | jsfxr (layered) | Low growl / boom / burst |
+| `sfx_ui_move` / `sfx_ui_select` / `sfx_ui_back` | jsfxr | Menu ticks |
+| `amb_overworld` | CC0 / procedural | Wind, distant hum, occasional creak |
+| `amb_deep_pulse` | procedural | 60 bpm heartbeat, low drone (proximity-scaled) |
+| `mus_title`, `mus_blight_night`, `mus_dungeon`, `mus_boss`, `mus_ending` | CC0 | Somber, sparse. Tension rises for night and boss. |

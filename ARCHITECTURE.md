@@ -33,28 +33,46 @@ The ultimate source of truth for the game data.
 
 ---
 
-## 🎬 Scene Lifecycle
+## 🎬 Scene Lifecycle & Scene Rules
 
-The game relies on an **Additive Scene Architecture** to create seamless transitions between exploration and combat.
+The game uses a **Persistent Overworld + Additive Scene Architecture** (see [VERTICAL_SLICE_PLAN.md](file:///Users/jrubin/Repositories/Blightmind/VERTICAL_SLICE_PLAN.md) §4). Legacy scenes (`CombatScene`, `NexusScene`) have been retired in favor of direct overworld combat and dedicated `DungeonScene` runs.
 
-### `BootScene`
-* Preloads assets (`child`, `spider_bot`, `stalker`, `tileset`).
-* Instantiates `WorldState` and `HostManager`.
-* Loads save data and executes offline Blight simulation before pushing to the `MainScene`.
+### Scene Hierarchy:
+* **`BootScene`**: Minimal bootstrapper. Loads initial loading-bar asset and font, then boots `PreloadScene`.
+* **`PreloadScene`**: Loads the master `AssetManifest` with a graphical progress bar, initializes global animations, restores saved game state via `HostManager`, and boots `TitleScene`.
+* **`TitleScene`**: Main menu for New Weave, Continue (enabled if save exists), and Settings.
+* **`MainScene` (Overworld)**:
+  * Persistent overworld encompassing the 100×100 territory grid.
+  * Never `scene.start`-ed away from after game start.
+  * Real-time direct combat with Stalkers, Alphas, and Blight packs.
+  * When entering a Blight Artery dungeon, `MainScene` is paused (`scene.pause()`) and its camera hidden (`cameras.main.setVisible(false)`), then resumed when the dungeon concludes.
+* **`HudScene` (Always-On Overlay)**:
+  * Launched additively alongside `MainScene` at native 1x zoom for razor-sharp typography.
+  * Displays Scarf Health, selected arrow type and charges, draw reticle charge arc, trap quick-slots, Sparky status, and contextual interaction prompts.
+  * Reads state reactively via `this.game.events`; never owns game simulation logic.
+* **`DungeonScene` (Blight Arteries & Base Reclaim)**:
+  * Tilemap-based Artery crawl culminating in the multi-vessel **Strain Heart** boss encounter.
+  * Launched additively over `MainScene`.
+  * Also serves as the base-reclaim arena during a Heart-Stone Soft Game Over.
+* **`WeaversWatch`**:
+  * Modal interface for companion upgrades, trap fabrication, map telemetry, and Neural Skill management.
+  * Pauses `MainScene` physics when opened; cleanly resumes on close.
+* **`EndingScene`**:
+  * Epilogue, run metrics, and transition back to title or free roam once all 3 Arteries are cleansed.
 
-### `MainScene` (Strategic Map / Infinite Horizon)
-* **The World View:** A seamless 4400x4400 pixel physics world encompassing the 100x100 grid.
-* **The Player:** The "Child with Scarf" acts as the physical cursor. The camera tracks them via `startFollow`.
-* **Procedural Window Rendering:** To maintain 60 FPS, the `renderGrid()` method only draws a `15x15` window of cells centered on the *Camera Viewport* (`cam.scrollX / scrollY`), not the player position.
-* **Fog of War:** Uses an 8-cell discovery radius. Undiscovered cells are blacked out. The global `Minimap` updates in real-time as new coordinates are logged.
-* **Combat Transition:** Combat is triggered by clicking adjacent infected nodes. The `CombatScene` is launched *additively* (`this.scene.launch`). The strategic player is `setVisible(false)` and `setActive(false)` to prevent visual doubling.
-* **Death Recovery:** Monitors `fragmentPos`. If a player dies, a physical red "Scarf Fragment" is spawned on the world map. Touching it triggers `player.recoverFragment()` to restore max HP.
-
-### `CombatScene` (Tactical Overlay)
-* **The Arena:** Triggers on top of `MainScene`. It enforces a pinned screen-space shroud (Alpha 0.6 Black/Grey) to dim the strategic map without cutting away from it.
-* **Synchronization:** In the `update` loop, it forces the `MainScene`'s camera to match the `CombatScene`'s camera scroll, ensuring the background grid moves cleanly behind the fight.
-* **Scaling Difficulty:** Enemy count and stats scale linearly based on the Euclidean distance from the center safe zone [50, 50].
-* **Entity Spawning:** Instantiates the combat `Player` and `SpiderBot` at exact global coordinates matching the `MainScene`. Pulls enemies from the `EnemyPool`.
+### 📐 Scene Rules & Cross-Scene Communication
+1. **No `scene.start` Destroy Transitions**: `MainScene` maintains overworld state and is never destroyed during gameplay.
+2. **Standardized Event Bus**: All cross-scene and decoupling communication must use `this.game.events` with string constants declared in [Events.ts](file:///Users/jrubin/Repositories/Blightmind/src/config/Events.ts). Ad-hoc event string literals are forbidden.
+3. **Decoupled Systems Architecture**: Complex mechanics are encapsulated in discrete systems in `src/systems/`:
+   * `CombatSystem`: Arrow↔enemy overlaps, damage application, telemetry, panic stun, Sparky targeting.
+   * `ProjectileSystem`: Pooled Damage and Tracking arrows, trajectory physics, and particle trails.
+   * `AwarenessSystem`: Vision cones, noise traps, stealth radii, and Silent Thread detection.
+   * `SpawnSystem`: Pack spawning strictly tethered to the finite Blight population.
+   * `TerritorySystem`: Cell reclamation on pack defeat, periodic unravelling ticks, and beacon shielding.
+   * `BlightNightSystem`: Weekly / accelerated siege waves, horde pathing to Heart-Stone, and fortifications.
+   * `LootSystem`: Resource drops, thread harvesting, and Sparky retrieval tasks.
+   * `SaveSystem`: Thin persistence wrapper over `HostManager` with autosave cadence.
+   * `AudioSystem`: Atmospheric soundscapes and feedback SFX with unified volume control.
 
 ---
 

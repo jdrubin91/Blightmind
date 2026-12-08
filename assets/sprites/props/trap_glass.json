@@ -1,0 +1,24 @@
+{
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "totalRows": 2,
+  "totalCols": 4,
+  "rows": [
+    "armed",
+    "trigger"
+  ],
+  "anims": {
+    "armed": {
+      "start": 0,
+      "end": 1,
+      "frameRate": 8,
+      "repeat": -1
+    },
+    "trigger": {
+      "start": 4,
+      "end": 7,
+      "frameRate": 8,
+      "repeat": -1
+    }
+  }
+}
