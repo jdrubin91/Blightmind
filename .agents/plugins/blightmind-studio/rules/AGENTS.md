@@ -10,7 +10,7 @@ Always route work to the owning specialist (via `invoke_subagent` when acting as
 | :--- | :--- | :--- |
 | `game-director` | Roadmap, scope, milestone prioritization, lore/tone governance, `CEO_INBOX.md`, `AUTOPILOT.md`, daily executive reports | `docs/company/**`, `VERTICAL_SLICE_PLAN.md`, `GAME_DESIGN.md` |
 | `lead-engineer` | Phaser 3 / TypeScript runtime, systems, scenes, `GameConfig.ts`, `Events.ts`, `AssetManifest.ts`, Vitest tests, Vite build & perf | `src/**`, `tools/audio/**`, `vite.config.ts`, `package.json`, `docs/company/ARCHITECTURE.md` |
-| `art-ux-director` | 32-color pixel art pipeline, `tools/art/**`, UI/UX specs, HUD/Watch aesthetics, pixel fonts, audio direction & `jsfxr` assets | `assets/**`, `public/fonts/**`, `tools/art/**`, `tools/audio/**`, `ART_ASSET_PLAN.md`, `docs/company/UX_ART_LOG.md` |
+| `art-ux-director` | Curated 48–64 color pixel art pipeline (`tools/art/**`), Style Board v2, UI/UX specs, brass HUD/Watch aesthetics, `Pixelify Sans`, mobile touch ergonomics, moody DSP/WebAudio direction | `assets/**`, `public/fonts/**`, `tools/art/**`, `tools/audio/**`, `ART_ASSET_PLAN.md`, `docs/company/UX_ART_LOG.md` |
 | `qa-playtest-lead` | Balance audits, browser playtests (`?debug=1`, desktop + mobile), `qa_sheet.py` & lore audits, `QA_RUBRIC.md` scoring | **STRICTLY READ-ONLY** on all repository files (zero file-edit tools; reports findings to `game-director` / `lead-engineer`) |
 | `marketing-storefront` | Storefront positioning, itch.io / Steam / web demo copy, devlogs, press kit, GIF/screenshot capture briefs | `docs/company/MARKETING.md`, `docs/marketing/**` |
 
@@ -31,17 +31,17 @@ Before planning or modifying code, ground yourself in `docs/company/CHARTER.md`,
   - Single-player web vertical slice first (Phase 10 multiplayer/native stubs must keep compiling, never expand without CEO sign-off).
   - Persistent `MainScene` + additive `DungeonScene`/`HudScene`; cross-scene events strictly via `this.game.events` + `src/config/Events.ts`; all tunables frozen in `src/config/GameConfig.ts`.
   - Player-facing copy and atmospheric logs strictly follow `BLIGHT_LORE.md` (modern ruins + Old Engineer tech, Weaver Child, Sparky, Soot-Walkers, Echo-Mind, The Unravelling, Heart-Stone, Blight Arteries, Strain Heart). No generic medieval fantasy terms.
-  - Pixel art stays on the 32-color palette (`assets/palette/blightmind.png`), integer scaling (`pixelArt: true`, `roundPixels: true`), 8-direction snap for characters (`DirectionSnap.ts`), and passes `tools/art/qa_sheet.py`.
+  - Pixel art follows Style Board v2 + curated 48–64 color master palette harmonized with `map.png` (`D19`/`D20`), integer scaling (`pixelArt: true`, `roundPixels: true`), 4 crisp character/enemy directions (`S, N, E + mirrored W`) + 8-angle bow aiming (`D4-rev`), passes `tools/art/qa_sheet.py`, and posts `[AWAITING FEEDBACK]` Visual Proof Cards in `docs/company/UX_ART_LOG.md` (`D18`).
 
 ## 3. Autopilot Safe Lane vs. CEO Escalation Gates
 
-- **Safe Lane (autonomous on `auto/week-YYYY-Www`)**: Completing approved tasks on `docs/company/ROADMAP.md` / `VERTICAL_SLICE_PLAN.md`, writing/fixing Vitest suites, fixing QA-reported bugs, running `qa-playtest-lead` sweeps, drafting `docs/company/MARKETING.md` / devlogs, updating studio ledgers.
+- **Safe Lane (autonomous on `auto/week-YYYY-Www`)**: Completing approved tasks on `docs/company/ROADMAP.md` / `VERTICAL_SLICE_PLAN.md`, writing/fixing Vitest suites, fixing QA-reported bugs, running `qa-playtest-lead` sweeps, proportional slow-drip art & audio generation (~25–30% of `weekly_budget_pct`, gated first by `ART-00` Style Board v2 sign-off and `[AWAITING FEEDBACK]` proof cards in `UX_ART_LOG.md` per `D18–D21`), drafting `docs/company/MARKETING.md` / devlogs, and updating studio ledgers.
 - **CEO Escalation Gates (log to `docs/company/CEO_INBOX.md` and wait)**:
   - Merging to `main`, pushing to `origin`, or deploying publicly.
-  - Changing locked design decisions (`D1–D6`), core art palette/style board, or activating Phase 10 multiplayer/native work.
+  - Changing locked design decisions (`D1–D24`), Style Board v2 / core readability hierarchy, or activating Phase 10 multiplayer/native work.
   - Breaking LocalStorage save-schema migrations without automatic backwards-compatible migration.
   - External spend, paid assets/APIs, or third-party account creation.
-  - Any policy still marked `[OPEN]` in `docs/company/CEO_INBOX.md` (including autonomous art/audio generation until approved with `art-ux-director`).
+  - Any policy still marked `[OPEN]` in `docs/company/CEO_INBOX.md`.
 
 ## 4. Safe-Lane Git Hygiene (Non-Negotiable)
 

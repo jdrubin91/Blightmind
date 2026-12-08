@@ -133,14 +133,14 @@ The game uses a serverless architecture where each 1–16 player session forms a
 ## 🏰 Base & Blight Night
 
 ### The Heart-Stone
-The central core located in Blue Heron Estates. Its destruction triggers a **Soft Game Over**.
-* **Soft Game Over**: Players respawn at random map edges and must "crawl" back to reclaim their corrupted base.
+The central core located in Hollow Haven. Its destruction triggers a **Soft Game Over**.
+* **Soft Game Over**: Players respawn at random map edges and must "crawl" back to reclaim their corrupted sanctuary.
 
-### Blight Night (Weekly Friday)
-A synchronized global event.
-* **Trigger**: Derived from a deterministic UTC weekly epoch.
-* **Mechanics**: A horde siege where automated fortifications (walls, spikes) provide offline defense. **Difficulty scales with world age**, not player count.
-* **Rewards**: Enemies drop **Pure Scarf-Thread** randomly during the event.
+### Blight Night (Gameplay-Driven Siege)
+A siege triggered by purifying Blight Arteries (per CEO decisions D12/D13; no Friday UTC offline destruction).
+* **Trigger**: Purifying a Blight Artery puts the world into Dusk Threat and begins a 3–5 minute prep countdown once the Weaver returns near Hollow Haven.
+* **Mechanics**: A sluggish horde siege where walls, turrets, and kiting defend Hollow Haven. **Difficulty scales with world age**, not player count.
+* **Rewards**: Signal-Alphas drop **Pure Scarf-Thread** during the siege.
 
 ---
 

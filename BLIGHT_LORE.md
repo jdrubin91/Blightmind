@@ -58,7 +58,7 @@ When generating text, item descriptions, or dialogue, use these terms:
 | **The Deep-Pulse** | The rhythmic sound heard when near a Blightmind tunnel. |
 | **Scarf-Fragment** | The "soul" dropped upon death that must be retrieved. |
 | **Blight Night** | The periodic horde surge; a test of endurance and fortification. |
-| **Heart-Stone** | The central core of the Blue Heron base; the anchor of human presence. |
+| **Heart-Stone** | The central core of the Hollow Haven sanctuary; the anchor of human presence. |
 | **Strain Heart** | The pulsating core of a Blight Artery; the boss of the deep. |
 | **Weaver's Watch** | The interface used to coordinate Sparky and manage the world. |
 | **Blight Artery** | A major underground corridor connecting Blight Hive nodes. |

@@ -176,7 +176,7 @@ The following systems **already exist** and must be preserved/extended, not repl
 > **Goal**: Implement the community hub, weekly siege event, and Soft Game Over.
 
 ### 4.1 — Establish the Base in `MainScene`
-- [x] Designate the central safe zone (grid center) as "Blue Heron Estates" base. Add a distinct visual tile or overlay.
+- [x] Designate the central safe zone (grid center) as "Hollow Haven" base. Add a distinct visual tile or overlay.
 - [x] Create a `HeartStone` game object at the center. Render its HP as a shrinking radial aura (similar to scarf logic, but for the stone).
 - [x] Wire `WorldState.heartStoneHp` to the `HeartStone` visual.
 

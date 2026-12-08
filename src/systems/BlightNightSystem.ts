@@ -128,7 +128,7 @@ export class BlightNightSystem {
         this.wavesSpawned = 0;
         this.lastWaveSpawnTime = Date.now();
 
-        console.log('[BlightNightSystem] Blight Night has begun! The horde advances on Blue Heron Estates.');
+        console.log('[BlightNightSystem] Blight Night has begun! The horde advances on Hollow Haven.');
         this.scene.game?.events?.emit?.('hud_prompt', 'BLIGHT NIGHT: Defend the Heart-Stone!');
 
         if (this.scene.cameras?.main) {
@@ -405,7 +405,7 @@ export class BlightNightSystem {
         const inv = this.worldState.getInventory();
         inv.threads += 100;
 
-        this.scene.game?.events?.emit?.('hud_prompt', 'The dawn holds. Blue Heron Estates survives the night. (+100 Threads)');
+        this.scene.game?.events?.emit?.('hud_prompt', 'The dawn holds. Hollow Haven survives the night. (+100 Threads)');
         this.saveSystem?.save();
     }
 
@@ -421,7 +421,7 @@ export class BlightNightSystem {
             this.scene.cameras.main.flash(1000, 255, 255, 255);
         }
 
-        this.scene.game?.events?.emit?.('hud_prompt', 'The Heart-Stone shatters. Blue Heron Estates has fallen.');
+        this.scene.game?.events?.emit?.('hud_prompt', 'The Heart-Stone shatters. Hollow Haven has fallen.');
 
         // Respawn far away
         const respawn = this.worldState.findRespawnCellFarFromBase(30);

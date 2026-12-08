@@ -149,7 +149,7 @@ export class DungeonScene extends Phaser.Scene {
         this.setupEventListeners();
 
         // UI Header notification
-        const titleText = this.isBaseReclaim ? 'RECLAIM BLUE HERON ESTATES' : 'BLIGHT ARTERY — THE THROAT OF THE WORLD';
+        const titleText = this.isBaseReclaim ? 'RECLAIM HOLLOW HAVEN' : 'BLIGHT ARTERY — THE THROAT OF THE WORLD';
         if (typeof this.add?.text === 'function') {
             this.add.text(this.spawnPoint.x, this.spawnPoint.y - 120, titleText, {
                 fontSize: '14px',
@@ -574,10 +574,10 @@ export class DungeonScene extends Phaser.Scene {
     }
 
     /**
-     * Reclaim Blue Heron Estates Base (6.8)
+     * Reclaim Hollow Haven Base (6.8)
      */
     private handleBaseReclaimVictory() {
-        console.log('[DungeonScene] Blue Heron Estates reclaimed! The Heart-Stone breathes again.');
+        console.log('[DungeonScene] Hollow Haven reclaimed! The Heart-Stone breathes again.');
 
         this.worldState.setHeartStoneHp(50);
         this.worldState.setIsHeartStoneFallen(false);

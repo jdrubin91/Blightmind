@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 
 /**
- * HeartStone — Blue Heron Estates Core Relic
+ * HeartStone — Hollow Haven Core Relic
  *
  * Implements Phase 5.1:
  *  - Visual art: 3 damage states (100% healthy, 66% cracked, 33% fractured) + glow anim (additive blend mode)

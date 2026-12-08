@@ -10,18 +10,17 @@
 
 ## 2. THE WEAVER (PROTAGONIST)
 ### **Movement & Speed**
-* **Natural Disadvantage**: Weavers are natively slower than Blight creatures. In a direct chase, the enemy will always win unless the Weaver uses a stun or environment.
+* **Predator Burst Vulnerability (D10)**: Wild Soot-Walkers roam slowly (~90) and stalk cautiously, then sprint faster than the Weaver (~175–185 vs 160) in short hunt bursts or when coordinated by an Alpha. Killing the Alpha or crippling feet with Glass-Spikes breaks their speed advantage—making stealth, traps, and environment essential without unfair instant deaths.
 * **Dodge Roll**: Uses a "feel-based" cooldown with no UI icon. Over-use triggers a "stumble" animation, leaving the Weaver vulnerable.
-* **Neural Skills (Lost on Death)**:
+* **Neural Skills (Permanent Unlocks — D14)**: Earned by purifying Blight Arteries; permanently unlocked (never wiped forever on death).
     * **Momentum**: Chain dodges faster.
     * **Silent Thread**: Reduced noise footprint for stealth.
 
 ### **Combat & Tracking**
 * **Dual Arrow System**:
     * **Damage Arrows**: Infinite White-Root arrows. Hold-to-charge draw mechanic where damage (8–30) and speed scale with draw time. Full draw looses a penetrating Holy arrow.
-    * **Tracking Arrows**: Limited charges (restocked at base with threads). Deals low damage but tags enemies.
-* **Tracking Benefits**: Tagged enemies take +25% damage from all sources. Sparky pulses red when in proximity to a tagged target.
-* **Tracking UI**: Tagged packs appear as blurred "Heat Zones" on the physical map table at the base, rather than precise mini-map icons.
+    * **Tracking Arrows (D11)**: Limited to 3 charges per expedition, **recharged for free** at the Heart-Stone or any placed **Heart-Beacon**. Deals low damage but tags enemies.
+* **Tracking Benefits**: Tagged enemies take +25% damage from all sources (cleanly countering Echo-Mind adaptive resistance). Sparky pulses red when in proximity and pulses tagged enemies through fog/on-screen alongside blurred Heat Zones on the minimap and Map Table.
 
 ---
 
@@ -34,12 +33,12 @@ Sparky is a physical entity managed via the **Weaver’s Watch**.
     * **Trigger**: Automatically fires exactly before the Weaver takes lethal damage.
     * **Proximity Rule**: Guaranteed protection only when Sparky is on the Weaver's back. If detached, it only fires if Sparky is within a specific distance.
     * **Buff**: Grants the Weaver a temporary **Movement Speed Multiplier** (1.5x) to facilitate escape.
-    * **Cost**: A **4-hour real-time cooldown** applies once triggered.
+    * **Cost (D12)**: A **10–15 minute active-playtime cooldown** applies once triggered (upgradable down to ~5 minutes via Capacitor Tweak).
     * **Boss Restriction**: Sparky’s stun is **disabled** during Boss encounters.
 
 ### **Permanent Upgrades (Inherited)**
 * **Leg Servos**: Increases scuttling/gathering speed.
-* **Capacitor Tweak**: Reduces the 4-hour cooldown.
+* **Capacitor Tweak**: Reduces the Panic Stun active-play cooldown down toward ~5 minutes.
 * **Deep-Scan**: Detects "Blight Veins" (dungeons) and hidden vents.
 
 ---
@@ -47,12 +46,13 @@ Sparky is a physical entity managed via the **Weaver’s Watch**.
 ## 4. ATTRITION & TRAP SYSTEM
 Weavers utilize a "Long Game" strategy to whittle down the finite Blight population.
 
-* **Fixed Inventory**: Every Weaver carries exactly **one of each** trap type (1x Vine-Snare, 1x Glass-Spike, 1x Noisemaker). No crafting is permitted mid-dungeon.
-* **Permanent Crippling**: Traps cause permanent damage/slowing to enemies. A solo player can repeatedly lure a pack into traps over several days to eventually win.
+* **Fixed Inventory & Forward Outposts (D11)**: Every Weaver carries **one of each** trap type (1x Vine-Snare, 1x Glass-Spike, 1x Noisemaker). No crafting is permitted mid-dungeon. Traps can be restocked at the Heart-Stone **or at any placed Heart-Beacon** (forward supply outposts), alongside free Tracking Arrow recharges.
+* **Permanent Crippling**: Traps cause permanent damage/slowing to enemies (breaking wild Predator Burst speed). A solo player can repeatedly lure a pack into traps to whittle them down.
 * **Trap Roles**:
     * **Vine-Snare**: Roots an enemy for 5 seconds.
     * **Glass-Spikes**: Permanently damages feet, reducing movement speed.
     * **Noisemaker**: Lures packs away or into environmental hazards.
+* **Echo-Mind Adaptation (D15)**: Adaptive damage resistance (capped at 35%) is visibly telegraphed on adapted enemies (bark/metallic sheen) and via a HUD/Watch indicator (*"Echo-Mind adapting to Pierce"*), countered cleanly by Tracking Arrows, full-draw White-Root (`HOLY`), Sparky, or traps.
 
 ---
 
@@ -78,9 +78,8 @@ Weavers utilize a "Long Game" strategy to whittle down the finite Blight populat
 * **High-Value Elite Targets**:
     * **Signal-Alphas**: These units move slightly faster than the base horde and provide armor buffs to nearby enemies.
     * **The Bounty Hunt**: These elites are the only units during the siege that drop "Pure Scarf-Thread" and high-tier loot. Players must break formation and use their speed to "snipe" these units before they retreat.
-* **Event Schedule & Triggers**:
-    * **Weekly Canon**: Deterministically derived from UTC Friday evening (18:00–23:59 UTC).
-    * **Accelerated Cadence (Vertical Slice)**: In addition to the weekly epoch, Blight Night triggers 2 minutes after completing a Blight Artery purification, or via debug hotkey (F1), ensuring players experience siege defense during normal play.
+* **Event Schedule & Triggers (D12/D13)**:
+    * **Gameplay-Driven Siege**: Blight Night is purely gameplay-driven (no Friday UTC real-world schedule and zero offline Heart-Stone destruction). Purifying a Blight Artery triggers **Dusk Threat** and starts a **generous 3–5 minute prep countdown once the Weaver returns near Hollow Haven**, giving time to build/repair fortifications before the waves arrive (also triggerable via debug hotkey `F1`).
 * **Maintenance & Repair**:
     * **The Soft Loop**: Since the combat is less lethal, mobile players can focus on "Turret Health" and wall repairs.
     * **Resource Management**: If a turret is overwhelmed by the slow-moving crowd, a Weaver must use a **Noisemaker** trap to lure the mass away so repairs can begin.

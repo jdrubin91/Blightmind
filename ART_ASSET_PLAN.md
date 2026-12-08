@@ -1,9 +1,14 @@
-# 🎨 BLIGHTMIND — ART & ANIMATION PLAN (V1.0)
+# 🎨 BLIGHTMIND — ART & ANIMATION PLAN (V2.0)
 
-> **Audience:** Gemini executor agents producing art with the built-in **`generate_image`** tool.
-> **Read with:** `VERTICAL_SLICE_PLAN.md` (Phases 2, 3, 5, 6, 7 reference this file).
-> **Golden rule:** Every sprite must look like it belongs next to the existing Weaver child
-> (`assets/sprites/A_child_with_a_flowing_scarf_and_tattered_clothing/.../rotations/south.png`).
+> **V2.0 CEO Alignment Overrides (Locked 2026-12-08 — see `docs/company/UX_ART_LOG.md`, `D4-rev`, `D18–D24`)**:
+> 1. **All current sprites, tiles, props, and boss sheets are treated as placeholder** pending slow, iterative rebuild and fine-tuning (`D19`).
+> 2. **Visual North Star (`D19`)**: Keep `assets/tiles/map.png` as the world anchor. Produce **Master Palette v2 (48–64 colors harmonized with `map.png`, `D20`) + Style Board v2** (*Hyper Light Drifter* / *Eastward* / *Death's Door* crisp moody pixel art — bold silhouettes, expressive proportions, cohesive shading) and get CEO sign-off **before** mass sprite replacement.
+> 3. **4 Crisp Directions + 8-Angle Bow + Game-Feel Juice (`D4-rev`)**: Character and enemy sheets use **4 crisp cardinal/¾ directions (`south`, `north`, `east` + mirrored `west` — only 3 drawn facings per sheet)** so frame budgets buy real anticipation, smear, and follow-through poses. Keep **8-angle snapped bow aiming** (`BowOverlay`) + Phaser juice (hit-stop, knockback, squash/stretch, particles, fluid procedural scarf).
+> 4. **Staging + Visual Proof Cards (`D18`/`D21`)**: Autopilot allocates **~25–30% of `weekly_budget_pct`** (scaling proportionally) to slow-drip art/audio craft on `auto/week-YYYY-Www`. Every generated sheet must pass `qa_sheet.py`, be wired live on staging, and post a **Visual Proof Card** (4× contact sheet + animated GIF + `map.png` ×2 composite) marked `[AWAITING FEEDBACK]` in `docs/company/UX_ART_LOG.md`.
+> 5. **UI/Touch & Audio (`D22–D24`)**: Weathered-brass & dark-glass tactical HUD + local OFL **`Pixelify Sans`**; mobile twin-stick draw-and-release (`pointer.id`) + optional gentle aim-snap assist; moody offline Node DSP / filtered-`jsfxr` SFX + somber WebAudio ambience/motifs/60 bpm Deep-Pulse with clean swap slots for CC0/custom tracks.
+>
+> **Audience:** `art-ux-director` and Gemini executor agents producing art with `image-generator` + `tools/art/`.
+> **Read with:** `VERTICAL_SLICE_PLAN.md` and `docs/company/UX_ART_LOG.md`.
 
 ---
 

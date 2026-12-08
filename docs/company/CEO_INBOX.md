@@ -8,34 +8,37 @@
 
 ## Open Decisions (`[OPEN]`)
 
-### INBOX-001 — Autopilot Policy for Art & Audio Asset Generation
-- **Status**: `[OPEN]`
-- **Raised By**: Studio Setup (`art-ux-director` + `game-director`)
-- **Date**: 2026-12-08
-- **Context**: Phases 4, 7, and 8 still need P2 overworld tiles, the entire Phase 7 UI pack (`assets/ui/`), local pixel fonts, and Phase 8 `jsfxr`/WebAudio assets.
-- **Question**: Should weekday `daily-autopilot` runs be allowed to generate and process pixel-art sheets (`image-generator` + `tools/art/`) and `jsfxr` SFX (`tools/audio/`) directly onto `auto/week-YYYY-Www` (gated by `qa_sheet.py` + your visual review before merging to `main`), or should image/audio generation remain human-in-the-loop while autopilot focuses strictly on code, tests, UI/audio specs, QA, and marketing drafts?
-- **Current Safe Default**: Art/audio generation is **gated (manual/interactive only)** until you align directly with `art-ux-director`.
-- **Next Step**: Planned interactive chat between CEO and `art-ux-director`.
-
-### INBOX-002 — Milestone 1 Target Storefront & Release Strategy
-- **Status**: `[OPEN]`
-- **Raised By**: Studio Setup (`game-director` + `marketing-storefront`)
-- **Date**: 2026-12-08
-- **Context**: `VERTICAL_SLICE_PLAN.md` Phase 9.5 specifies a free GitHub Pages web deploy for the single-player vertical slice, while Phase 10 defers Steam/Capacitor wrappers. `MARKETING.md` and `launch-gate` need a locked Milestone 1 release target.
-- **Question**: Is Milestone 1 targeting a **free public Web Vertical Slice on GitHub Pages + itch.io** first (collecting playtest feedback before deciding on Steam/mobile), or do you want a **Steam "Coming Soon" page + web demo** (or another channel) prepared in parallel?
-- **Current Safe Default**: Single-player web vertical slice (`base: './'`) as primary build target; storefront copy kept platform-neutral until decided.
-- **Next Step**: Planned `/grill-me` alignment interview between CEO and `game-director`.
-
 ### INBOX-003 — Arm Weekday Autopilot Schedule & Flip `status: active`
 - **Status**: `[OPEN]`
 - **Raised By**: Studio Setup (`game-director`)
 - **Date**: 2026-12-08
-- **Context**: `docs/company/AUTOPILOT.md` is initialized to `status: paused` and `weekly_budget_pct: 10` so nothing runs before your alignment interviews.
-- **Next Step**: After finishing your chats with `art-ux-director` and `game-director`, flip `status: active` in `docs/company/AUTOPILOT.md` and arm the weekday schedule via `/schedule` in its own dedicated daily-briefing conversation.
+- **Context**: `INBOX-001` (Art/UX/Audio alignment) is now **decided** (`D4-rev`, `D18–D24`). `docs/company/AUTOPILOT.md` remains at `status: paused` and `weekly_budget_pct: 10` per CEO instruction until the CEO flips it in a separate autopilot conversation.
+- **Next Step**: When ready, flip `status: active` in `docs/company/AUTOPILOT.md` and arm the weekday schedule via `/schedule` in its own dedicated daily-briefing conversation.
 
 ---
 
 ## Decided Archive (`[DECIDED]`)
 
+- **2026-12-08 — INBOX-001 (Art, UX, Touch & Audio Direction + Autopilot Policy — D4-rev, D18–D24)**:
+  - **D18 (Autopilot Art Policy)**: Autopilot **may** generate/process art & audio directly onto `auto/week-YYYY-Www` (never `main`), gated by `qa_sheet.py` + mandatory **Visual Proof Cards** (4× contact sheet + animated GIF + in-game `map.png` composite) logged as `[AWAITING FEEDBACK]` in `docs/company/UX_ART_LOG.md` and daily reports so the CEO can inspect and request iterative tweaks.
+  - **D19 (Visual North Star & Existing Art = Placeholder)**: Keep `map.png` as world anchor; treat **all existing sprites/tiles/boss art as placeholder**. Produce **Style Board v2** (*Hyper Light Drifter* / *Eastward* / *Death's Door* crisp moody pixel art) for CEO sign-off before replacing sheets one-by-one.
+  - **D20 (48–64 Color Master Palette)**: Expand from 32 colors to a curated **48–64 color master palette** harmonized with `map.png` while preserving readability locks (Weaver red scarf = only saturated red; Blight = violet/magenta/ember; Old Engineer = warm brass + teal glass).
+  - **D4 (Revised — 4 Crisp Directions + 8-Angle Bow + Game-Feel Juice)**: Use **4 crisp cardinal/¾ directions (S, N, E + mirrored W)** for character/enemy animations so frame budgets buy genuine anticipation, smear, and follow-through poses, keeping 8-angle bow aiming + Phaser juice (hit-stop, knockback, squash/stretch, particles, fluid scarf).
+  - **D21 (Proportional Slow-Drip Pacing)**: Once Style Board v2 is approved, allocate **~25–30% of `weekly_budget_pct`** to slow iterative art/audio craft alongside engineering/QA—scaling automatically when `weekly_budget_pct` increases.
+  - **D22 (HUD & Typography)**: Diegetic weathered-brass & dark-glass tactical HUD (including `D15` Echo-Mind resistance chip) + local OFL **`Pixelify Sans`**.
+  - **D23 (Mobile Touch Ergonomics)**: Twin-stick draw-and-release (`pointer.id`) with center-deadzone cancel, right-arc thumb buttons (Dodge, Interact, Trap, Arrow Toggle), and toggleable gentle aim-snap assist.
+  - **D24 (Audio Direction)**: Offline Node DSP / filtered-`jsfxr` SFX (moody/tactile, never harsh 8-bit bleeps) + somber procedural WebAudio ambience, sparse synth motifs, and proximity-scaled 60 bpm Deep-Pulse, with clean swap slots for future CC0/custom tracks.
+
+- **2026-12-08 — INBOX-002 (Target Release Channel & Audience — D7/D8)**: Built for founder & family; Milestone 1 targets a **free public Web Vertical Slice on GitHub Pages + itch.io** first (zero-install desktop + phone access), with **full mobile touch controls (Phase 7.8)** kept inside Milestone 1.
+- **2026-12-08 — Milestone Sequencing (D9)**: Run a `qa-playtest-lead` live-browser baseline audit on `main` **FIRST** (before building `TerritorySystem`) to surface any hidden Phase 1–6 bugs, then proceed M1 (Phase 4 completion) → M2 (Phase 7 UI/Touch) → M3 (Phase 8 Audio) → M4 (Phase 9 Balance/QA/Deploy).
+- **2026-12-08 — Gameplay Cohesion & Fun Tuning (D10–D15)**:
+  - **D10 (Predator Burst Combat)**: Wild Soot-Walkers roam slow (~90) and stalk cautiously, then sprint faster than the Weaver (~175–185 vs 160) in short hunt bursts or when Alpha-led; killing the Alpha or crippling feet with Glass-Spikes breaks their speed advantage.
+  - **D11 (Forward Outpost Loop)**: Heart-Beacons double as forward field outposts (trap restock + free Tracking Arrow recharge). Tracking Arrows recharge free at Heart-Stone & Beacons (3 charges/trip) and pulse tagged enemies through fog/on-screen via Sparky + minimap/Map Table heat blur.
+  - **D12 (Session-Friendly Timers & Capped Offline Drift)**: Sparky Panic Stun moves from 4 real-world hours to **~10–15 min active play** (upgradable down to ~5 min). Zero offline Heart-Stone destruction; offline Unravelling drift capped to a gentle atmospheric nudge (**max 6–10 unprotected frontier cells**). Blight Night is purely gameplay-driven (no Friday UTC clock).
+  - **D13 (Blight Night Cadence)**: Purifying a Blight Artery triggers Dusk Threat and starts a **generous 3–5 min prep countdown only once the Weaver returns near Hollow Haven**.
+  - **D14 (Death Stakes Without Permanent Bricking)**: Death drops Scarf-Fragment (`-20` max Scarf, min `30`) + Blight Surge (3 cells), but lost max Scarf can always be mended at the Heart-Stone using Threads/Pure Scarf-Thread if a fragment is lost on double-death. Neural Skills earned from Arteries are **permanent unlocks**.
+  - **D15 (Telegraphed Adaptive Resistance)**: Keep 35% cap, add clear visual sheen + HUD/Watch indicator (*"Echo-Mind adapting to Pierce"*), cleanly countered by Tracking Arrows (`+25%`), full-draw White-Root (`HOLY`), Sparky, or traps.
+- **2026-12-08 — Base Sanctuary Rename & Privacy Scrub (D16)**: Renamed the home sanctuary around the Heart-Stone to **Hollow Haven** across all code, tests, lore, and docs.
+- **2026-12-08 — Phase 10 Horizon (D17)**: Keep **Family Co-op (2–4 players)** as a real post-slice Phase 10 goal—keep network stubs compiling and keep `WorldState` mutations clean without building multiplayer during Milestone 1.
 - **2026-12-08 — Studio Org Roster (`5 agents`)**: Approved `game-director`, `lead-engineer`, `art-ux-director`, `qa-playtest-lead` (strictly read-only on production code), and `marketing-storefront` under `.agents/plugins/blightmind-studio/`.
 - **2026-12-08 — Clean Baseline Committed on `main`**: Phases 0–6 work committed (`40b7a0b`) and pushed cleanly before studio setup.

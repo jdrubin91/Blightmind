@@ -11,7 +11,7 @@ import { WorldState } from '../core/WorldState';
  *     - Enemies Defeated
  *     - Times Fallen (Deaths)
  *     - Arteries Purified (3/3)
- *     - Blue Heron Estates Reclaimed
+ *     - Hollow Haven Reclaimed
  * - Action buttons:
  *     - [SPACE / ENTER] Continue Free Roam in Purified World
  *     - [ESC / T] Return to Title Screen

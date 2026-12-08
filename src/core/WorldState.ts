@@ -63,7 +63,7 @@ export class WorldState {
 
     // ── V1.2: Heart-Stone ─────────────────────────────────────────────────────
     /**
-     * HP of the Heart-Stone at the Blue Heron Estates base.
+     * HP of the Heart-Stone at the Hollow Haven base.
      * At 0, triggers Soft Game Over (players scattered to map edges).
      */
     private heartStoneHp: number = 100;

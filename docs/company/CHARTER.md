@@ -47,14 +47,15 @@ Agents may execute, verify, and commit the following without blocking on CEO inp
 - Implementing and unit-testing approved `VERTICAL_SLICE_PLAN.md` / `docs/company/ROADMAP.md` tasks (Phase 4 overworld systems, Phase 7 UI/UX code, Phase 8 `AudioSystem` code, Phase 9 balance/tests/perf).
 - Fixing bugs reported by `qa-playtest-lead` (always with a Vitest regression test).
 - Running read-only QA sweeps, balance audits, and browser playtests (`?debug=1` + normal mode).
+- Producing **Palette v2 + Style Board v2** for CEO sign-off, and—once Style Board v2 is approved—executing slow-drip iterative pixel-art replacement and offline DSP/WebAudio generation on `auto/week-YYYY-Www` scaled proportionally to **~25–30% of `weekly_budget_pct`** (`D18–D21`, `D24`). Every generated sheet must pass `qa_sheet.py`, be wired live on staging, and post a **Visual Proof Card** (4× contact sheet + animated GIF + `map.png` composite) marked `[AWAITING FEEDBACK]` in `docs/company/UX_ART_LOG.md` and the daily report.
 - Writing UI/UX layout specs, audio hook specs, `tools/art/` QA improvements, and local marketing/devlog drafts under `docs/company/MARKETING.md` or `docs/marketing/**`.
-- Updating `docs/company/ROADMAP.md`, `ARCHITECTURE.md`, `AUTOPILOT.md`, and `CEO_INBOX.md`.
+- Updating `docs/company/ROADMAP.md`, `ARCHITECTURE.md`, `AUTOPILOT.md`, `UX_ART_LOG.md`, and `CEO_INBOX.md`.
 
 ### CEO Escalation Gates (Log to `docs/company/CEO_INBOX.md` & Wait)
 Agents MUST NOT act autonomously on the following; instead log a structured decision item in `CEO_INBOX.md` and pivot to safe-lane work:
 1. **Git / Release Boundary**: Merging into `main`, running `git push`, deploying to GitHub Pages, or publishing to itch.io/Steam.
-2. **Scope & Architecture Locks**: Expanding Phase 10 multiplayer (`src/network/*`) or native wrappers (`src/platform/*`), or changing locked design decisions (`D1–D6`).
-3. **Art Direction & Asset Generation Policy**: Altering `assets/palette/blightmind.png` or `assets/style/style_board.png`. *(Note: Autonomous `generate_image` / `jsfxr` asset creation is currently **gated** pending CEO + `art-ux-director` policy sign-off in `CEO_INBOX.md` item `INBOX-001`.)*
+2. **Scope & Architecture Locks**: Expanding Phase 10 multiplayer (`src/network/*`) or native wrappers (`src/platform/*`), or changing locked design decisions (`D1–D24`).
+3. **Style Board v2 Gate & Palette Locks**: Mass-replacing sprites before CEO sign-off on **Palette v2 (48–64 colors) + Style Board v2** (`ART-00`), or altering the locked Style Board v2 / readability hierarchy once approved.
 4. **Save Compatibility**: Any save-schema change that cannot automatically migrate existing `blightmind_world_state` LocalStorage saves.
 5. **External Footprint**: Any spend, paid asset/tool, external account creation, email, or webhook.
 

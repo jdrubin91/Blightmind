@@ -221,7 +221,7 @@ describe('DungeonEncounter Integration (Phase 6.2 - 6.8)', () => {
         expect(profile.neuralSkills.length).toBeGreaterThan(0);
     });
 
-    it('reclaims Blue Heron Estates in base-reclaim mode when corrupted Heart-Stone is destroyed (6.8)', () => {
+    it('reclaims Hollow Haven in base-reclaim mode when corrupted Heart-Stone is destroyed (6.8)', () => {
         scene.init({ isBaseReclaim: true, artery: { r: 50, c: 50 } });
         scene.create();
 

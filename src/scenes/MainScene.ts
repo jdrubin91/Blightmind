@@ -528,7 +528,7 @@ export class MainScene extends Phaser.Scene {
         this.fortificationEntities.set(`${row}_${col}`, entity);
         this.blightNightSystem?.computeFlowField();
 
-        console.log(`[MainScene] ${fortification.type} raised at Blue Heron Estates [${row}:${col}].`);
+        console.log(`[MainScene] ${fortification.type} raised at Hollow Haven [${row}:${col}].`);
         this.cameras.main.flash(250, 180, 220, 255);
         this.renderGrid();
         return true;
@@ -555,7 +555,7 @@ export class MainScene extends Phaser.Scene {
         }
         this.blightNightSystem?.computeFlowField();
 
-        console.log(`[MainScene] ${structure.type} repaired under pressure at Blue Heron Estates.`);
+        console.log(`[MainScene] ${structure.type} repaired under pressure at Hollow Haven.`);
         this.cameras.main.flash(180, 120, 255, 180);
         this.renderGrid();
         return true;
@@ -1048,7 +1048,7 @@ export class MainScene extends Phaser.Scene {
             const center = Math.floor(WorldState.GRID_SIZE / 2);
             const isBaseCell = row >= center - 2 && row <= center + 1 && col >= center - 2 && col <= center + 1;
             if (isBaseCell) {
-                console.log('[MainScene] LAUNCHING BASE RECLAIM at corrupted Blue Heron Estates.');
+                console.log('[MainScene] LAUNCHING BASE RECLAIM at corrupted Hollow Haven.');
                 this.saveSystem?.save();
                 if (this.cameras?.main) this.cameras.main.setVisible(false);
                 this.player.setVisible(false);
