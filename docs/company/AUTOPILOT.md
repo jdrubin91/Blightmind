@@ -13,7 +13,7 @@ schedule_cadence: weekdays # Mon-Fri in dedicated daily-briefing conversation
 target_branch: main        # Full repo autonomy (D25): verified commits & pushes directly on main
 current_iso_week: 2026-W50
 weekly_cap_units: 10       # Derived: weekly_budget_pct (100% = 100 studio units/week)
-spent_units: 0             # Reset automatically when ISO week rolls over
+spent_units: 3             # Reset automatically when ISO week rolls over
 ```
 
 ---
@@ -41,7 +41,7 @@ To ensure autonomous runs **never cut off mid-task** or leave half-written code:
 
 | Date | Branch | Checkpoint Summary | Agents | Est / Actual Units | Verification (`npm run check`) | Commit SHA | Stop Reason |
 | :--- | :--- | :--- | :--- | :---: | :--- | :---: | :--- |
-| *(none yet — autopilot paused pending CEO arming)* | — | — | — | 0 / 0 | — | — | `status: paused` |
+| 2026-12-08 | `main` | M0 Live Browser Baseline Audit (`D9`) across Phases 1–3, 5, 6; logged 4 P0s, 6 P1s, 6 P2s + Polish in `VERTICAL_SLICE_PLAN.md` §11 & reprioritized `ROADMAP.md` (`FAIL (BLOCKER)`) | `qa-playtest-lead` + `game-director` | 3 / 3 | PASS (`32` files, `201` tests) + `npm run build` | *(this commit)* | Daily soft slice reached (`3/3` units; `7` remaining for Wed–Fri) |
 
 ---
 
@@ -49,4 +49,4 @@ To ensure autonomous runs **never cut off mid-task** or leave half-written code:
 
 | ISO Week | Budget Knob (`%`) | Cap Units | Spent Units | Commits on `main` | Pushed to `origin/main`? | Executive Notes |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| `2026-W50` | 10% | 10 | 0 | 0 | — | Studio plugin, alignment (`D7–D25`), and full `main` autonomy configured (`paused`). |
+| `2026-W50` | 10% | 10 | 3 | 2 | Yes | Armed weekday daemon (`active`), ran M0 live-browser baseline audit (`FAIL (BLOCKER)` — 4 P0s surfaced before M1). |

@@ -381,6 +381,32 @@ Only after the slice ships. Use `IMPLEMENTATION_PLAN.md` Phases 7–10 and `MULT
 ## 11. BUG / FOLLOW-UP BACKLOG
 *(Executors append here. Format: `- [ ] [Phase N] short description — file:line`)*
 
+### M0 Live Browser Baseline Audit (`2026-12-08` @ `94923e7` — Verdict: `FAIL (BLOCKER)`)
+> Rubric scores: Tests/Hygiene `3/5` | Art/Pixel `3/5` | Core Loop/Persistence `1/5` | Balance/Perf `2/5` | Lore/UX `2/5`. Automated `npm run check` (32/32 files, 201/201 tests) & `npm run build` passed; live Chrome playtest exposed the following runtime bugs:
+
+**`P0 Blocker` (Must fix before `TerritorySystem` / M1 expansion):**
+- [ ] [Phase 1/5/6] **P0-1: Combat hit-registration broken for Alphas, Blight Night horde, turret bolts, fortifications & Strain Heart vessels** — `SpawnSystem.ts:122` (`Alpha` not registered in `EnemyPool`/`CombatSystem`), `BlightNightSystem.ts:271-285` (horde & `SignalAlpha` not registered in `CombatSystem`), `CombatSystem.ts:57-87` (`turretBolts` have no overlap handlers), `MainScene.ts:130` (`FortificationEntity.onEnemyStep` / `wallBody` colliders unwired), `DungeonScene.ts:365-373` (`StrainHeartBoss` vessels lack physics bodies & `registerBossTarget`), `SignalAlpha.ts:61` vs `BlightNightSystem.ts:389` (`signal_alpha_defeated` emits `{ x, y }` so `instanceof SignalAlpha` is always false and Pure Scarf-Thread never drops). (`lead-engineer`)
+- [ ] [Phase 1/4] **P0-2: Traps unplaceable in live play & split trap inventory stores** — `InputManager.ts:85-86,112-114` hardcodes `placeTrap: false` and neither `MainScene`, `DungeonScene`, nor `Player` reads `selectTrap`/`placeTrap` or spawns `VineSnare`/`GlassSpikes`/`Noisemaker`; `HudScene.ts:122` reads `profile.traps` (3/3/3) while `WeaversWatch.ts:39` & Heart-Stone restock read `TrapInventory` (1/1/1). (`lead-engineer`)
+- [ ] [Phase 6] **P0-3: Dungeon pack-room door softlock & 60-object/sec `renderDarknessLayer` memory leak** — `DungeonScene.ts:205,349-386,526-530` seals pack-room doors on entry without unsealing on room clear or adding player-door colliders, and `renderDarknessLayer()` allocates a leaked `this.add.circle(...)` every frame (~3,600 leaked objects/min). (`lead-engineer`)
+- [ ] [Phase 1] **P0-4: Save/Continue fails to hydrate player & Sparky; fresh boot enables Continue; New Voyage grants 500 free threads** — `PreloadScene.ts:73-85` writes a save before `TitleScene` runs (enabling `CONTINUE VOYAGE` with empty `localStorage`), `TitleScene.ts:146-157` calls `initializeBaseZone()` a second time (+500 threads on frame 1) without resetting `WorldState` fields, and `MainScene.ts:102-108,241-253` never hydrates `player` (`lastPos`, `scarf`, `currentMaxScarf`, `trackingArrows`, `neuralSkills`) or `spiderBot.deserialize(profile.sparky)` on Continue. (`lead-engineer`)
+
+**`P1 Major`:**
+- [ ] [Phase 1/7] **P1-1: Minimap & `MainScene` fixed UI clipped off-screen by `cameraZoom = 2`** — `MainScene.ts:138-159` (`setScrollFactor(0)` on zoomed camera pushes `Minimap` & HUD text outside viewport; move `Minimap` to `HudScene` at zoom `1.0`). (`lead-engineer` + `art-ux-director`)
+- [ ] [Phase 1/7] **P1-2: `MainScene.update()` erases one-shot `hud_prompt` toasts on the next frame** — `MainScene.ts:656-668`, `HudScene.ts:99-106` (separate persistent `[E]` interact prompts from timed toast banners). (`lead-engineer`)
+- [ ] [Phase 0/5] **P1-3: `DebugFlags.install()` never called (`F2–F6, F9` dead) & `F1` active outside `?debug=1`; debug `POS` off by margin** — `DebugFlags.ts:17-70`, `MainScene.ts`, `BlightNightSystem.ts:92-99`, `HudScene.ts:162-166` (reports `[52:52]` at `[50:50]`). (`lead-engineer`)
+- [ ] [Phase 4] **P1-4: Pack generation explosion (403 packs / 1,612 enemies on fresh `map_grid.json`)** — `WorldState.ts:207` spawns a full 4-member pack for every 1-cell Blight speck; add minimum cluster size or global pack budget. (`lead-engineer`)
+- [ ] [Phase 4/5/7] **P1-5: CEO Gameplay Cohesion Decisions (`D10–D15`) unimplemented on `main`** — Predator Burst (`D10`), Heart-Beacon forward outpost & free Tracking Arrows (`D11`), 10–15m active Panic Stun + capped offline drift + no offline Heart-Stone damage + remove Friday UTC clock (`D12`), post-Artery return-to-Hollow-Haven 3–5m Blight Night prep (`D13`), Heart-Stone scarf mending + permanent Neural Skills + `blightSurge()` on death + boss-room-only Panic Stun lock (`D14`), telegraphed 35% adaptive resistance sheen & HUD chip (`D15`). (`lead-engineer`)
+- [ ] [Phase 7.8] **P1-6: Mobile viewport (`390×844`) renders tiny `390×219px` letterboxed strip with unreadable text & no touch controls** — `main.ts:16-21`, `HudScene.ts`, `TitleScene.ts` (scheduled in M2 / Phase 7.8 per `D8`/`D23`). (`lead-engineer` + `art-ux-director`)
+
+**`P2 Minor` & `Polish`:**
+- [ ] [Phase 0/1] **P2-1: ~25+ ad-hoc event string literals & drifted balance constants outside `Events.ts` / `GameConfig.ts`** — `MainScene.ts:205`, `EnemyPool.ts:33`, `FortificationEntity.ts:31`, `SpiderBot.ts:70-75`, `Player.ts:101-104`, `BlightNightSystem.ts:56-62`. (`lead-engineer`)
+- [ ] [Phase 1/5] **P2-2: Keys `1/2/3` conflict (trap selection vs perimeter build) & sub-frame `JustDown` tap drop** — `InputManager.ts:55-57`, `MainScene.ts:459-461`. (`lead-engineer`)
+- [ ] [Phase 4.4] **P2-3: Detached Sparky shadow while looting** — `SpiderBot.ts:360-386` (`handleLootingUpdate()` never updates `this.shadow`). (`lead-engineer`)
+- [ ] [Phase 7] **P2-4: `WeaversWatch` hardcoded for `800×450` on `1280×720` canvas & Controls modal inaccuracies** — `WeaversWatch.ts:54-57`, `TitleScene.ts:199-201`. (`art-ux-director` / `lead-engineer`)
+- [ ] [Phase 7] **P2-5: Missing `/favicon.ico` causes 1 console 404 per boot** — `index.html`, `public/`. (`lead-engineer` / `art-ux-director`)
+- [ ] [Phase 2] **P2-6: Art QA cleanup (`assets/_raw/sparky/frames/preview/contact.png` stray file + `--allow-fx` flag in `qa_sheet.py`) & overworld visual clutter** — `tools/art/qa_sheet.py`, `MainScene.ts:982-1007`, `LootSystem.ts:278`, `BlightNightHorde.ts:19`. (`art-ux-director` / `lead-engineer`)
+- [ ] [Lore] **Polish-1: Minor lore copy slips** — `Player.ts:634` (`"Hero has fallen"` → `"The Weaver has fallen"`), `DungeonScene.ts:461` (`"White-Root rest shrine"` → `"White-Root sanctuary node"`), `WeaversWatch.ts:187` (labels normal `inv.threads` as `"Pure Scarf-Thread"`). (`lead-engineer`)
+
 ---
 
 ## 12. DECISION LOG

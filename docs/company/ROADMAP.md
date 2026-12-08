@@ -21,11 +21,11 @@
 
 ### M0: Live Browser Baseline Audit & Gameplay Cohesion Prep (Immediate Gate)
 - **Owner**: `qa-playtest-lead` + `lead-engineer` | **Gate**: `qa-playtest-lead`
-- **Status**: `NEXT` (CEO Decision D9 — run BEFORE building `TerritorySystem`)
+- **Status**: `IN PROGRESS` (Baseline audit complete `2026-12-08` — Verdict `FAIL (BLOCKER)`: 4 P0s & 6 P1s logged in `VERTICAL_SLICE_PLAN.md` §11; P0 stabilization next before `TerritorySystem`)
 - **Key Deliverables**:
-  - [ ] `qa-playtest-lead` full live-browser baseline audit on current `main` (`?debug=1` + clean boot) covering Phases 1–3, 5, and 6, logging any P0/P1 findings in `VERTICAL_SLICE_PLAN.md` §11.
-  - [ ] Fix any P0 baseline blockers uncovered before Phase 4 expansion.
-  - [ ] Apply CEO gameplay-cohesion updates (`D10–D15`: Predator Burst speeds, Heart-Beacon forward supply + free Tracking Arrows, 10–15 min active Panic Stun + capped offline drift, return-to-Hollow-Haven 3–5 min Blight Night prep timer, Heart-Stone scarf mending + permanent Neural Skills, telegraphed 35% adaptive resistance) cleanly alongside Phase 4/7 work.
+  - [x] `qa-playtest-lead` full live-browser baseline audit on current `main` (`?debug=1` + clean boot) covering Phases 1–3, 5, and 6, logging P0/P1/P2 findings in `VERTICAL_SLICE_PLAN.md` §11 (`2026-12-08` @ `94923e7`).
+  - [ ] Fix all 4 `P0 Blocker` baseline bugs (`P0-1` Combat hit-registration for Alphas/Horde/Turrets/Boss, `P0-2` Trap placement & unified inventory, `P0-3` Dungeon pack-room softlock & `renderDarknessLayer` leak, `P0-4` Save/Continue hydration & New Voyage reset) + Vitest regression tests, then re-verify with `qa-playtest-lead`.
+  - [ ] Fix top `P1` runtime/UX blockers (`P1-1` Minimap zoom clipping, `P1-2` Toast vs `[E]` prompt wipe, `P1-3` `DebugFlags.install()` + `F1` debug gating + `POS` offset, `P1-4` 403-pack explosion) and apply CEO gameplay-cohesion updates (`D10–D15`) cleanly alongside Phase 4/7 work.
 
 ### M1: Overworld Completion & Audit (Phase 4 Reconciliation)
 - **Owner**: `lead-engineer` + `art-ux-director` | **Gate**: `qa-playtest-lead`
@@ -72,11 +72,12 @@
 
 ---
 
-## Next Autopilot Safe-Lane Queue (Ready Once Unpaused)
+## Next Autopilot Safe-Lane Queue (Active — `2026-W50`)
 
-1. **[3 units | `qa-playtest-lead`]** Run full live-browser baseline audit on `main` (`?debug=1` + clean boot) across Phases 1–3, 5, and 6; score against `QA_RUBRIC.md` and file any P0/P1 findings before Phase 4 expansion (per D9).
-2. **[2 units | `lead-engineer`]** Audit Phase 4.1/4.2/4.4 wiring in `MainScene.ts`, reconcile `VERTICAL_SLICE_PLAN.md`, and fix any P0 baseline bugs found in Checkpoint 1.
-3. **[3 units | `lead-engineer` + `qa-playtest-lead`]** Implement `src/systems/TerritorySystem.ts` + `TerritorySystem.test.ts` (pack-clear reclamation, 90s Unravelling, capped offline drift 6–10 cells per D12, Heart-Beacon radius-3 shielding + forward supply/free Tracking Arrow recharge per D11).
-4. **[3 units | `lead-engineer` + `qa-playtest-lead`]** Wire Phase 4.5 Map Table real-cell heat zones + Sparky 300px/fog pulse (D11), plus CEO gameplay-cohesion updates (D10 Predator Burst, D12 10–15m active Panic Stun, D13 return-to-Hollow-Haven 3–5m Blight Night prep timer, D14 scarf mending + permanent Neural Skills, D15 telegraphed adaptive resistance).
-5. **[2 units | `art-ux-director`]** Produce **ART-00: Master Palette v2 (48–64 colors harmonized with `map.png`) + Style Board v2** (*HLD / Eastward / Death's Door* target) with `map.png` ×2 composite proof card in `docs/company/UX_ART_LOG.md` (`[AWAITING FEEDBACK]` gate before slow-drip sprite rebuilds per `D18–D21`).
-6. **[2 units | `marketing-storefront`]** Finalize GitHub Pages + itch.io vertical-slice storefront copy and 5-shot GIF capture brief in `docs/company/MARKETING.md` (locked per D7/INBOX-002).
+1. **[3 units | `lead-engineer`]** **M0 P0 Stabilization Batch A (`P0-1` + `P0-3`)**: Wire `CombatSystem` hit-registration for `Alpha`, `BlightNightHorde`/`SignalAlpha` (fixing `signal_alpha_defeated` Pure Scarf-Thread drop), `turretBolts`, `FortificationEntity` walls/pits, and `StrainHeartBoss` vessels; fix `DungeonScene` pack-room door unsealing/colliders and eliminate the 60-circle/sec `renderDarknessLayer()` leak — with targeted Vitest regression tests.
+2. **[3 units | `lead-engineer`]** **M0 P0 Stabilization Batch B (`P0-2` + `P0-4` + `P1-1..4`)**: Wire live trap placement (`VineSnare`/`GlassSpikes`/`Noisemaker`) with unified inventory (resolving `1/2/3` key conflict); fix fresh-boot save creation, `New Voyage` full state reset (0 free threads), and `Continue` player/Sparky hydration; move `Minimap` to `HudScene`, split timed toasts from `[E]` prompts, wire `DebugFlags.install()` (gating `F1` to `?debug=1`), cap `WorldState.generatePacks()` against 1-cell specks, fix Sparky's detached looting shadow & lore copy slips — with Vitest regression tests.
+3. **[2 units | `art-ux-director`]** Produce **ART-00: Master Palette v2 (48–64 colors harmonized with `map.png`) + Style Board v2** (*HLD / Eastward / Death's Door* target) with `map.png` ×2 composite proof card in `docs/company/UX_ART_LOG.md` (`[AWAITING FEEDBACK]` gate before slow-drip sprite rebuilds per `D18–D21`), and clean up stray `assets/_raw/sparky/frames/preview/contact.png` + favicon.
+4. **[2 units | `qa-playtest-lead`]** Re-run targeted live-browser M0 verification after P0/P1 fixes to clear `FAIL (BLOCKER)` before M1 `TerritorySystem` starts (per `D9`).
+5. **[3 units | `lead-engineer` + `qa-playtest-lead`]** Implement `src/systems/TerritorySystem.ts` + `TerritorySystem.test.ts` (pack-clear reclamation, 90s Unravelling, capped offline drift 6–10 cells per D12, Heart-Beacon radius-3 shielding + forward supply/free Tracking Arrow recharge per D11) and reconcile Phase 4.1/4.2/4.4 checkboxes in `VERTICAL_SLICE_PLAN.md`.
+6. **[3 units | `lead-engineer` + `qa-playtest-lead`]** Wire Phase 4.5 Map Table real-cell heat zones + Sparky 300px/fog pulse (D11), plus CEO gameplay-cohesion updates (D10 Predator Burst, D12 10–15m active Panic Stun & remove Friday UTC/offline Heart-Stone damage, D13 return-to-Hollow-Haven 3–5m Blight Night prep timer, D14 scarf mending + permanent Neural Skills + `blightSurge()`, D15 telegraphed adaptive resistance).
+7. **[2 units | `marketing-storefront`]** Finalize GitHub Pages + itch.io vertical-slice storefront copy and 5-shot GIF capture brief in `docs/company/MARKETING.md` (locked per D7/INBOX-002).
