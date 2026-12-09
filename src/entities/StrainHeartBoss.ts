@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { StrainHeart, BlightVessel } from '../dungeons/StrainHeart';
 import { Player } from './Player';
+import { CombatTarget } from '../systems/CombatSystem';
+import { Events } from '../config/Events';
 
 export interface BossVesselEntity {
     id: string;
@@ -87,10 +89,45 @@ export class StrainHeartBoss {
             this.heartSprite.play('strain_heart_idle');
         }
 
-        // 2. Vessels (64x64)
+        // 2. Vessels (64x64) with static Arcade physics bodies & CombatTarget interface
+        const initialVessels = this.strainHeartLogic.getVessels();
+        const firstUnbrokenIndex = initialVessels.findIndex(v => !v.isBroken);
+        this.activeVesselIndex = firstUnbrokenIndex !== -1 ? firstUnbrokenIndex : 0;
+
         for (const pos of vesselPositions) {
             const vSprite = scene.add.sprite(pos.x, pos.y, 'vessel', 0);
             vSprite.setDepth(11);
+
+            if (scene.physics?.add && typeof scene.physics.add.existing === 'function') {
+                scene.physics.add.existing(vSprite, true);
+                const body = (vSprite as any).body as Phaser.Physics.Arcade.StaticBody | undefined;
+                if (body) {
+                    if (typeof body.setSize === 'function') {
+                        body.setSize(48, 48);
+                    }
+                    if (typeof (vSprite as any).refreshBody === 'function') {
+                        (vSprite as any).refreshBody();
+                    } else if (typeof body.updateFromGameObject === 'function') {
+                        body.updateFromGameObject();
+                    }
+                }
+            }
+
+            const vesselTarget = vSprite as unknown as CombatTarget;
+            vesselTarget.id = pos.id;
+            vesselTarget.isTagged = false;
+            vesselTarget.tag = () => {
+                vesselTarget.isTagged = true;
+                this.scene.events?.emit(Events.ENEMY_TAGGED, {
+                    enemyId: pos.id,
+                    x: pos.x,
+                    y: pos.y
+                });
+            };
+            vesselTarget.takeDamage = (amount: number, _type?: string) => {
+                this.damageSpecificVessel(pos.id, amount);
+            };
+
             const hpBar = scene.add.graphics().setDepth(12);
 
             this.vesselEntities.push({
@@ -145,7 +182,7 @@ export class StrainHeartBoss {
         // 5. Minion Summons
         if (time - this.lastSummonTime >= StrainHeartBoss.SUMMON_INTERVAL_MS) {
             this.lastSummonTime = time;
-            this.scene.events.emit('boss_summon', {
+            this.scene.events.emit(Events.BOSS_SUMMON, {
                 count: 2,
                 x1: this.heartSprite.x - 80,
                 y1: this.heartSprite.y + 40,
@@ -260,6 +297,18 @@ export class StrainHeartBoss {
     }
 
     /**
+     * Routes damage to a specific vessel only if it is the currently active unbroken vessel
+     */
+    public damageSpecificVessel(vesselId: string, amount: number, now: number = Date.now()): boolean {
+        if (this.isDefeated) return false;
+        const activeVessel = this.getActiveVessel();
+        if (!activeVessel || activeVessel.id !== vesselId || activeVessel.isBroken) {
+            return false;
+        }
+        return this.takeDamage(amount, now);
+    }
+
+    /**
      * Routes damage to the currently active vessel
      */
     public takeDamage(amount: number, now: number = Date.now()): boolean {
@@ -295,7 +344,7 @@ export class StrainHeartBoss {
         const escalation = this.strainHeartLogic.getEscalationState();
 
         if (escalation.blightFogUnlocked) {
-            this.scene.events.emit('blight_fog_active');
+            this.scene.events.emit(Events.BLIGHT_FOG_ACTIVE);
         }
 
         if (this.scene.anims?.exists('strain_heart_mutate')) {
@@ -326,12 +375,25 @@ export class StrainHeartBoss {
 
             if (!vData) continue;
 
+            const isActiveTarget = !this.isDefeated && !vData.isBroken && i === this.activeVesselIndex;
+
             if (vData.isBroken) {
                 ent.sprite.setFrame(3); // broken
-            } else if (i === this.activeVesselIndex) {
+            } else if (isActiveTarget) {
                 ent.sprite.setFrame(vData.hp < vData.maxHp * 0.5 ? 2 : 1); // cracked or active
             } else {
                 ent.sprite.setFrame(0); // dormant
+            }
+
+            if (typeof ent.sprite.setActive === 'function') {
+                ent.sprite.setActive(isActiveTarget);
+            } else {
+                (ent.sprite as any).active = isActiveTarget;
+            }
+
+            const body = (ent.sprite as any).body as Phaser.Physics.Arcade.Body | Phaser.Physics.Arcade.StaticBody | undefined;
+            if (body) {
+                body.enable = isActiveTarget;
             }
         }
     }
@@ -373,10 +435,19 @@ export class StrainHeartBoss {
         this.groundTelegraphs = [];
         this.activeSpores = [];
 
-        // Clear vessel HP bars
+        // Clear vessel HP bars & disable combat bodies
         for (const ent of this.vesselEntities) {
             ent.hpBar.clear();
             ent.sprite.setFrame(3); // broken
+            if (typeof ent.sprite.setActive === 'function') {
+                ent.sprite.setActive(false);
+            } else {
+                (ent.sprite as any).active = false;
+            }
+            const body = (ent.sprite as any).body as Phaser.Physics.Arcade.Body | Phaser.Physics.Arcade.StaticBody | undefined;
+            if (body) {
+                body.enable = false;
+            }
         }
 
         if (this.scene.anims?.exists('strain_heart_death')) {
@@ -384,7 +455,7 @@ export class StrainHeartBoss {
         }
 
         this.scene.time.delayedCall(1200, () => {
-            this.scene.events.emit('boss_defeated');
+            this.scene.events.emit(Events.BOSS_DEFEATED);
         });
     }
 
@@ -394,6 +465,10 @@ export class StrainHeartBoss {
 
     public getVesselEntities(): BossVesselEntity[] {
         return this.vesselEntities;
+    }
+
+    public getVesselCombatTargets(): CombatTarget[] {
+        return this.vesselEntities.map(v => v.sprite as unknown as CombatTarget);
     }
 
     public getActiveVessel(): BlightVessel | null {

@@ -9,8 +9,11 @@ import { Player } from './Player';
  * Pre-allocates enemies and recycles them using getFirstDead().
  */
 export class EnemyPool extends Phaser.Physics.Arcade.Group {
+    private resistanceProfile: any;
+
     constructor(scene: Phaser.Scene, player: Player, resistanceProfile: any) {
         super(scene.physics.world, scene);
+        this.resistanceProfile = resistanceProfile;
 
         // Pre-allocate 100 Stalkers
         for (let i = 0; i < 100; i++) {
@@ -22,8 +25,13 @@ export class EnemyPool extends Phaser.Physics.Arcade.Group {
         }
     }
 
+    public getResistanceProfile(): any {
+        return this.resistanceProfile;
+    }
+
     public spawn(x: number, y: number, difficultyMultiplier: number) {
-        const stalker = this.getFirstDead(false) as Stalker;
+        const children = this.getChildren() as Stalker[];
+        const stalker = children.find(e => !e.active && !e.isAlpha) ?? null;
         
         if (stalker) {
             stalker.rejuvenate();

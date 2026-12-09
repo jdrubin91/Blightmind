@@ -124,7 +124,7 @@ export class ProjectileSystem {
         y: number,
         aimX: number,
         aimY: number,
-        damage: number = 6
+        damage: number = GameConfig.structures.sentryDamage
     ): ProjectileSprite | null {
         let bolt = this.turretBolts.get(x, y) as ProjectileSprite | null;
         if (!bolt) return null;

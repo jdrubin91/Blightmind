@@ -44,6 +44,11 @@ vi.mock('phaser', () => ({
                 Group: class {
                     constructor() { (this as any).children = { entries: [] }; }
                     add(item: any) { (this as any).children.entries.push(item); }
+                    remove(item: any) {
+                        const entries = (this as any).children.entries;
+                        const idx = entries.indexOf(item);
+                        if (idx !== -1) entries.splice(idx, 1);
+                    }
                     getChildren() { return (this as any).children.entries; }
                     getFirstDead() { return (this as any).children.entries.find((e: any) => !e.active); }
                 },

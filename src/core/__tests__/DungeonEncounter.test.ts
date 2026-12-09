@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { DungeonScene } from '../../scenes/DungeonScene';
 import { WorldState } from '../WorldState';
 import { DungeonGenerator } from '../../dungeons/DungeonGenerator';
+import { Events } from '../../config/Events';
+import { DamageType } from '../../types';
 
 describe('DungeonEncounter Integration (Phase 6.2 - 6.8)', () => {
     let scene: any;
@@ -38,10 +40,15 @@ describe('DungeonEncounter Integration (Phase 6.2 - 6.8)', () => {
                 play: vi.fn().mockReturnThis(),
                 destroy: vi.fn()
             })),
-            text: vi.fn().mockReturnValue({
+            text: vi.fn().mockImplementation(() => ({
                 setOrigin: vi.fn().mockReturnThis(),
-                setDepth: vi.fn().mockReturnThis()
-            }),
+                setDepth: vi.fn().mockReturnThis(),
+                setText: vi.fn().mockReturnThis(),
+                setColor: vi.fn().mockReturnThis(),
+                setVisible: vi.fn().mockReturnThis(),
+                setPosition: vi.fn().mockReturnThis(),
+                destroy: vi.fn()
+            })),
             renderTexture: vi.fn().mockReturnValue({
                 setScrollFactor: vi.fn().mockReturnThis(),
                 setDepth: vi.fn().mockReturnThis(),
@@ -239,5 +246,195 @@ describe('DungeonEncounter Integration (Phase 6.2 - 6.8)', () => {
         // Base reclaimed: Heart-Stone restored to 50 HP and fallen flag cleared
         expect(worldState.getHeartStoneHp()).toBe(50);
         expect(worldState.getIsHeartStoneFallen()).toBe(false);
+    });
+
+    it('P0-3: binds player-door colliders, seals pack room on entry, unseals on all enemies defeated, and does not re-seal on re-entry', () => {
+        const listeners = new Map<string, Function[]>();
+        scene.events = {
+            on: vi.fn((ev: string, fn: Function) => {
+                if (!listeners.has(ev)) listeners.set(ev, []);
+                listeners.get(ev)!.push(fn);
+            }),
+            emit: vi.fn((ev: string, ...args: any[]) => {
+                for (const fn of listeners.get(ev) ?? []) fn(...args);
+            })
+        };
+        scene.game = { events: { emit: vi.fn() } };
+        scene.physics.add.staticSprite = vi.fn(() => ({
+            setVisible: vi.fn(),
+            setSize: vi.fn(),
+            refreshBody: vi.fn(),
+            body: { enable: true }
+        }));
+
+        scene.init({ artery: { r: 55, c: 55 } });
+        scene.create();
+
+        const pack1Doors = scene['doorEntities'].filter((d: any) => d.roomId === 'room_pack_1');
+        expect(pack1Doors.length).toBe(2);
+
+        // Player-vs-door colliders were bound for every door
+        for (const door of pack1Doors) {
+            expect(scene.physics.add.collider).toHaveBeenCalledWith(scene.player, door.collider);
+        }
+
+        // Enter Pack Room 1 -> seals Pack Room 1 doors and spawns Alpha + Stalkers registered in EnemyPool
+        const pack1 = scene.getLayout().rooms.find((r: any) => r.id === 'room_pack_1');
+        scene.player.x = pack1.center.x;
+        scene.player.y = pack1.center.y;
+        scene['checkRoomTriggers']();
+
+        for (const door of pack1Doors) {
+            expect(door.sealed).toBe(true);
+            expect(door.collider.body.enable).toBe(true);
+        }
+
+        const trackedEnemies = scene['roomEnemies'].get('room_pack_1') as any[];
+        expect(trackedEnemies.length).toBe(pack1.packSpawns.length);
+        // Alpha is registered in EnemyPool so CombatSystem arrows/Sparky hit it
+        const alpha = trackedEnemies.find(e => e.isAlpha);
+        expect(alpha).toBeDefined();
+        expect(scene.enemies.getChildren()).toContain(alpha);
+
+        // Kill all but the last enemy -> doors stay sealed
+        for (let i = 0; i < trackedEnemies.length - 1; i++) {
+            trackedEnemies[i].takeDamage(999, DamageType.PIERCE);
+        }
+        expect(pack1Doors[0].sealed).toBe(true);
+
+        // Kill final enemy -> room cleared, doors unseal, event emitted
+        trackedEnemies[trackedEnemies.length - 1].takeDamage(999, DamageType.PIERCE);
+
+        expect(scene['clearedRoomIds'].has('room_pack_1')).toBe(true);
+        for (const door of pack1Doors) {
+            expect(door.sealed).toBe(false);
+            expect(door.collider.body.enable).toBe(false);
+        }
+        expect(scene.events.emit).toHaveBeenCalledWith(Events.DUNGEON_ROOM_CLEARED, { roomId: 'room_pack_1' });
+
+        // Leave room and re-enter -> doors must NEVER re-seal and no new enemies spawn
+        const entryRoom = scene.getLayout().rooms.find((r: any) => r.id === 'room_entry');
+        scene.player.x = entryRoom.center.x;
+        scene.player.y = entryRoom.center.y;
+        scene['checkRoomTriggers']();
+
+        scene.player.x = pack1.center.x;
+        scene.player.y = pack1.center.y;
+        scene['checkRoomTriggers']();
+
+        for (const door of pack1Doors) {
+            expect(door.sealed).toBe(false);
+            expect(door.collider.body.enable).toBe(false);
+        }
+        expect(scene['roomEnemies'].has('room_pack_1')).toBe(false);
+    });
+
+    it('P0-3: renderDarknessLayer reuses a single persistent stamp with zero per-frame add.circle allocations', () => {
+        const stamp = {
+            setVisible: vi.fn().mockReturnThis(),
+            setRadius: vi.fn().mockReturnThis(),
+            setScale: vi.fn().mockReturnThis(),
+            destroy: vi.fn()
+        };
+        const listeners = new Map<string, Function[]>();
+        scene.events = {
+            on: vi.fn((ev: string, fn: Function) => {
+                if (!listeners.has(ev)) listeners.set(ev, []);
+                listeners.get(ev)!.push(fn);
+            }),
+            emit: vi.fn((ev: string, ...args: any[]) => {
+                for (const fn of listeners.get(ev) ?? []) fn(...args);
+            })
+        };
+        scene.add.circle = vi.fn().mockReturnValue(stamp);
+
+        scene.init({ artery: { r: 55, c: 55 } });
+        scene.create();
+
+        // Created exactly once during setupDarknessLayer()
+        expect(scene.add.circle).toHaveBeenCalledTimes(1);
+
+        // Render 120 frames (2 full seconds at 60 FPS)
+        for (let f = 0; f < 120; f++) {
+            scene.player.x += 1;
+            scene['renderDarknessLayer']();
+        }
+        expect(scene.add.circle).toHaveBeenCalledTimes(1);
+        expect(scene.darknessTexture.erase).toHaveBeenCalledTimes(120);
+
+        // Trigger Blight-Fog radius shrink -> updates existing stamp radius without creating a new circle
+        scene.events.emit(Events.BLIGHT_FOG_ACTIVE);
+        scene['renderDarknessLayer']();
+        expect(scene.add.circle).toHaveBeenCalledTimes(1);
+        expect(stamp.setRadius).toHaveBeenCalledWith(90 * 2);
+
+        // Shutdown destroys stamp cleanly
+        scene.events.emit('shutdown');
+        expect(stamp.destroy).toHaveBeenCalledTimes(1);
+    });
+
+    it('P0-1: registers StrainHeartBoss vessels in CombatSystem so arrows break all 3 vessels and trigger EndingScene on 3rd artery', () => {
+        const listeners = new Map<string, Function[]>();
+        scene.events = {
+            on: vi.fn((ev: string, fn: Function) => {
+                if (!listeners.has(ev)) listeners.set(ev, []);
+                listeners.get(ev)!.push(fn);
+            }),
+            emit: vi.fn((ev: string, ...args: any[]) => {
+                for (const fn of listeners.get(ev) ?? []) fn(...args);
+            })
+        };
+        scene.physics.add.existing = vi.fn((obj: any, isStatic?: boolean) => {
+            if (isStatic || !obj.body) {
+                obj.body = { enable: true, setEnable: vi.fn(), setSize: vi.fn(), updateFromGameObject: vi.fn(), velocity: { x: 0, y: 0 } };
+            }
+        });
+
+        // Pre-purify 2 of the 3 tunnels so defeating this 3rd artery completes the run
+        const tunnels = worldState.getTunnels();
+        expect(tunnels.length).toBeGreaterThanOrEqual(3);
+        worldState.purifyArtery(tunnels[0].r, tunnels[0].c, 6);
+        worldState.purifyArtery(tunnels[1].r, tunnels[1].c, 6);
+
+        scene.init({ artery: { r: tunnels[2].r, c: tunnels[2].c } });
+        scene.create();
+
+        // Enter boss arena
+        const bossRoom = scene.getLayout().rooms.find((r: any) => r.type === 'boss_arena');
+        scene.player.x = bossRoom.center.x;
+        scene.player.y = bossRoom.center.y;
+        scene['checkRoomTriggers']();
+
+        expect(scene['bossInstance']).not.toBeNull();
+        const vesselTargets = scene['bossInstance'].getVesselCombatTargets();
+        expect(vesselTargets).toHaveLength(3);
+
+        // CombatSystem registered physics overlaps for all 3 vessels
+        for (const v of vesselTargets) {
+            expect(scene.physics.add.overlap).toHaveBeenCalledWith(
+                scene.projectileSystem.damageArrows,
+                v,
+                expect.any(Function)
+            );
+        }
+
+        // Fire arrows through CombatSystem to break all 3 vessels sequentially
+        for (let i = 0; i < 3; i++) {
+            const arrow: any = {
+                active: true,
+                arrowType: 'damage',
+                damage: 100,
+                damageType: DamageType.HOLY,
+                pierceCount: 0,
+                setActive: vi.fn(),
+                setVisible: vi.fn(),
+                body: { stop: vi.fn(), enable: true }
+            };
+            scene.combatSystem.handleArrowHitEnemy(arrow, vesselTargets[i]);
+        }
+
+        expect(scene['bossInstance'].getIsDefeated()).toBe(true);
+        expect(worldState.isPurified(tunnels[2].r, tunnels[2].c)).toBe(true);
+        expect(scene.scene.start).toHaveBeenCalledWith('EndingScene', { worldState });
     });
 });

@@ -5,6 +5,11 @@ import { HostManager } from '../HostManager';
 import { FortificationEntity } from '../../entities/FortificationEntity';
 import { SignalAlpha } from '../../entities/SignalAlpha';
 import { Wall } from '../../entities/Fortification';
+import { CombatSystem } from '../../systems/CombatSystem';
+import { ProjectileSystem } from '../../systems/ProjectileSystem';
+import { TelemetryBuffer } from '../TelemetryBuffer';
+import { Events } from '../../config/Events';
+import { DamageType } from '../../types';
 
 describe('BlightNightSystem (Phase 5)', () => {
     let mockScene: any;
@@ -181,5 +186,84 @@ describe('BlightNightSystem (Phase 5)', () => {
         expect(report).toContain('While you slept');
         expect(report).toContain('Fortifications absorbed: 8');
         expect(worldState.getHeartStoneHp()).toBe(73); // 100 - (35 - 8) = 73
+    });
+
+    it('P0-1: registers horde & SignalAlpha in CombatSystem group and drops Pure Scarf-Thread on SignalAlpha death', () => {
+        const listeners = new Map<string, Function[]>();
+        const groupEntries: any[] = [];
+        mockScene.events = {
+            on: vi.fn((ev: string, fn: Function) => {
+                if (!listeners.has(ev)) listeners.set(ev, []);
+                listeners.get(ev)!.push(fn);
+            }),
+            emit: vi.fn((ev: string, ...args: any[]) => {
+                for (const fn of listeners.get(ev) ?? []) fn(...args);
+            })
+        };
+        mockScene.physics.add.overlap = vi.fn();
+        mockScene.physics.add.group = vi.fn(() => ({
+            entries: groupEntries,
+            add: vi.fn((item: any) => groupEntries.push(item)),
+            remove: vi.fn((item: any) => {
+                const idx = groupEntries.indexOf(item);
+                if (idx !== -1) groupEntries.splice(idx, 1);
+            }),
+            getChildren: () => groupEntries,
+            get: vi.fn()
+        }));
+
+        const system = new BlightNightSystem(
+            mockScene,
+            worldState,
+            mockPlayer,
+            mockHeartStone,
+            mockLootSystem,
+            mockFortifications
+        );
+
+        const projectiles = new ProjectileSystem(mockScene);
+        const spiderBot: any = {
+            active: true,
+            x: 0,
+            y: 0,
+            checkPreLethalIntercept: vi.fn(() => false),
+            performAttack: vi.fn()
+        };
+        const combat = new CombatSystem(mockScene, mockPlayer, spiderBot, projectiles, new TelemetryBuffer({}));
+        combat.registerEnemyGroup(system.getHordeGroup());
+
+        // Wire MainScene's SIGNAL_ALPHA_DEFEATED -> system.onEnemyDefeated listener
+        mockScene.events.on(Events.SIGNAL_ALPHA_DEFEATED, (enemy: any) => {
+            system.onEnemyDefeated(enemy);
+        });
+
+        system.spawnWave();
+        const hordeGroup = system.getHordeGroup() as any;
+        expect(hordeGroup.getChildren().length).toBeGreaterThanOrEqual(5);
+
+        // Verify physics overlaps registered for damageArrows, trackingArrows, and turretBolts against hordeGroup
+        expect(mockScene.physics.add.overlap).toHaveBeenCalledWith(projectiles.damageArrows, hordeGroup, expect.any(Function));
+        expect(mockScene.physics.add.overlap).toHaveBeenCalledWith(projectiles.trackingArrows, hordeGroup, expect.any(Function));
+        expect(mockScene.physics.add.overlap).toHaveBeenCalledWith(projectiles.turretBolts, hordeGroup, expect.any(Function));
+
+        const alpha = hordeGroup.getChildren().find((e: any) => e instanceof SignalAlpha) as SignalAlpha;
+        expect(alpha).toBeDefined();
+
+        // Kill SignalAlpha via CombatSystem arrow hits
+        const arrow: any = {
+            active: true,
+            arrowType: 'damage',
+            damage: 100,
+            damageType: DamageType.HOLY,
+            pierceCount: 0,
+            setActive: vi.fn(),
+            setVisible: vi.fn(),
+            body: { stop: vi.fn(), enable: true }
+        };
+        combat.handleArrowHitEnemy(arrow, alpha as any);
+
+        // SignalAlpha emitted Events.SIGNAL_ALPHA_DEFEATED with itself (instanceof SignalAlpha) -> Pure Scarf-Thread dropped!
+        expect(mockScene.events.emit).toHaveBeenCalledWith(Events.SIGNAL_ALPHA_DEFEATED, alpha);
+        expect(mockLootSystem.spawnEnemyDrop).toHaveBeenCalledWith(alpha.x, alpha.y, true);
     });
 });

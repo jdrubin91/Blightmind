@@ -154,4 +154,65 @@ describe('CombatSystem (V2.0)', () => {
         expect(enemyNear.takeDamage).toHaveBeenCalledWith(GameConfig.sparky.zapDamage, DamageType.BLUNT);
         expect(telemetry.getTelemetryData().blunt).toBe(GameConfig.sparky.zapDamage);
     });
+
+    it('P0-1: wires turretBolts overlap in registerEnemyGroup and recycles bolt on hit', () => {
+        const { scene, combat, projectiles, telemetry } = buildMockContext();
+        const enemyGroup: any = { getChildren: () => [] };
+
+        combat.registerEnemyGroup(enemyGroup);
+
+        // Expect overlap wired for damageArrows, trackingArrows, and turretBolts
+        const overlapCalls = scene.physics.add.overlap.mock.calls;
+        const turretCall = overlapCalls.find((call: any[]) => call[0] === projectiles.turretBolts && call[1] === enemyGroup);
+        expect(turretCall).toBeDefined();
+
+        // Invoke registered overlap callback with an active turret bolt & enemy
+        const bolt: any = {
+            active: true,
+            arrowType: 'turret_bolt',
+            damage: GameConfig.structures.sentryDamage,
+            damageType: DamageType.FIRE,
+            pierceCount: 0,
+            setActive: vi.fn(function (this: any, v: boolean) { this.active = v; }),
+            setVisible: vi.fn(),
+            body: { stop: vi.fn(), enable: true }
+        };
+        const enemy: any = { active: true, takeDamage: vi.fn() };
+
+        const overlapHandler = turretCall[2];
+        overlapHandler(bolt, enemy);
+
+        expect(enemy.takeDamage).toHaveBeenCalledWith(GameConfig.structures.sentryDamage, DamageType.FIRE);
+        expect(telemetry.getTelemetryData().fire).toBe(GameConfig.structures.sentryDamage);
+        expect(bolt.active).toBe(false);
+        expect(bolt.body.enable).toBe(false);
+    });
+
+    it('P0-1: Sparky zap targets active registered boss targets and skips inactive vessels', () => {
+        const { combat, spiderBot, telemetry } = buildMockContext();
+        const dormantVessel: any = {
+            id: 'vessel-2',
+            x: 55,
+            y: 55,
+            active: false,
+            takeDamage: vi.fn()
+        };
+        const activeVessel: any = {
+            id: 'vessel-1',
+            x: 80,
+            y: 50,
+            active: true,
+            takeDamage: vi.fn()
+        };
+
+        combat.registerBossTarget(dormantVessel);
+        combat.registerBossTarget(activeVessel);
+
+        combat.update(2000, 16);
+
+        expect(dormantVessel.takeDamage).not.toHaveBeenCalled();
+        expect(activeVessel.takeDamage).toHaveBeenCalledWith(GameConfig.sparky.zapDamage, DamageType.BLUNT);
+        expect(spiderBot.performAttack).toHaveBeenCalledWith(activeVessel, 2000);
+        expect(telemetry.getTelemetryData().blunt).toBe(GameConfig.sparky.zapDamage);
+    });
 });

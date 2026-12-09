@@ -227,4 +227,45 @@ describe('SpawnSystem', () => {
 
         expect(entry.alpha!.grantedMutators).toContain('hardenedBark');
     });
+
+    it('P0-1: registers spawned Alpha in EnemyPool for CombatSystem hits and removes it on kill/despawn', () => {
+        const added: any[] = [];
+        const removed: any[] = [];
+        const poolWithGroup: any = {
+            add: vi.fn((e: any) => added.push(e)),
+            remove: vi.fn((e: any) => removed.push(e)),
+            getChildren: () => added,
+            getResistanceProfile: () => ({ pierce: 0.1 }),
+            spawn: vi.fn((x: number, y: number) => {
+                const s = new Stalker(scene, x, y, player, {});
+                s.setActive(true);
+                s.setVisible(true);
+                added.push(s);
+                return s;
+            })
+        };
+
+        const sys = new SpawnSystem(scene, ws, player, poolWithGroup, packManager, awarenessSystem);
+        sys.checkStreaming();
+
+        const pack0 = ws.getPacks()[0];
+        const entry = sys.getActivePacks().get(pack0.id)!;
+        const alpha = entry.alpha!;
+        expect(alpha).not.toBeNull();
+        expect(poolWithGroup.add).toHaveBeenCalledWith(alpha);
+        expect(alpha.getResistances()).toEqual({ pierce: 0.1 });
+
+        // Kill Alpha via takeDamage (as CombatSystem arrow/Sparky would)
+        alpha.takeDamage(999, 'pierce');
+        expect(poolWithGroup.remove).toHaveBeenCalledWith(alpha, false, false);
+        expect(entry.record.alphaAlive).toBe(false);
+
+        // Spawn another pack and despawn it -> Alpha must also be removed from pool
+        const pack1 = ws.getPacks()[1];
+        const entry1 = sys.spawnPack(pack1)!;
+        const alpha1 = entry1.alpha!;
+        expect(poolWithGroup.add).toHaveBeenCalledWith(alpha1);
+        sys.despawnPack(pack1.id);
+        expect(poolWithGroup.remove).toHaveBeenCalledWith(alpha1, false, false);
+    });
 });

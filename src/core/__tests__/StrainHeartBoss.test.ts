@@ -133,4 +133,79 @@ describe('StrainHeartBoss (Phase 6.5)', () => {
         expect(boss.getIsDefeated()).toBe(true);
         expect(mockScene.events.emit).toHaveBeenCalledWith('boss_defeated');
     });
+
+    it('P0-1: enables physics/active state only on active vessel and advances targetability across vessels', () => {
+        const physicsScene: any = {
+            ...mockScene,
+            physics: {
+                add: {
+                    existing: vi.fn((sprite: any) => {
+                        sprite.body = { enable: true, setSize: vi.fn(), updateFromGameObject: vi.fn() };
+                    })
+                }
+            }
+        };
+
+        const physicalBoss = new StrainHeartBoss(
+            physicsScene,
+            400,
+            200,
+            [
+                { id: 'vessel-1', x: 400, y: 120 },
+                { id: 'vessel-2', x: 320, y: 260 },
+                { id: 'vessel-3', x: 480, y: 260 }
+            ],
+            strainHeartLogic,
+            mockPlayer
+        );
+
+        const targets = physicalBoss.getVesselCombatTargets();
+        expect(targets).toHaveLength(3);
+        expect(physicsScene.physics.add.existing).toHaveBeenCalledTimes(3);
+
+        // Only vessel-1 is active & body-enabled initially
+        expect(targets[0].active).toBe(true);
+        expect((targets[0] as any).body.enable).toBe(true);
+        expect(targets[1].active).toBe(false);
+        expect((targets[1] as any).body.enable).toBe(false);
+        expect(targets[2].active).toBe(false);
+
+        // Hitting dormant vessel-2 does nothing
+        targets[1].takeDamage(50, 'pierce');
+        expect(strainHeartLogic.getVessels()[1].hp).toBe(100);
+
+        // Hitting active vessel-1 breaks it and activates vessel-2
+        targets[0].takeDamage(100, 'pierce');
+        expect(strainHeartLogic.getBrokenCount()).toBe(1);
+        expect(targets[0].active).toBe(false);
+        expect((targets[0] as any).body.enable).toBe(false);
+        expect(targets[1].active).toBe(true);
+        expect((targets[1] as any).body.enable).toBe(true);
+    });
+
+    it('P0-1: resumes at first unbroken persisted vessel after a checkpoint wipe', () => {
+        // Persist vessel-1 as broken before constructing boss
+        strainHeartLogic.damageVessel('vessel-1', 100);
+        const reloadedLogic = new StrainHeart(artery);
+
+        const resumedBoss = new StrainHeartBoss(
+            mockScene,
+            400,
+            200,
+            [
+                { id: 'vessel-1', x: 400, y: 120 },
+                { id: 'vessel-2', x: 320, y: 260 },
+                { id: 'vessel-3', x: 480, y: 260 }
+            ],
+            reloadedLogic,
+            mockPlayer
+        );
+
+        expect(resumedBoss.getActiveVessel()?.id).toBe('vessel-2');
+        const targets = resumedBoss.getVesselCombatTargets();
+        expect(targets[0].active).toBe(false);
+        expect(targets[1].active).toBe(true);
+        targets[1].takeDamage(40, 'pierce');
+        expect(resumedBoss.getActiveVessel()?.hp).toBe(60);
+    });
 });

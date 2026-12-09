@@ -8,6 +8,7 @@ import { Alpha } from '../entities/Alpha';
 import { PackManager, Pack } from '../core/PackManager';
 import { AwarenessSystem } from './AwarenessSystem';
 import { GameConfig } from '../config/GameConfig';
+import { Events } from '../config/Events';
 
 export interface ActivePackEntry {
     record: PackRecord;
@@ -39,6 +40,8 @@ export class SpawnSystem {
     private activePacks = new Map<string, ActivePackEntry>();
     private lastStreamCheckTime = 0;
     private static readonly STREAM_CHECK_INTERVAL_MS = 500;
+    private onStalkerDefeatedBound?: (enemy: Stalker) => void;
+    private onAlphaKilledBound?: (alpha: Alpha) => void;
 
     constructor(
         scene: Phaser.Scene,
@@ -65,13 +68,15 @@ export class SpawnSystem {
     private setupEventListeners(): void {
         if (!this.scene?.events) return;
 
-        this.scene.events.on('stalker_defeated', (enemy: Stalker) => {
+        this.onStalkerDefeatedBound = (enemy: Stalker) => {
             this.handleEnemyDefeated(enemy);
-        });
-
-        this.scene.events.on('alpha_killed', (alpha: Alpha) => {
+        };
+        this.onAlphaKilledBound = (alpha: Alpha) => {
             this.handleAlphaKilled(alpha);
-        });
+        };
+
+        this.scene.events.on(Events.STALKER_DEFEATED, this.onStalkerDefeatedBound);
+        this.scene.events.on(Events.ALPHA_KILLED, this.onAlphaKilledBound);
     }
 
     public update(time: number): void {
@@ -117,11 +122,17 @@ export class SpawnSystem {
         let alpha: Alpha | null = null;
         const members: Stalker[] = [];
 
-        // 1. Spawn Alpha if alive
+        // 1. Spawn Alpha if alive and register in EnemyPool physics group for CombatSystem hit-registration
         if (record.alphaAlive && this.worldState.canSpawnEnemy()) {
-            alpha = new Alpha(this.scene, homeX, homeY, this.player, {});
+            const resistanceProfile = typeof (this.enemyPool as any).getResistanceProfile === 'function'
+                ? (this.enemyPool as any).getResistanceProfile()
+                : {};
+            alpha = new Alpha(this.scene, homeX, homeY, this.player, resistanceProfile);
             alpha.packRecordId = record.id;
             alpha.homePosition = { x: homeX, y: homeY };
+            if (typeof (this.enemyPool as any).add === 'function') {
+                this.enemyPool.add(alpha);
+            }
             this.awarenessSystem.registerEnemy(alpha);
         }
 
@@ -195,6 +206,9 @@ export class SpawnSystem {
 
         if (entry.alpha) {
             this.awarenessSystem.unregisterEnemy(entry.alpha);
+            if (typeof (this.enemyPool as any).remove === 'function') {
+                this.enemyPool.remove(entry.alpha, false, false);
+            }
             entry.alpha.destroy();
             entry.alpha = null;
         }
@@ -232,6 +246,10 @@ export class SpawnSystem {
             this.worldState.decrementBlightPopulation(1);
             this.worldState.updatePack(entry.record);
             this.awarenessSystem.unregisterEnemy(alpha);
+            if (typeof (this.enemyPool as any).remove === 'function') {
+                this.enemyPool.remove(alpha, false, false);
+            }
+            alpha.destroy();
             this.checkPackExtinct(entry);
         }
     }
@@ -239,7 +257,7 @@ export class SpawnSystem {
     private checkPackExtinct(entry: ActivePackEntry): void {
         if (entry.record.alive <= 0 && !entry.record.alphaAlive) {
             console.log(`[SpawnSystem] Pack ${entry.record.id} cleared at [${entry.record.homeR}, ${entry.record.homeC}].`);
-            this.scene.events.emit('pack_cleared', entry.record);
+            this.scene.events.emit(Events.PACK_CLEARED, entry.record);
             this.packManager.removePack(entry.pack);
             this.activePacks.delete(entry.record.id);
         }
@@ -251,8 +269,8 @@ export class SpawnSystem {
 
     public destroy(): void {
         if (this.scene?.events) {
-            this.scene.events.off('stalker_defeated');
-            this.scene.events.off('alpha_killed');
+            this.scene.events.off(Events.STALKER_DEFEATED, this.onStalkerDefeatedBound);
+            this.scene.events.off(Events.ALPHA_KILLED, this.onAlphaKilledBound);
         }
         for (const packId of Array.from(this.activePacks.keys())) {
             this.despawnPack(packId);

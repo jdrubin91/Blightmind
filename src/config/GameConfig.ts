@@ -97,7 +97,12 @@ export const GameConfig = Object.freeze({
         pitCost: 20,
         sentryFireIntervalMs: 1000,
         sentryRangeCells: 3,
-        sentryDamage: 5
+        sentryDamage: 6,
+        spikePitDamage: 6,
+        spikePitSlowMultiplier: 0.4,
+        spikePitCooldownMs: 1000,
+        pitRootMs: 2000,
+        pitCooldownMs: 3000
     }),
     blightNight: Object.freeze({
         accelerated: true,

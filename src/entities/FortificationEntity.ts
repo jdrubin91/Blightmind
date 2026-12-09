@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { FortificationRecord } from './Fortification';
 import { ProjectileSystem } from '../systems/ProjectileSystem';
+import { GameConfig } from '../config/GameConfig';
+import { DamageType } from '../types';
 
 /**
  * FortificationEntity — Physical Overworld Structure
@@ -22,21 +24,26 @@ export class FortificationEntity {
     public baseSprite?: Phaser.GameObjects.Sprite | Phaser.GameObjects.Rectangle;
     public turretHead?: Phaser.GameObjects.Sprite;
     public wallBody?: Phaser.Physics.Arcade.Sprite;
+    public hazardBody?: Phaser.Physics.Arcade.Sprite;
 
     private lastFireTime: number = 0;
     private enemyOverlapCooldowns = new Map<string, number>();
 
-    public static readonly SENTRY_RANGE = 120; // 3 cells * 40px
-    public static readonly SENTRY_FIRE_INTERVAL_MS = 1000;
-    public static readonly SENTRY_DAMAGE = 6;
-    public static readonly SPIKE_PIT_DAMAGE = 6;
-    public static readonly PIT_ROOT_MS = 2000;
+    public static readonly SENTRY_RANGE = GameConfig.structures.sentryRangeCells * GameConfig.world.cellSize; // 3 cells * 40px = 120px
+    public static readonly SENTRY_FIRE_INTERVAL_MS = GameConfig.structures.sentryFireIntervalMs;
+    public static readonly SENTRY_DAMAGE = GameConfig.structures.sentryDamage;
+    public static readonly SPIKE_PIT_DAMAGE = GameConfig.structures.spikePitDamage;
+    public static readonly SPIKE_PIT_SLOW_MULTIPLIER = GameConfig.structures.spikePitSlowMultiplier;
+    public static readonly SPIKE_PIT_COOLDOWN_MS = GameConfig.structures.spikePitCooldownMs;
+    public static readonly PIT_ROOT_MS = GameConfig.structures.pitRootMs;
+    public static readonly PIT_COOLDOWN_MS = GameConfig.structures.pitCooldownMs;
+    public static readonly HAZARD_TRIGGER_RADIUS = 24;
 
     constructor(
         scene: Phaser.Scene,
         record: FortificationRecord,
-        cellSize: number = 40,
-        margin: number = 80
+        cellSize: number = GameConfig.world.cellSize,
+        margin: number = GameConfig.world.margin
     ) {
         this.scene = scene;
         this.record = record;
@@ -80,14 +87,22 @@ export class FortificationEntity {
     }
 
     private createPhysics(): void {
-        if (!this.scene.physics?.add) return;
+        if (!this.scene.physics?.add || typeof this.scene.physics.add.staticSprite !== 'function') return;
 
         // Walls get a static physics body that stops enemies
         if (this.record.type === 'wall') {
             const wall = this.scene.physics.add.staticSprite(this.x, this.y, 'fortifications', 8);
             wall.setVisible(false);
-            wall.setSize(38, 38);
+            if (typeof wall.setSize === 'function') wall.setSize(38, 38);
+            if (typeof wall.refreshBody === 'function') wall.refreshBody();
             this.wallBody = wall;
+        } else if (this.record.type === 'spikePit' || this.record.type === 'pit') {
+            const frame = this.record.type === 'spikePit' ? 5 : 0;
+            const hazard = this.scene.physics.add.staticSprite(this.x, this.y, 'fortifications', frame);
+            hazard.setVisible(false);
+            if (typeof hazard.setSize === 'function') hazard.setSize(36, 36);
+            if (typeof hazard.refreshBody === 'function') hazard.refreshBody();
+            this.hazardBody = hazard;
         }
     }
 
@@ -98,6 +113,19 @@ export class FortificationEntity {
         projectileSystem: ProjectileSystem
     ): void {
         if (this.record.hp <= 0) return;
+
+        // Hazard proximity trigger (complements Arcade Physics overlap for spikePit / pit)
+        if (this.record.type === 'spikePit' || this.record.type === 'pit') {
+            for (const enemy of enemies) {
+                if (!enemy?.active) continue;
+                const dist = Math.hypot(enemy.x - this.x, enemy.y - this.y);
+                if (dist <= FortificationEntity.HAZARD_TRIGGER_RADIUS) {
+                    this.onEnemyStep(enemy, time);
+                    if (this.record.hp <= 0) return;
+                }
+            }
+            return;
+        }
 
         // Sentry turret targeting & firing
         if (this.record.type === 'sentryTurret') {
@@ -149,28 +177,32 @@ export class FortificationEntity {
     }
 
     public onEnemyStep(enemy: any, now: number = Date.now()): void {
-        if (this.record.hp <= 0) return;
-        const enemyId = enemy.id || `${enemy.x}_${enemy.y}`;
-        const lastStep = this.enemyOverlapCooldowns.get(enemyId) || 0;
+        if (this.record.hp <= 0 || !enemy?.active) return;
+        const enemyId = enemy.id || `${Math.round(enemy.x)}_${Math.round(enemy.y)}`;
+        const lastStep = this.enemyOverlapCooldowns.get(enemyId);
 
         if (this.record.type === 'spikePit') {
-            if (now - lastStep >= 1000) {
+            if (lastStep === undefined || now - lastStep >= FortificationEntity.SPIKE_PIT_COOLDOWN_MS) {
                 this.enemyOverlapCooldowns.set(enemyId, now);
                 if (typeof enemy.takeDamage === 'function') {
-                    enemy.takeDamage(FortificationEntity.SPIKE_PIT_DAMAGE);
+                    enemy.takeDamage(FortificationEntity.SPIKE_PIT_DAMAGE, DamageType.PIERCE);
                 }
                 if (typeof enemy.applySpeedModifier === 'function') {
-                    enemy.applySpeedModifier(0.4);
+                    enemy.applySpeedModifier(FortificationEntity.SPIKE_PIT_SLOW_MULTIPLIER);
+                } else if (typeof enemy.applyPermanentSpeedPenalty === 'function') {
+                    enemy.applyPermanentSpeedPenalty(FortificationEntity.SPIKE_PIT_SLOW_MULTIPLIER);
                 } else if (typeof enemy.setSpeed === 'function' && typeof enemy.getSpeed === 'function') {
-                    enemy.setSpeed(enemy.getSpeed() * 0.4);
+                    enemy.setSpeed(enemy.getSpeed() * FortificationEntity.SPIKE_PIT_SLOW_MULTIPLIER);
                 }
                 this.takeDamage(2);
             }
         } else if (this.record.type === 'pit') {
-            if (now - lastStep >= 3000) {
+            if (lastStep === undefined || now - lastStep >= FortificationEntity.PIT_COOLDOWN_MS) {
                 this.enemyOverlapCooldowns.set(enemyId, now);
                 if (typeof enemy.root === 'function') {
-                    enemy.root(FortificationEntity.PIT_ROOT_MS);
+                    enemy.root(FortificationEntity.PIT_ROOT_MS, now);
+                } else if (typeof enemy.stun === 'function') {
+                    enemy.stun(FortificationEntity.PIT_ROOT_MS);
                 } else if (typeof enemy.applyStun === 'function') {
                     enemy.applyStun(FortificationEntity.PIT_ROOT_MS);
                 } else if (enemy.body && typeof enemy.body.setVelocity === 'function') {
@@ -243,6 +275,10 @@ export class FortificationEntity {
             this.wallBody.body.enable = this.record.hp > 0;
         }
 
+        if (this.hazardBody && this.hazardBody.body) {
+            this.hazardBody.body.enable = this.record.hp > 0;
+        }
+
         if (this.turretHead) {
             this.turretHead.setVisible(this.record.hp > 0);
         }
@@ -256,5 +292,6 @@ export class FortificationEntity {
         if (this.baseSprite?.destroy) this.baseSprite.destroy();
         if (this.turretHead?.destroy) this.turretHead.destroy();
         if (this.wallBody?.destroy) this.wallBody.destroy();
+        if (this.hazardBody?.destroy) this.hazardBody.destroy();
     }
 }

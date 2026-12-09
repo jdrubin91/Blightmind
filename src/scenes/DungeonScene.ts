@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { Player, NeuralSkill } from '../entities/Player';
 import { SpiderBot } from '../entities/SpiderBot';
 import { EnemyPool } from '../entities/EnemyPool';
+import { Stalker } from '../entities/Stalker';
+import { Alpha } from '../entities/Alpha';
 import { CombatEngine } from '../core/CombatEngine';
 import { InputManager } from '../core/InputManager';
 import { TelemetryBuffer } from '../core/TelemetryBuffer';
@@ -13,6 +15,7 @@ import { ProjectileSystem } from '../systems/ProjectileSystem';
 import { CombatSystem } from '../systems/CombatSystem';
 import { DungeonGenerator, DungeonLayout, DungeonTileType, DungeonRoom } from '../dungeons/DungeonGenerator';
 import { StrainHeartBoss } from '../entities/StrainHeartBoss';
+import { Events } from '../config/Events';
 import { Owner } from '../types';
 
 interface DungeonSceneInitData {
@@ -66,12 +69,16 @@ export class DungeonScene extends Phaser.Scene {
     private bossInstance: StrainHeartBoss | null = null;
 
     private darknessTexture!: Phaser.GameObjects.RenderTexture;
+    private lightMaskStamp: Phaser.GameObjects.Arc | null = null;
+    private lastLightMaskRadius: number = -1;
     private darknessAlpha: number = 0.94;
     private lightRadius: number = 140;
     private isBlightFogActive: boolean = false;
     private fogSprite: Phaser.GameObjects.TileSprite | null = null;
 
     private clearedRoomIds = new Set<string>();
+    private startedRoomIds = new Set<string>();
+    private roomEnemies = new Map<string, (Stalker | Alpha)[]>();
     private activeRoomId: string | null = null;
     private restShrineUsed: boolean = false;
     private corruptedHeartStoneHp: number = 10;
@@ -84,6 +91,25 @@ export class DungeonScene extends Phaser.Scene {
     public init(data: DungeonSceneInitData = {}) {
         this.artery = data.artery ?? data.tunnel ?? this.artery;
         this.isBaseReclaim = data.isBaseReclaim ?? false;
+
+        // Reset per-run state cleanly so subsequent artery descents start fresh
+        this.clearedRoomIds.clear();
+        this.startedRoomIds.clear();
+        this.roomEnemies.clear();
+        this.activeRoomId = null;
+        this.bossInstance = null;
+        this.doorEntities = [];
+        this.plateEntities = [];
+        this.lightMaskStamp = null;
+        this.lastLightMaskRadius = -1;
+        this.fogSprite = null;
+        this.isBlightFogActive = false;
+        this.lightRadius = 140;
+        this.restShrineUsed = false;
+        this.corruptedHeartStoneHp = 10;
+        this.corruptedHeartStoneSprite = null;
+        this.vesselRegenStartedAt = null;
+        this.activeStrainHeart = null;
 
         this.combatEngine = new CombatEngine(this);
         this.inputManager = new InputManager(this);
@@ -115,16 +141,23 @@ export class DungeonScene extends Phaser.Scene {
         this.player = new Player(this, this.spawnPoint.x, this.spawnPoint.y, this.combatEngine, this.inputManager, this.projectileSystem);
         this.spiderBot = new SpiderBot(this, this.spawnPoint.x - 30, this.spawnPoint.y + 20, this.player);
 
-        // Physics Colliders with Walls
-        if (this.wallsGroup && this.physics?.add?.collider) {
-            this.physics.add.collider(this.player, this.wallsGroup);
-            this.physics.add.collider(this.spiderBot, this.wallsGroup);
-        }
-
         // 3. Enemy Pool & Combat System
         this.enemies = new EnemyPool(this, this.player, this.telemetryBuffer.getResistanceProfile());
         this.combatSystem = new CombatSystem(this, this.player, this.spiderBot, this.projectileSystem, this.telemetryBuffer);
         this.combatSystem.registerEnemyGroup(this.enemies);
+
+        // Physics Colliders with Walls & Membrane Doors
+        if (this.physics?.add?.collider) {
+            if (this.wallsGroup) {
+                this.physics.add.collider(this.player, this.wallsGroup);
+                this.physics.add.collider(this.spiderBot, this.wallsGroup);
+                this.physics.add.collider(this.enemies, this.wallsGroup);
+            }
+            for (const door of this.doorEntities) {
+                this.physics.add.collider(this.player, door.collider);
+                this.physics.add.collider(this.enemies, door.collider);
+            }
+        }
 
         // 4. Artery / Boss encounter state
         if (!this.isBaseReclaim) {
@@ -201,15 +234,35 @@ export class DungeonScene extends Phaser.Scene {
                     wallSprite.refreshBody();
                 } else if (tileType === DungeonTileType.DOOR_SEALED || tileType === DungeonTileType.DOOR_OPEN) {
                     const isSealed = tileType === DungeonTileType.DOOR_SEALED;
+                    let matchedRoomId: string | undefined;
+                    let matchedDoorId = `door_${x}_${y}`;
+                    for (const room of this.layout.rooms) {
+                        const match = room.doors.find(d => Math.floor(d.x / TILE) === x && Math.floor(d.y / TILE) === y);
+                        if (match) {
+                            matchedRoomId = room.id;
+                            matchedDoorId = match.id;
+                            break;
+                        }
+                    }
+
                     const doorSprite = this.add.sprite(wx, wy, 'dungeon_tiles', isSealed ? 18 : 20).setDepth(3);
                     const collider = this.physics.add.staticSprite(wx, wy, 'dungeon_tiles', isSealed ? 18 : 20);
                     collider.setVisible(false);
-                    collider.body.enable = isSealed;
+                    if (typeof collider.setSize === 'function') {
+                        collider.setSize(TILE * 3, TILE);
+                    }
+                    if (typeof collider.refreshBody === 'function') {
+                        collider.refreshBody();
+                    }
+                    if (collider.body) {
+                        collider.body.enable = isSealed;
+                    }
 
                     this.doorEntities.push({
-                        id: `door_${x}_${y}`,
+                        id: matchedDoorId,
                         sprite: doorSprite,
                         collider,
+                        roomId: matchedRoomId,
                         sealed: isSealed
                     });
                 } else if (tileType === DungeonTileType.PRESSURE_PLATE) {
@@ -235,7 +288,7 @@ export class DungeonScene extends Phaser.Scene {
     }
 
     /**
-     * Darkness layer via full-screen RenderTexture with light cutout
+     * Darkness layer via full-screen RenderTexture with a single persistent light cutout stamp
      */
     private setupDarknessLayer() {
         if (!this.scale || typeof this.add?.renderTexture !== 'function') return;
@@ -244,6 +297,14 @@ export class DungeonScene extends Phaser.Scene {
         this.darknessTexture = this.add.renderTexture(0, 0, width, height);
         this.darknessTexture.setScrollFactor(0);
         this.darknessTexture.setDepth(40);
+
+        // Single reusable light-mask stamp (zero per-frame allocations)
+        if (typeof this.add?.circle === 'function') {
+            const zoom = this.cameras?.main?.zoom ?? 2;
+            const initialRadius = this.lightRadius * zoom;
+            this.lightMaskStamp = this.add.circle(0, 0, initialRadius, 0xffffff).setVisible(false);
+            this.lastLightMaskRadius = initialRadius;
+        }
 
         // Blight-Fog background layer (invisible until 2nd vessel breaks)
         if (typeof this.add?.tileSprite === 'function') {
@@ -255,18 +316,20 @@ export class DungeonScene extends Phaser.Scene {
     }
 
     private setupEventListeners() {
-        this.events.on('player_death', (data: { x: number; y: number }) => {
+        this.events.on(Events.PLAYER_DEATH, (data: { x: number; y: number }) => {
             this.handlePlayerWipe(data);
         });
 
-        this.events.on('boss_summon', (data: { count: number; x1: number; y1: number; x2: number; y2: number }) => {
+        this.events.on(Events.BOSS_SUMMON, (data: { count: number; x1: number; y1: number; x2: number; y2: number }) => {
             if (this.enemies) {
-                this.enemies.spawn(data.x1, data.y1, 1.2);
-                this.enemies.spawn(data.x2, data.y2, 1.2);
+                const s1 = this.enemies.spawn(data.x1, data.y1, 1.2);
+                const s2 = this.enemies.spawn(data.x2, data.y2, 1.2);
+                if (s1) s1.setAwarenessState('hunt');
+                if (s2) s2.setAwarenessState('hunt');
             }
         });
 
-        this.events.on('blight_fog_active', () => {
+        this.events.on(Events.BLIGHT_FOG_ACTIVE, () => {
             this.isBlightFogActive = true;
             this.lightRadius = 90;
             if (this.fogSprite) {
@@ -278,8 +341,44 @@ export class DungeonScene extends Phaser.Scene {
             }
         });
 
-        this.events.on('boss_defeated', () => {
+        this.events.on(Events.BOSS_DEFEATED, () => {
             this.handleBossVictory();
+        });
+
+        this.events.on(Events.STALKER_DEFEATED, (enemy: Stalker) => {
+            this.checkRoomClear((enemy as any)?.dungeonRoomId, enemy);
+        });
+
+        this.events.on(Events.ALPHA_KILLED, (alpha: Alpha) => {
+            if (this.enemies && typeof (this.enemies as any).remove === 'function') {
+                this.enemies.remove(alpha, false, false);
+            }
+            const roomId = (alpha as any)?.dungeonRoomId;
+            alpha.destroy();
+            this.checkRoomClear(roomId, alpha);
+        });
+
+        this.events.on('shutdown', () => {
+            if (this.lightMaskStamp) {
+                if (typeof this.lightMaskStamp.destroy === 'function') {
+                    this.lightMaskStamp.destroy();
+                }
+                this.lightMaskStamp = null;
+            }
+            this.lastLightMaskRadius = -1;
+            if (this.darknessTexture && typeof this.darknessTexture.destroy === 'function') {
+                this.darknessTexture.destroy();
+            }
+            if (this.fogSprite && typeof this.fogSprite.destroy === 'function') {
+                this.fogSprite.destroy();
+                this.fogSprite = null;
+            }
+            this.activeStrainHeart?.onEncounterExit();
+            this.bossInstance = null;
+            this.roomEnemies.clear();
+            this.startedRoomIds.clear();
+            this.clearedRoomIds.clear();
+            this.activeRoomId = null;
         });
     }
 
@@ -303,6 +402,9 @@ export class DungeonScene extends Phaser.Scene {
 
         // Check Room Triggers (Pack rooms, Boss arena, Corrupted chamber)
         this.checkRoomTriggers();
+
+        // Fail-safe check for pack room clear transitions
+        this.checkRoomClear();
 
         // Check Puzzle Room Pressure Plates
         this.updatePressurePlates();
@@ -346,21 +448,56 @@ export class DungeonScene extends Phaser.Scene {
     private onEnterRoom(room: DungeonRoom) {
         this.activeRoomId = room.id;
 
-        if (room.type === 'pack_room' && !this.clearedRoomIds.has(room.id)) {
-            // Seal entry and exit doors
+        if (room.type === 'pack_room' && !this.clearedRoomIds.has(room.id) && !this.startedRoomIds.has(room.id)) {
+            this.startedRoomIds.add(room.id);
+
+            // Seal entry and exit doors belonging to this pack room
             this.setDoorsSealed(room.id, true);
 
-            // Spawn pack enemies
+            // Spawn pack enemies (Alpha + Soot-Walkers, all registered in EnemyPool/CombatSystem)
+            const spawned: (Stalker | Alpha)[] = [];
             if (room.packSpawns && this.enemies) {
-                for (const spawn of room.packSpawns) {
-                    this.enemies.spawn(spawn.x, spawn.y, 1.2);
+                let alpha: Alpha | null = null;
+                const packMembers: Stalker[] = [];
+                const resistanceProfile = this.telemetryBuffer.getResistanceProfile();
+
+                room.packSpawns.forEach((spawn, idx) => {
+                    if (idx === 0 && room.packSpawns!.length >= 2 && !this.isBaseReclaim) {
+                        alpha = new Alpha(this, spawn.x, spawn.y, this.player, resistanceProfile);
+                        alpha.homePosition = { x: spawn.x, y: spawn.y };
+                        alpha.setAwarenessState('hunt');
+                        (alpha as any).dungeonRoomId = room.id;
+                        if (typeof (this.enemies as any).add === 'function') {
+                            this.enemies.add(alpha);
+                        }
+                        spawned.push(alpha);
+                    } else {
+                        const stalker = this.enemies.spawn(spawn.x, spawn.y, 1.2);
+                        if (stalker) {
+                            stalker.homePosition = { x: spawn.x, y: spawn.y };
+                            stalker.setAwarenessState('hunt');
+                            (stalker as any).dungeonRoomId = room.id;
+                            packMembers.push(stalker);
+                            spawned.push(stalker);
+                        }
+                    }
+                });
+
+                if (alpha) {
+                    (alpha as Alpha).setPack(packMembers);
+                    (alpha as Alpha).assignEngagementSlots();
                 }
+            }
+
+            this.roomEnemies.set(room.id, spawned);
+            if (spawned.length === 0) {
+                this.onRoomCleared(room.id);
             }
         } else if (room.type === 'boss_arena' && !this.bossInstance && !this.clearedRoomIds.has(room.id)) {
             // Seal boss arena door
             this.setDoorsSealed(room.id, true);
 
-            // Instantiate StrainHeartBoss
+            // Instantiate StrainHeartBoss and register vessels with CombatSystem
             if (room.bossHeart && room.vessels && this.activeStrainHeart) {
                 this.bossInstance = new StrainHeartBoss(
                     this,
@@ -370,13 +507,46 @@ export class DungeonScene extends Phaser.Scene {
                     this.activeStrainHeart,
                     this.player
                 );
+                if (this.combatSystem) {
+                    for (const vesselTarget of this.bossInstance.getVesselCombatTargets()) {
+                        this.combatSystem.registerBossTarget(vesselTarget);
+                    }
+                }
             }
         }
     }
 
-    private setDoorsSealed(_roomId: string, sealed: boolean) {
+    private checkRoomClear(roomId?: string, defeatedEnemy?: Stalker | Alpha): void {
+        const idsToCheck = roomId ? [roomId] : Array.from(this.roomEnemies.keys());
+        for (const id of idsToCheck) {
+            if (this.clearedRoomIds.has(id)) continue;
+            const tracked = this.roomEnemies.get(id);
+            if (!tracked) continue;
+
+            const anyAlive = tracked.some(e => e !== defeatedEnemy && e.active);
+            if (!anyAlive) {
+                this.onRoomCleared(id);
+            }
+        }
+    }
+
+    private onRoomCleared(roomId: string): void {
+        if (this.clearedRoomIds.has(roomId)) return;
+        this.clearedRoomIds.add(roomId);
+        this.roomEnemies.delete(roomId);
+        this.setDoorsSealed(roomId, false);
+
+        console.log(`[DungeonScene] Pack room ${roomId} cleared. Membrane doors unseal.`);
+        this.events?.emit(Events.DUNGEON_ROOM_CLEARED, { roomId });
+        this.game?.events?.emit?.(Events.HUD_PROMPT, 'The membrane relaxes. Passage opens.');
+        if (this.cameras?.main?.flash) {
+            this.cameras.main.flash(250, 120, 220, 255);
+        }
+    }
+
+    private setDoorsSealed(roomId: string, sealed: boolean) {
         for (const door of this.doorEntities) {
-            // Seal or open door
+            if (door.roomId && door.roomId !== roomId) continue;
             door.sealed = sealed;
             door.sprite.setFrame(sealed ? 18 : 20);
             if (door.collider.body) {
@@ -421,7 +591,7 @@ export class DungeonScene extends Phaser.Scene {
             const puzzleRoom = this.layout.rooms.find(r => r.type === 'puzzle_room');
             if (puzzleRoom) {
                 for (const door of this.doorEntities) {
-                    if (door.id.includes('puzzle') || Math.abs(door.sprite.y - puzzleRoom.y * 32) < 32) {
+                    if (door.roomId === puzzleRoom.id || door.id.includes('puzzle') || Math.abs(door.sprite.y - puzzleRoom.y * 32) < 32) {
                         door.sealed = !bothHeld;
                         door.sprite.setFrame(bothHeld ? 20 : 18);
                         if (door.collider.body) {
@@ -507,24 +677,33 @@ export class DungeonScene extends Phaser.Scene {
     }
 
     /**
-     * Renders dark shroud with circular vision hole around player and key nodes
+     * Renders dark shroud with circular vision hole around player reusing a single stamp object
      */
     private renderDarknessLayer() {
-        if (!this.darknessTexture) return;
+        if (!this.darknessTexture || !this.lightMaskStamp) return;
 
         this.darknessTexture.clear();
 
         // Dark background
         this.darknessTexture.fill(0x060309, this.darknessAlpha);
 
-        // Erase circle around player (radius 140 -> 90 during Blight-Fog)
+        // Erase circle around player (radius 140 -> 90 during Blight-Fog) without allocating per frame
         const cam = this.cameras.main;
         const screenPx = (this.player.x - cam.worldView.x) * cam.zoom;
         const screenPy = (this.player.y - cam.worldView.y) * cam.zoom;
         const scaledRadius = this.lightRadius * cam.zoom;
 
+        if (scaledRadius !== this.lastLightMaskRadius) {
+            if (typeof this.lightMaskStamp.setRadius === 'function') {
+                this.lightMaskStamp.setRadius(scaledRadius);
+            } else if (typeof this.lightMaskStamp.setScale === 'function' && this.lastLightMaskRadius > 0) {
+                this.lightMaskStamp.setScale(scaledRadius / this.lastLightMaskRadius);
+            }
+            this.lastLightMaskRadius = scaledRadius;
+        }
+
         this.darknessTexture.erase(
-            this.add.circle(0, 0, scaledRadius, 0xffffff).setVisible(false),
+            this.lightMaskStamp,
             screenPx,
             screenPy
         );
@@ -536,6 +715,9 @@ export class DungeonScene extends Phaser.Scene {
      */
     private handleBossVictory() {
         console.log('[DungeonScene] STRAIN HEART DESTROYED. Deep-Pulse severed.');
+        this.clearedRoomIds.add('room_boss');
+        this.setDoorsSealed('room_boss', false);
+        this.activeStrainHeart?.onEncounterExit();
 
         // 1. Purify Artery (Radius 6)
         const { allPurified } = this.worldState.purifyArtery(this.artery.r, this.artery.c, 6);

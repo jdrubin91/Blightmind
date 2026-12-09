@@ -11,6 +11,7 @@ import { TelemetryBuffer } from '../core/TelemetryBuffer';
 import { createFortification, FortificationType } from '../entities/Fortification';
 import { HostManager } from '../core/HostManager';
 import { GameConfig } from '../config/GameConfig';
+import { Events } from '../config/Events';
 import { ProjectileSystem } from '../systems/ProjectileSystem';
 import { CombatSystem } from '../systems/CombatSystem';
 import { SaveSystem } from '../systems/SaveSystem';
@@ -193,9 +194,12 @@ export class MainScene extends Phaser.Scene {
             this.cellSize,
             this.margin
         );
+        this.combatSystem.registerEnemyGroup(this.blightNightSystem.getHordeGroup());
+        this.fortificationEntities.forEach(entity => this.wireFortificationPhysics(entity));
+
         const offlineReport = this.blightNightSystem.checkOfflineBlightNight();
         if (offlineReport) {
-            this.game?.events?.emit?.('hud_prompt', offlineReport);
+            this.game?.events?.emit?.(Events.HUD_PROMPT, offlineReport);
         }
 
         this.setupNumberKeyBuildMode();
@@ -210,7 +214,7 @@ export class MainScene extends Phaser.Scene {
         this.renderGrid();
 
         // Resume physics when Weaver's Watch closes
-        this.game.events.on('watch_closed', () => {
+        this.game.events.on(Events.WATCH_CLOSED, () => {
             this.physics.resume();
         });
 
@@ -526,12 +530,40 @@ export class MainScene extends Phaser.Scene {
         inventory.threads -= fortification.threadCost;
         const entity = new FortificationEntity(this, record, this.cellSize, this.margin);
         this.fortificationEntities.set(`${row}_${col}`, entity);
+        this.wireFortificationPhysics(entity);
         this.blightNightSystem?.computeFlowField();
 
         console.log(`[MainScene] ${fortification.type} raised at Hollow Haven [${row}:${col}].`);
         this.cameras.main.flash(250, 180, 220, 255);
         this.renderGrid();
         return true;
+    }
+
+    private wireFortificationPhysics(entity: FortificationEntity): void {
+        if (!this.physics?.add) return;
+        const hordeGroup = this.blightNightSystem?.getHordeGroup();
+        const hasHordePhysicsGroup = Boolean(hordeGroup && 'getChildren' in hordeGroup);
+
+        if (entity.wallBody && typeof this.physics.add.collider === 'function') {
+            if (this.enemies) {
+                this.physics.add.collider(this.enemies, entity.wallBody);
+            }
+            if (hasHordePhysicsGroup) {
+                this.physics.add.collider(hordeGroup as Phaser.Physics.Arcade.Group, entity.wallBody);
+            }
+        }
+
+        if (entity.hazardBody && typeof this.physics.add.overlap === 'function') {
+            const onOverlap = (enemy: any) => {
+                entity.onEnemyStep(enemy, this.time?.now ?? Date.now());
+            };
+            if (this.enemies) {
+                this.physics.add.overlap(this.enemies, entity.hazardBody, onOverlap);
+            }
+            if (hasHordePhysicsGroup) {
+                this.physics.add.overlap(hordeGroup as Phaser.Physics.Arcade.Group, entity.hazardBody, onOverlap);
+            }
+        }
     }
 
     public tryRepairFortification(structure: { id: string; hp: number; maxHp: number; repairCost: number; type: string; r?: number; c?: number }) {
@@ -749,7 +781,7 @@ export class MainScene extends Phaser.Scene {
     }
 
     private setupCombatListeners() {
-        this.events.on('stalker_defeated', (enemy: any) => {
+        this.events.on(Events.STALKER_DEFEATED, (enemy: any) => {
             const r = Math.floor((enemy.y - this.margin) / this.cellSize);
             const c = Math.floor((enemy.x - this.margin) / this.cellSize);
             
@@ -764,23 +796,25 @@ export class MainScene extends Phaser.Scene {
             inv.threads += 5;
         });
 
-        this.events.on('player_death', (data: any) => {
+        this.events.on(Events.PLAYER_DEATH, (data: any) => {
             this.handlePlayerDeath(data.x, data.y);
         });
 
-        this.events.on('enemy_tagged', ({ enemyId }: { enemyId: string }) => {
+        this.events.on(Events.ENEMY_TAGGED, ({ enemyId }: { enemyId: string }) => {
             this.worldState.tagEnemy(enemyId);
         });
 
-        this.events.on('signal_alpha_defeated', (enemy: any) => {
+        this.events.on(Events.SIGNAL_ALPHA_DEFEATED, (enemy: any) => {
             this.blightNightSystem.onEnemyDefeated(enemy);
             const inv = this.worldState.getInventory();
-            inv.threads += 50;
+            inv.threads += GameConfig.enemies.signalAlphaBountyThreads;
             console.log('[MainScene] Pure Scarf-Thread gleams. +50 threads from Signal-Alpha bounty.');
-            this.cameras.main.flash(300, 255, 200, 100);
+            if (this.cameras?.main?.flash) {
+                this.cameras.main.flash(300, 255, 200, 100);
+            }
         });
 
-        this.events.on('pack_cleared', (packRecord: PackRecord) => {
+        this.events.on(Events.PACK_CLEARED, (packRecord: PackRecord) => {
             this.handlePackCleared(packRecord);
         });
     }

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { Stalker, StalkerMutator } from './Stalker';
+import { Events } from '../config/Events';
 
 export class Alpha extends Stalker {
     public pack: Stalker[] = [];
@@ -53,8 +54,8 @@ export class Alpha extends Stalker {
     }
 
     protected override onDeath() {
-        this.scene.events.emit('alpha_killed', this);
         this.pack.forEach(member => member.setTactical(false));
         super.onDeath();
+        this.scene?.events?.emit(Events.ALPHA_KILLED, this);
     }
 }

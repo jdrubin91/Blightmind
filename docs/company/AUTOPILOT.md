@@ -13,7 +13,7 @@ schedule_cadence: weekdays # Mon-Fri in dedicated daily-briefing conversation
 target_branch: main        # Full repo autonomy (D25): verified commits & pushes directly on main
 current_iso_week: 2026-W50
 weekly_cap_units: 10       # Derived: weekly_budget_pct (100% = 100 studio units/week)
-spent_units: 3             # Reset automatically when ISO week rolls over
+spent_units: 6             # Reset automatically when ISO week rolls over
 ```
 
 ---
@@ -41,7 +41,8 @@ To ensure autonomous runs **never cut off mid-task** or leave half-written code:
 
 | Date | Branch | Checkpoint Summary | Agents | Est / Actual Units | Verification (`npm run check`) | Commit SHA | Stop Reason |
 | :--- | :--- | :--- | :--- | :---: | :--- | :---: | :--- |
-| 2026-12-08 | `main` | M0 Live Browser Baseline Audit (`D9`) across Phases 1–3, 5, 6; logged 4 P0s, 6 P1s, 6 P2s + Polish in `VERTICAL_SLICE_PLAN.md` §11 & reprioritized `ROADMAP.md` (`FAIL (BLOCKER)`) | `qa-playtest-lead` + `game-director` | 3 / 3 | PASS (`32` files, `201` tests) + `npm run build` | *(this commit)* | Daily soft slice reached (`3/3` units; `7` remaining for Wed–Fri) |
+| 2026-12-08 | `main` | M0 Live Browser Baseline Audit (`D9`) across Phases 1–3, 5, 6; logged 4 P0s, 6 P1s, 6 P2s + Polish in `VERTICAL_SLICE_PLAN.md` §11 & reprioritized `ROADMAP.md` (`FAIL (BLOCKER)`) | `qa-playtest-lead` + `game-director` | 3 / 3 | PASS (`32` files, `201` tests) + `npm run build` | `f99397f` | Daily soft slice reached (`3/3` units; `7` remaining for Wed–Fri) |
+| 2026-12-09 | `main` | M0 P0 Stabilization Batch A (`P0-1` Combat hit-reg for Alphas/Horde/Turrets/Fortifications/Boss + `P0-3` Dungeon pack-room door unsealing & zero-alloc darkness light mask) + 14 Vitest regression tests | `lead-engineer` | 3 / 3 | PASS (`33` files, `215` tests) + `npm run build` | *(this commit)* | Daily soft slice reached (`3/3` units; `4` remaining for Thu–Fri) |
 
 ---
 
@@ -49,4 +50,4 @@ To ensure autonomous runs **never cut off mid-task** or leave half-written code:
 
 | ISO Week | Budget Knob (`%`) | Cap Units | Spent Units | Commits on `main` | Pushed to `origin/main`? | Executive Notes |
 | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| `2026-W50` | 10% | 10 | 3 | 2 | Yes | Armed weekday daemon (`active`), ran M0 live-browser baseline audit (`FAIL (BLOCKER)` — 4 P0s surfaced before M1). |
+| `2026-W50` | 10% | 10 | 6 | 3 | Yes | Armed weekday daemon (`active`), ran M0 live-browser baseline audit (`f99397f`), fixed `P0-1` & `P0-3` with +14 regression tests (`215/215` passing). |

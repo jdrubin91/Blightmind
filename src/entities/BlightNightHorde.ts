@@ -1,13 +1,21 @@
 import Phaser from 'phaser';
+import { Events } from '../config/Events';
+import { GameConfig } from '../config/GameConfig';
 
 export class BlightNightHorde extends Phaser.Physics.Arcade.Sprite {
-    public static readonly BASE_SPEED = 60;
+    public static readonly BASE_SPEED = GameConfig.enemies.hordeBaseSpeed;
     protected target: { x: number; y: number };
     private speed: number;
+    private speedMultiplier: number = 1;
     private luredTo: { x: number; y: number; until: number } | null = null;
+    private stunnedUntil: number = 0;
+    private rootedUntil: number = 0;
     public flowDirection: { x: number; y: number } | null = null;
     public lastAttackTime: number = 0;
     protected hp: number = 25;
+    public readonly isHordeUnit: boolean = true;
+    public id: string;
+    public isTagged: boolean = false;
 
     constructor(
         scene: Phaser.Scene,
@@ -19,6 +27,7 @@ export class BlightNightHorde extends Phaser.Physics.Arcade.Sprite {
         super(scene, x, y, 'stalker');
         this.target = target;
         this.speed = speed;
+        this.id = 'horde_' + Math.random().toString(36).substring(2, 9);
 
         scene.add.existing(this);
         scene.physics.add.existing(this);
@@ -41,29 +50,73 @@ export class BlightNightHorde extends Phaser.Physics.Arcade.Sprite {
         return true;
     }
 
-    public update(time: number = Date.now()) {
-        if (!this.active) return;
+    public tag(): void {
+        if (this.isTagged) return;
+        this.isTagged = true;
+        if (typeof this.setTint === 'function') {
+            this.setTint(0x88ffff);
+        }
+        this.scene?.events?.emit(Events.ENEMY_TAGGED, { enemyId: this.id, x: this.x, y: this.y });
+    }
 
-        if (this.isLured(time) && this.luredTo) {
-            const angle = Phaser.Math.Angle.Between(this.x, this.y, this.luredTo.x, this.luredTo.y);
-            this.setVelocity(Math.cos(angle) * this.speed, Math.sin(angle) * this.speed);
-        } else if (this.flowDirection && (this.flowDirection.x !== 0 || this.flowDirection.y !== 0)) {
-            this.setVelocity(this.flowDirection.x * this.speed, this.flowDirection.y * this.speed);
-        } else {
-            const angle = Phaser.Math.Angle.Between(this.x, this.y, this.target.x, this.target.y);
-            this.setVelocity(Math.cos(angle) * this.speed, Math.sin(angle) * this.speed);
+    public stun(durationMs: number, now: number = Date.now()): void {
+        this.stunnedUntil = Math.max(this.stunnedUntil, now + durationMs);
+        this.setVelocity(0, 0);
+        if (typeof this.setTint === 'function') {
+            this.setTint(0x3fb6b0);
         }
     }
 
-    public takeDamage(amount: number): number {
+    public root(durationMs: number, now: number = Date.now()): void {
+        this.rootedUntil = Math.max(this.rootedUntil, now + durationMs);
+        this.setVelocity(0, 0);
+    }
+
+    public applySpeedModifier(multiplier: number): void {
+        this.speedMultiplier = Math.min(this.speedMultiplier, Math.max(0.1, multiplier));
+    }
+
+    public setSpeed(speed: number): void {
+        this.speed = speed;
+    }
+
+    public getEffectiveSpeed(): number {
+        return this.speed * this.speedMultiplier;
+    }
+
+    public update(time: number = Date.now()) {
+        if (!this.active) return;
+
+        if (time < this.stunnedUntil || time < this.rootedUntil) {
+            this.setVelocity(0, 0);
+            return;
+        }
+
+        const effectiveSpeed = this.getEffectiveSpeed();
+        if (this.isLured(time) && this.luredTo) {
+            const angle = Phaser.Math.Angle.Between(this.x, this.y, this.luredTo.x, this.luredTo.y);
+            this.setVelocity(Math.cos(angle) * effectiveSpeed, Math.sin(angle) * effectiveSpeed);
+        } else if (this.flowDirection && (this.flowDirection.x !== 0 || this.flowDirection.y !== 0)) {
+            this.setVelocity(this.flowDirection.x * effectiveSpeed, this.flowDirection.y * effectiveSpeed);
+        } else {
+            const angle = Phaser.Math.Angle.Between(this.x, this.y, this.target.x, this.target.y);
+            this.setVelocity(Math.cos(angle) * effectiveSpeed, Math.sin(angle) * effectiveSpeed);
+        }
+    }
+
+    public takeDamage(amount: number, _type?: string): number {
         if (!this.active) return 0;
-        this.hp -= amount;
+        const armored = (this as any)._signalArmored === true;
+        const effectiveDamage = armored
+            ? Math.max(1, Math.round(amount * (1 - GameConfig.enemies.signalAlphaDamageReduction)))
+            : amount;
+        this.hp -= effectiveDamage;
         if (typeof this.setTint === 'function') {
             this.setTint(0xffffff);
             if (this.scene?.time?.delayedCall) {
                 this.scene.time.delayedCall(80, () => {
                     if (this.active && typeof this.setTint === 'function') {
-                        this.setTint(0x553322);
+                        this.setTint(this.isTagged ? 0x88ffff : 0x553322);
                     }
                 });
             }
@@ -71,8 +124,11 @@ export class BlightNightHorde extends Phaser.Physics.Arcade.Sprite {
         if (this.hp <= 0) {
             this.setActive(false);
             this.setVisible(false);
+            if (this.body && typeof (this.body as Phaser.Physics.Arcade.Body).setEnable === 'function') {
+                (this.body as Phaser.Physics.Arcade.Body).setEnable(false);
+            }
             if (this.scene?.events) {
-                this.scene.events.emit('horde_defeated', this);
+                this.scene.events.emit(Events.HORDE_DEFEATED, this);
             }
             this.destroy();
         }

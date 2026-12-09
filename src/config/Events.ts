@@ -11,8 +11,16 @@ export const Events = Object.freeze({
     STALKER_ATTACK: 'stalker_attack',
     ALPHA_KILLED: 'alpha_killed',
     SIGNAL_ALPHA_DEFEATED: 'signal_alpha_defeated',
+    HORDE_DEFEATED: 'horde_defeated',
     NEXUS_MASS_DEFEATED: 'nexus_mass_defeated',
     ENEMY_TAGGED: 'enemy_tagged',
+    PACK_CLEARED: 'pack_cleared',
+
+    // Boss & Dungeons
+    BOSS_SUMMON: 'boss_summon',
+    BLIGHT_FOG_ACTIVE: 'blight_fog_active',
+    BOSS_DEFEATED: 'boss_defeated',
+    DUNGEON_ROOM_CLEARED: 'dungeon_room_cleared',
 
     // Sparky & Companion
     PANIC_STUN: 'panic_stun',
@@ -22,6 +30,7 @@ export const Events = Object.freeze({
 
     // UI & System
     WATCH_CLOSED: 'watch_closed',
+    HUD_PROMPT: 'hud_prompt',
 
     // Noise & Stealth
     PLAYER_DODGE: 'player_dodge',

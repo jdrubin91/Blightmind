@@ -4,6 +4,7 @@ import { SpiderBot } from '../entities/SpiderBot';
 import { TelemetryBuffer } from '../core/TelemetryBuffer';
 import { ProjectileSystem, ProjectileSprite } from './ProjectileSystem';
 import { GameConfig } from '../config/GameConfig';
+import { Events } from '../config/Events';
 import { DamageType } from '../types';
 
 export interface CombatTarget extends Phaser.GameObjects.GameObject {
@@ -15,6 +16,8 @@ export interface CombatTarget extends Phaser.GameObjects.GameObject {
     isTagged?: boolean;
     tag?: () => void;
     stun?: (duration: number) => void;
+    isHordeUnit?: boolean;
+    lureTo?: (x: number, y: number, durationMs: number, now?: number) => void;
 }
 
 /**
@@ -67,6 +70,13 @@ export class CombatSystem {
                 group as any,
                 (arrow, enemy) => this.handleArrowHitEnemy(arrow as ProjectileSprite, enemy as CombatTarget)
             );
+            if (this.projectiles.turretBolts) {
+                this.scene.physics.add.overlap(
+                    this.projectiles.turretBolts,
+                    group as any,
+                    (bolt, enemy) => this.handleArrowHitEnemy(bolt as ProjectileSprite, enemy as CombatTarget)
+                );
+            }
         }
     }
 
@@ -104,7 +114,21 @@ export class CombatSystem {
                 enemy.tag();
             } else {
                 enemy.isTagged = true;
-                this.scene.events.emit('enemy_tagged', { enemyId: enemy.id ?? 'unknown', x: enemy.x, y: enemy.y });
+                this.scene.events.emit(Events.ENEMY_TAGGED, { enemyId: enemy.id ?? 'unknown', x: enemy.x, y: enemy.y });
+            }
+        }
+
+        // Blight Night kiting: striking a horde unit with Weaver arrows within 200px lures it toward Weaver
+        if (
+            enemy.active &&
+            enemy.isHordeUnit &&
+            arrow.arrowType !== 'turret_bolt' &&
+            typeof enemy.lureTo === 'function' &&
+            this.player?.active
+        ) {
+            const dist = Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y);
+            if (dist <= 200) {
+                enemy.lureTo(this.player.x, this.player.y, 4000);
             }
         }
 
@@ -149,6 +173,15 @@ export class CombatSystem {
             }
         }
 
+        for (const target of this.bossTargets) {
+            if (!target.active) continue;
+            const dist = Math.hypot(this.spiderBot.x - target.x, this.spiderBot.y - target.y);
+            if (dist < nearestDist) {
+                nearestDist = dist;
+                nearestEnemy = target;
+            }
+        }
+
         if (nearestEnemy) {
             this.lastSparkyZapTime = time;
             this.spiderBot.performAttack(nearestEnemy, time);
@@ -161,7 +194,7 @@ export class CombatSystem {
 
     private setupEventListeners(): void {
         // Panic Stun AoE
-        this.scene.events?.on('panic_stun', (data: { x: number; y: number; radius: number }) => {
+        this.scene.events?.on(Events.PANIC_STUN, (data: { x: number; y: number; radius: number }) => {
             const radius = data?.radius || GameConfig.sparky.panicStunRadius;
             for (const group of this.enemyGroups) {
                 const children = 'getChildren' in group ? (group as Phaser.Physics.Arcade.Group).getChildren() : group;
@@ -177,7 +210,7 @@ export class CombatSystem {
         });
 
         // Melee attack event
-        this.scene.events?.on('stalker_attack', (enemy: CombatTarget) => {
+        this.scene.events?.on(Events.STALKER_ATTACK, (enemy: CombatTarget) => {
             const dist = Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y);
             if (dist < 45) {
                 this.handleEnemyMeleeAttack(enemy);

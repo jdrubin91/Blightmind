@@ -9,6 +9,8 @@ import { SignalAlpha } from '../entities/SignalAlpha';
 import { LootSystem } from './LootSystem';
 import { SaveSystem } from './SaveSystem';
 import { Owner } from '../types';
+import { Events } from '../config/Events';
+import { GameConfig } from '../config/GameConfig';
 
 export interface FlowCell {
     cost: number;
@@ -50,12 +52,13 @@ export class BlightNightSystem {
     private lastWaveSpawnTime = 0;
 
     private hordeEntities: (BlightNightHorde | SignalAlpha)[] = [];
+    private hordeGroup: Phaser.Physics.Arcade.Group | null = null;
     private signalAlphas: SignalAlpha[] = [];
     private flowField: FlowCell[][] = [];
 
     public static readonly WARNING_DURATION_MS = 30000;
-    public static readonly WAVE_INTERVAL_MS = 30000;
-    public static readonly TOTAL_WAVES = 3;
+    public static readonly WAVE_INTERVAL_MS = GameConfig.blightNight.waveIntervalMs;
+    public static readonly TOTAL_WAVES = GameConfig.blightNight.waveCount;
     public static readonly HORDE_WALL_ATTACK_DAMAGE = 10;
     public static readonly HORDE_WALL_ATTACK_INTERVAL_MS = 1500;
     public static readonly HORDE_STONE_ATTACK_DAMAGE = 5;
@@ -70,8 +73,8 @@ export class BlightNightSystem {
         fortifications: Map<string, FortificationEntity>,
         hostManager?: HostManager,
         saveSystem?: SaveSystem,
-        cellSize: number = 40,
-        margin: number = 80
+        cellSize: number = GameConfig.world.cellSize,
+        margin: number = GameConfig.world.margin
     ) {
         this.scene = scene;
         this.worldState = worldState;
@@ -83,6 +86,13 @@ export class BlightNightSystem {
         this.saveSystem = saveSystem;
         this.cellSize = cellSize;
         this.margin = margin;
+
+        if (this.scene.physics?.add && typeof this.scene.physics.add.group === 'function') {
+            const candidate = this.scene.physics.add.group();
+            if (candidate && typeof (candidate as any).add === 'function' && typeof (candidate as any).getChildren === 'function') {
+                this.hordeGroup = candidate;
+            }
+        }
 
         this.initFlowField();
         this.computeFlowField();
@@ -112,7 +122,7 @@ export class BlightNightSystem {
         this.isWarning = true;
         this.warningTimeRemainingMs = BlightNightSystem.WARNING_DURATION_MS;
 
-        this.scene.game?.events?.emit?.('hud_prompt', 'The Steady Breath wavers. Blight Night approaches in 30s...');
+        this.scene.game?.events?.emit?.(Events.HUD_PROMPT, 'The Steady Breath wavers. Blight Night approaches in 30s...');
         console.log('[BlightNightSystem] Blight Night pre-warning started.');
 
         // Sky darkens
@@ -129,7 +139,7 @@ export class BlightNightSystem {
         this.lastWaveSpawnTime = Date.now();
 
         console.log('[BlightNightSystem] Blight Night has begun! The horde advances on Hollow Haven.');
-        this.scene.game?.events?.emit?.('hud_prompt', 'BLIGHT NIGHT: Defend the Heart-Stone!');
+        this.scene.game?.events?.emit?.(Events.HUD_PROMPT, 'BLIGHT NIGHT: Defend the Heart-Stone!');
 
         if (this.scene.cameras?.main) {
             this.scene.cameras.main.shake(400, 0.02);
@@ -268,8 +278,11 @@ export class BlightNightSystem {
             const sx = this.margin + spawnCell.c * this.cellSize + this.cellSize / 2 + ((i % 3) - 1) * 12;
             const sy = this.margin + spawnCell.r * this.cellSize + this.cellSize / 2 + ((i % 2) - 0.5) * 12;
 
-            const horde = new BlightNightHorde(this.scene, sx, sy, target, 60);
+            const horde = new BlightNightHorde(this.scene, sx, sy, target, BlightNightHorde.BASE_SPEED);
             this.hordeEntities.push(horde);
+            if (this.hordeGroup) {
+                this.hordeGroup.add(horde);
+            }
         }
 
         // 1-2 Signal-Alphas per wave
@@ -282,6 +295,9 @@ export class BlightNightSystem {
             const alpha = new SignalAlpha(this.scene, sx, sy, target);
             this.signalAlphas.push(alpha);
             this.hordeEntities.push(alpha);
+            if (this.hordeGroup) {
+                this.hordeGroup.add(alpha);
+            }
         }
     }
 
@@ -310,7 +326,7 @@ export class BlightNightSystem {
         if (this.isWarning) {
             this.warningTimeRemainingMs -= delta;
             const sec = Math.max(1, Math.ceil(this.warningTimeRemainingMs / 1000));
-            this.scene.game?.events?.emit?.('hud_prompt', `Blight Night falls in ${sec}s...`);
+            this.scene.game?.events?.emit?.(Events.HUD_PROMPT, `Blight Night falls in ${sec}s...`);
 
             if (this.warningTimeRemainingMs <= 0) {
                 this.startNight();
@@ -328,9 +344,19 @@ export class BlightNightSystem {
             }
         }
 
-        // 3. Filter living entities
+        // 3. Filter living entities & reset frame aura state
+        if (this.hordeGroup && typeof (this.hordeGroup as any).remove === 'function') {
+            for (const e of this.hordeEntities) {
+                if (!e.active) {
+                    this.hordeGroup.remove(e, false, false);
+                }
+            }
+        }
         this.hordeEntities = this.hordeEntities.filter(e => e.active);
         this.signalAlphas = this.signalAlphas.filter(a => a.active);
+        for (const entity of this.hordeEntities) {
+            (entity as any)._signalArmored = false;
+        }
 
         // 4. Signal-Alpha Auras (grants 30% damage reduction)
         for (const alpha of this.signalAlphas) {
@@ -338,21 +364,53 @@ export class BlightNightSystem {
         }
 
         // 5. Flow-field movement & attacks
+        const wallContactRadius = this.cellSize + 8;
         for (const enemy of this.hordeEntities) {
             const flow = this.getFlowVectorAt(enemy.x, enemy.y);
             enemy.flowDirection = flow;
             enemy.update(time);
 
-            // Attack blocking structures (10 dmg / 1.5s)
+            // Check own cell for hazards (spikePit / pit) or blocking structures
             const c = Math.floor((enemy.x - this.margin) / this.cellSize);
             const r = Math.floor((enemy.y - this.margin) / this.cellSize);
-            const structure = this.fortifications.get(`${r}_${c}`);
+            const cellStructure = this.fortifications.get(`${r}_${c}`);
 
-            if (structure && structure.record.hp > 0) {
+            if (cellStructure && cellStructure.record.hp > 0) {
+                if (cellStructure.record.type === 'spikePit' || cellStructure.record.type === 'pit') {
+                    cellStructure.onEnemyStep(enemy, time);
+                }
+            }
+
+            // Find blocking wall/turret in own cell or adjacent cell within melee contact range
+            let attackTarget: FortificationEntity | undefined =
+                cellStructure && cellStructure.record.hp > 0 && (cellStructure.record.type === 'wall' || cellStructure.record.type === 'sentryTurret')
+                    ? cellStructure
+                    : undefined;
+
+            if (!attackTarget) {
+                for (let dr = -1; dr <= 1 && !attackTarget; dr++) {
+                    for (let dc = -1; dc <= 1; dc++) {
+                        const candidate = this.fortifications.get(`${r + dr}_${c + dc}`);
+                        if (
+                            candidate &&
+                            candidate.record.hp > 0 &&
+                            candidate.record.type === 'wall' &&
+                            Math.hypot(enemy.x - candidate.x, enemy.y - candidate.y) <= wallContactRadius
+                        ) {
+                            attackTarget = candidate;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (attackTarget && attackTarget.record.hp > 0) {
                 if (now - (enemy.lastAttackTime || 0) >= BlightNightSystem.HORDE_WALL_ATTACK_INTERVAL_MS) {
                     enemy.lastAttackTime = now;
-                    structure.takeDamage(BlightNightSystem.HORDE_WALL_ATTACK_DAMAGE);
-                    this.computeFlowField();
+                    const remaining = attackTarget.takeDamage(BlightNightSystem.HORDE_WALL_ATTACK_DAMAGE);
+                    if (remaining <= 0) {
+                        this.computeFlowField();
+                    }
                 }
             }
 
@@ -386,7 +444,8 @@ export class BlightNightSystem {
     }
 
     public onEnemyDefeated(enemy: any): void {
-        if (enemy instanceof SignalAlpha) {
+        if (!enemy) return;
+        if (enemy instanceof SignalAlpha || enemy.isSignalAlpha === true) {
             // Signal-Alpha drops Pure Scarf-Thread bounty (+50)
             this.lootSystem.spawnEnemyDrop(enemy.x, enemy.y, true);
         }
@@ -405,7 +464,7 @@ export class BlightNightSystem {
         const inv = this.worldState.getInventory();
         inv.threads += 100;
 
-        this.scene.game?.events?.emit?.('hud_prompt', 'The dawn holds. Hollow Haven survives the night. (+100 Threads)');
+        this.scene.game?.events?.emit?.(Events.HUD_PROMPT, 'The dawn holds. Hollow Haven survives the night. (+100 Threads)');
         this.saveSystem?.save();
     }
 
@@ -421,7 +480,7 @@ export class BlightNightSystem {
             this.scene.cameras.main.flash(1000, 255, 255, 255);
         }
 
-        this.scene.game?.events?.emit?.('hud_prompt', 'The Heart-Stone shatters. Hollow Haven has fallen.');
+        this.scene.game?.events?.emit?.(Events.HUD_PROMPT, 'The Heart-Stone shatters. Hollow Haven has fallen.');
 
         // Respawn far away
         const respawn = this.worldState.findRespawnCellFarFromBase(30);
@@ -470,11 +529,18 @@ export class BlightNightSystem {
         return this.hordeEntities;
     }
 
+    public getHordeGroup(): Phaser.Physics.Arcade.Group | (BlightNightHorde | SignalAlpha)[] {
+        return this.hordeGroup ?? this.hordeEntities;
+    }
+
     public destroy(): void {
         for (const e of this.hordeEntities) {
             if (e.active) e.destroy();
         }
         this.hordeEntities = [];
         this.signalAlphas = [];
+        if (this.hordeGroup && typeof (this.hordeGroup as any).clear === 'function') {
+            this.hordeGroup.clear(false, false);
+        }
     }
 }
