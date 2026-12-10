@@ -3,6 +3,7 @@ import { WorldState } from '../core/WorldState';
 import { SpiderBot } from '../entities/SpiderBot';
 import { TrapCounts, TrapInventory } from '../traps/TrapInventory';
 import { NetworkManager } from '../network/NetworkManager';
+import { Events } from '../config/Events';
 
 interface WeaversWatchInitData {
     spiderBot?: SpiderBot;
@@ -27,6 +28,7 @@ export class WeaversWatch extends Phaser.Scene {
     private modeText: Phaser.GameObjects.Text | null = null;
     private heatZoneGraphics: Phaser.GameObjects.Graphics | null = null;
     private heatZoneCountText: Phaser.GameObjects.Text | null = null;
+    private trapItemTexts: Phaser.GameObjects.Text[] = [];
     private upgradeStatusTexts: Phaser.GameObjects.Text[] = [];
 
     constructor() {
@@ -36,7 +38,7 @@ export class WeaversWatch extends Phaser.Scene {
     public init(data: WeaversWatchInitData = {}) {
         this.worldState = this.registry.get('worldState');
         this.spiderBot = data.spiderBot ?? null;
-        this.trapInventory = TrapInventory.forPlayer(NetworkManager.me());
+        this.trapInventory = TrapInventory.forPlayer(NetworkManager.me(), this.worldState);
     }
 
     public create() {
@@ -77,7 +79,7 @@ export class WeaversWatch extends Phaser.Scene {
     }
 
     private closeWatch() {
-        this.game.events.emit('watch_closed');
+        this.game.events.emit(Events.WATCH_CLOSED);
         this.scene.stop('WeaversWatch');
     }
 
@@ -132,6 +134,7 @@ export class WeaversWatch extends Phaser.Scene {
     // ─── Trap Panel (color-coded availability) ────────────────────────────────
 
     private buildTrapPanel(x: number, y: number) {
+        this.trapItemTexts = [];
         const traps: TrapCounts = this.trapInventory.getCounts();
         const items: [string, number][] = [
             ['Vine-Snare', traps.vineSnare],
@@ -142,10 +145,29 @@ export class WeaversWatch extends Phaser.Scene {
         items.forEach(([name, count], i) => {
             const color = count > 0 ? '#66ffaa' : '#ff6666';
             const indicator = count > 0 ? '●' : '○';
-            this.add.text(x, y + i * 22, `${indicator} ${name}: ${count}`, {
+            const textObj = this.add.text(x, y + i * 22, `${indicator} ${name}: ${count}`, {
                 fontSize: '14px',
                 color
             }).setScrollFactor(0);
+            this.trapItemTexts.push(textObj);
+        });
+    }
+
+    private refreshTrapPanel() {
+        if (this.trapItemTexts.length < 3 || !this.trapInventory) return;
+        const traps: TrapCounts = this.trapInventory.getCounts();
+        const items: [string, number][] = [
+            ['Vine-Snare', traps.vineSnare],
+            ['Glass-Spikes', traps.glassSpikes],
+            ['Noisemaker', traps.noisemaker]
+        ];
+        items.forEach(([name, count], i) => {
+            const textObj = this.trapItemTexts[i];
+            if (!textObj) return;
+            const color = count > 0 ? '#66ffaa' : '#ff6666';
+            const indicator = count > 0 ? '●' : '○';
+            textObj.setText(`${indicator} ${name}: ${count}`);
+            textObj.setColor(color);
         });
     }
 
@@ -326,6 +348,9 @@ export class WeaversWatch extends Phaser.Scene {
                 this.heatZoneCountText.setText(`Tagged Heat Zones: ${zoneCount}`);
             }
         }
+
+        // Live trap counts
+        this.refreshTrapPanel();
 
         // Upgrade status texts
         this.upgradeStatusTexts.forEach(text => {

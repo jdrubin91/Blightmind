@@ -1,7 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import { MainScene } from '../../scenes/MainScene';
 import { WorldState } from '../WorldState';
+import { HostManager } from '../HostManager';
 import { BlightNightSystem } from '../../systems/BlightNightSystem';
+import { TrapInventory } from '../../traps/TrapInventory';
 
 describe('MainScene Regression Tests', () => {
     it('BUG FIX: should NOT deploy combat if DungeonScene is already active (Input Lockout)', () => {
@@ -98,5 +100,220 @@ describe('MainScene Regression Tests', () => {
 
         expect(mockPlayer.respawn).toHaveBeenCalledWith(expectedBaseX, expectedBaseY);
         expect(scene.cameras.main.centerOn).toHaveBeenCalledWith(expectedBaseX, expectedBaseY);
+    });
+
+    it('P0-2: perimeter build keys use Z/X/C/V and never bind 1/2/3 so trap selection has zero conflict', () => {
+        const scene = new MainScene() as any;
+        const registeredKeys: string[] = [];
+        scene.input = {
+            keyboard: {
+                on: vi.fn((event: string) => {
+                    registeredKeys.push(event);
+                })
+            }
+        };
+
+        scene['setupPerimeterBuildKeys']();
+
+        expect(registeredKeys).not.toContain('keydown-ONE');
+        expect(registeredKeys).not.toContain('keydown-TWO');
+        expect(registeredKeys).not.toContain('keydown-THREE');
+        expect(registeredKeys).not.toContain('keydown-FOUR');
+        expect(registeredKeys).toContain('keydown-Z');
+        expect(registeredKeys).toContain('keydown-X');
+        expect(registeredKeys).toContain('keydown-C');
+        expect(registeredKeys).toContain('keydown-V');
+    });
+
+    it('P0-4: Continue hydrates Player, SpiderBot, Traps, and Scarf Fragment from persisted PlayerProfile and re-syncs cleanly', () => {
+        TrapInventory.resetAll();
+
+        const worldState = new WorldState();
+        const stunTs = Date.now() - 60_000;
+        worldState.setPlayerProfile({
+            maxScarf: 120,
+            currentMaxScarf: 100,
+            scarf: 64,
+            neuralSkills: ['momentum', 'silentThread'],
+            sparky: {
+                lastStunTriggeredAt: stunTs,
+                upgrades: {
+                    legServos: 2,
+                    capacitorTweak: 1,
+                    deepScan: true
+                }
+            },
+            traps: {
+                vineSnare: 1,
+                glassSpikes: 2,
+                noisemaker: 0
+            },
+            trackingArrows: 1,
+            fragment: { x: 1850, y: 2210 },
+            lastPos: { x: 1620, y: 2340 },
+            stats: { kills: 5, deaths: 1, tunnelsPurified: 1, playTimeMs: 12000 }
+        });
+
+        const hostManager = new HostManager(worldState);
+        const scene = new MainScene() as any;
+        scene.scale = { width: 1280, height: 720 };
+        scene.registry = {
+            get: (key: string) => (key === 'worldState' ? worldState : hostManager)
+        };
+        scene.game = {
+            events: { on: vi.fn(), off: vi.fn(), emit: vi.fn() },
+            loop: { frame: 1 }
+        };
+        scene.events = { on: vi.fn(), off: vi.fn(), emit: vi.fn() };
+        scene.scene = { isActive: vi.fn(() => false), pause: vi.fn(), launch: vi.fn() };
+        scene.textures = { exists: vi.fn(() => false) };
+        scene.anims = { exists: vi.fn(() => false), create: vi.fn(), generateFrameNumbers: vi.fn(() => []) };
+        scene.input = {
+            keyboard: {
+                createCursorKeys: vi.fn(() => ({})),
+                addKeys: vi.fn(() => ({})),
+                on: vi.fn(),
+                off: vi.fn()
+            },
+            activePointer: { isDown: false, leftButtonDown: () => false },
+            gamepad: { gamepads: [] },
+            on: vi.fn()
+        };
+        scene.cameras = {
+            main: {
+                scrollX: 0,
+                scrollY: 0,
+                width: 1280,
+                height: 720,
+                setBounds: vi.fn(),
+                setZoom: vi.fn(),
+                startFollow: vi.fn(),
+                setBackgroundColor: vi.fn(),
+                flash: vi.fn(),
+                shake: vi.fn(),
+                getWorldPoint: vi.fn(() => ({ x: 0, y: 0 }))
+            }
+        };
+        scene.time = { now: 1000, addEvent: vi.fn(), delayedCall: vi.fn() };
+        scene.physics = {
+            world: { setBounds: vi.fn() },
+            add: {
+                existing: vi.fn(),
+                group: vi.fn(() => ({
+                    add: vi.fn(),
+                    remove: vi.fn(),
+                    clear: vi.fn(),
+                    get: vi.fn(),
+                    getChildren: () => []
+                })),
+                overlap: vi.fn(),
+                collider: vi.fn()
+            },
+            pause: vi.fn(),
+            resume: vi.fn()
+        };
+        const makeText = () => {
+            const obj: any = {
+                setOrigin: vi.fn(),
+                setScrollFactor: vi.fn(),
+                setDepth: vi.fn(),
+                setVisible: vi.fn(),
+                setText: vi.fn(),
+                setColor: vi.fn(),
+                destroy: vi.fn()
+            };
+            for (const k of Object.keys(obj)) obj[k].mockReturnValue(obj);
+            return obj;
+        };
+        scene.add = {
+            existing: vi.fn(),
+            image: vi.fn(() => ({
+                setDisplaySize: vi.fn().mockReturnThis(),
+                setDepth: vi.fn().mockReturnThis(),
+                setOrigin: vi.fn().mockReturnThis(),
+                setPosition: vi.fn().mockReturnThis(),
+                setTexture: vi.fn().mockReturnThis(),
+                setVisible: vi.fn().mockReturnThis(),
+                destroy: vi.fn()
+            })),
+            graphics: vi.fn(() => ({
+                setDepth: vi.fn().mockReturnThis(),
+                setScrollFactor: vi.fn().mockReturnThis(),
+                clear: vi.fn(),
+                fillStyle: vi.fn(),
+                fillRect: vi.fn(),
+                lineStyle: vi.fn(),
+                strokeRect: vi.fn(),
+                strokeCircle: vi.fn(),
+                fillCircle: vi.fn(),
+                lineBetween: vi.fn(),
+                beginPath: vi.fn(),
+                moveTo: vi.fn(),
+                lineTo: vi.fn(),
+                strokePath: vi.fn()
+            })),
+            circle: vi.fn(() => ({
+                setDepth: vi.fn().mockReturnThis(),
+                setVisible: vi.fn().mockReturnThis(),
+                setAlpha: vi.fn().mockReturnThis(),
+                destroy: vi.fn()
+            })),
+            rectangle: vi.fn(() => ({
+                setDepth: vi.fn().mockReturnThis(),
+                setOrigin: vi.fn().mockReturnThis(),
+                setVisible: vi.fn().mockReturnThis(),
+                setFillStyle: vi.fn().mockReturnThis(),
+                setStrokeStyle: vi.fn().mockReturnThis(),
+                destroy: vi.fn()
+            })),
+            text: vi.fn(() => makeText())
+        };
+
+        scene.init();
+        scene.create();
+
+        // Player hydrated from profile (NOT snapped to [50:50])
+        expect(scene.player.x).toBe(1620);
+        expect(scene.player.y).toBe(2340);
+        expect(scene.player.getBaseMaxHealth()).toBe(120);
+        expect(scene.player.getMaxHealth()).toBe(100);
+        expect(scene.player.getHealth()).toBe(64);
+        expect(scene.player.getTrackingArrows()).toBe(1);
+        expect(scene.player.hasSkill('momentum')).toBe(true);
+        expect(scene.player.hasSkill('silentThread')).toBe(true);
+
+        // SpiderBot hydrated via deserialize(profile.sparky)
+        expect(scene.spiderBot.serialize()).toEqual({
+            lastStunTriggeredAt: stunTs,
+            upgrades: { legServos: 2, capacitorTweak: 1, deepScan: true }
+        });
+        expect(scene.spiderBot.isStunReady()).toBe(false);
+
+        // Unified TrapInventory hydrated from profile.traps
+        expect(scene.getTrapSystem().getInventory().getCounts()).toEqual({
+            vineSnare: 1,
+            glassSpikes: 2,
+            noisemaker: 0
+        });
+
+        // Scarf Fragment restored
+        expect(scene.fragmentPos).toEqual({ x: 1850, y: 2210 });
+
+        // Move player, recover fragment, and verify syncProfileToWorldState captures all fields cleanly
+        scene.player.setPosition(1700, 2400);
+        scene.fragmentPos = null;
+        scene['syncProfileToWorldState']();
+
+        const synced = worldState.getPlayerProfile();
+        expect(synced.maxScarf).toBe(120);
+        expect(synced.currentMaxScarf).toBe(100);
+        expect(synced.scarf).toBe(64);
+        expect(synced.lastPos).toEqual({ x: 1700, y: 2400 });
+        expect(synced.fragment).toBeNull();
+        expect(synced.neuralSkills).toEqual(expect.arrayContaining(['momentum', 'silentThread']));
+        expect(synced.traps).toEqual({ vineSnare: 1, glassSpikes: 2, noisemaker: 0 });
+        expect(synced.sparky.lastStunTriggeredAt).toBe(stunTs);
+
+        scene.saveSystem?.destroy();
     });
 });

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { Events } from '../config/Events';
+import { GameConfig } from '../config/GameConfig';
 
 export class GlassSpikes extends Phaser.Physics.Arcade.Image {
     private triggered: boolean = false;
@@ -15,7 +16,8 @@ export class GlassSpikes extends Phaser.Physics.Arcade.Image {
     public trigger(enemy: { applyPermanentSpeedPenalty?: (multiplier: number) => void }) {
         if (this.triggered) return false;
         this.triggered = true;
-        enemy.applyPermanentSpeedPenalty?.(0.6);
+        const speedMultiplier = Math.max(0, 1 - GameConfig.traps.glassSpikesSpeedPenalty);
+        enemy.applyPermanentSpeedPenalty?.(speedMultiplier);
         this.scene?.events?.emit(Events.TRAP_TRIGGERED, { x: this.x, y: this.y });
         this.consume();
         return true;

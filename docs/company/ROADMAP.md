@@ -21,11 +21,11 @@
 
 ### M0: Live Browser Baseline Audit & Gameplay Cohesion Prep (Immediate Gate)
 - **Owner**: `qa-playtest-lead` + `lead-engineer` | **Gate**: `qa-playtest-lead`
-- **Status**: `IN PROGRESS` (Baseline audit complete `2026-12-08`; `P0-1` & `P0-3` fixed & regression-tested `2026-12-09`; `P0-2` & `P0-4` + `P1-1..4` remain before M0 re-verification)
+- **Status**: `IN PROGRESS` (Baseline audit complete `2026-12-08`; **all 4 `P0 Blocker`s fixed & regression-tested** `2026-12-09`–`2026-12-10`; `P1-1..4` polish & `qa-playtest-lead` M0 re-verification remain)
 - **Key Deliverables**:
   - [x] `qa-playtest-lead` full live-browser baseline audit on current `main` (`?debug=1` + clean boot) covering Phases 1–3, 5, and 6, logging P0/P1/P2 findings in `VERTICAL_SLICE_PLAN.md` §11 (`2026-12-08` @ `94923e7`).
-  - [x] Fix `P0-1` (Combat hit-registration for Alphas/Horde/Turrets/Fortifications/Boss) & `P0-3` (Dungeon pack-room softlock & `renderDarknessLayer` leak) + 14 Vitest regression tests (`2026-12-09`).
-  - [ ] Fix remaining `P0 Blocker` bugs (`P0-2` Trap placement & unified inventory, `P0-4` Save/Continue hydration & New Voyage reset) + Vitest regression tests.
+  - [x] Fix `P0-1` (Combat hit-registration for Alphas/Horde/Turrets/Fortifications/Boss) & `P0-3` (Dungeon pack-room softlock & `renderDarknessLayer` leak) + 14 Vitest regression tests (`2026-12-09` @ `828ab4b`).
+  - [x] Fix remaining `P0 Blocker` bugs (`P0-2` Trap placement & unified inventory, `P0-4` Save/Continue hydration & New Voyage reset) + 11 Vitest regression tests (`2026-12-10`).
   - [ ] Fix top `P1` runtime/UX blockers (`P1-1` Minimap zoom clipping, `P1-2` Toast vs `[E]` prompt wipe, `P1-3` `DebugFlags.install()` + `F1` debug gating + `POS` offset, `P1-4` 403-pack explosion), then re-verify M0 live in Chrome with `qa-playtest-lead`.
   - [ ] Apply CEO gameplay-cohesion updates (`D10–D15`) cleanly alongside Phase 4/7 work.
 
@@ -76,10 +76,9 @@
 
 ## Next Autopilot Safe-Lane Queue (Active — `2026-W50`)
 
-1. **[2 units | `lead-engineer`]** **M0 P0 Stabilization Batch B (`P0-2` + `P0-4`)**: Wire live trap placement (`VineSnare`/`GlassSpikes`/`Noisemaker`) with unified trap inventory (resolving `1/2/3` key conflict); fix fresh-boot save creation before Title, `New Voyage` full state reset (0 free threads), and `Continue` player/Sparky hydration — with targeted Vitest regression tests.
-2. **[2 units | `art-ux-director`]** Produce **ART-00: Master Palette v2 (48–64 colors harmonized with `map.png`) + Style Board v2** (*HLD / Eastward / Death's Door* target) with `map.png` ×2 composite proof card in `docs/company/UX_ART_LOG.md` (`[AWAITING FEEDBACK]` gate before slow-drip sprite rebuilds per `D18–D21`), and clean up stray `assets/_raw/sparky/frames/preview/contact.png` + favicon.
-3. **[2 units | `lead-engineer`]** **M0 P1 Runtime & UX Polish (`P1-1..4` + `P2-3`/`Polish-1`)**: Move `Minimap` to `HudScene` (zoom `1.0`), split timed toasts from `[E]` prompts, wire `DebugFlags.install()` (gating `F1` to `?debug=1` & fixing `POS` margin offset), cap `WorldState.generatePacks()` against 1-cell specks, fix Sparky's detached looting shadow & minor lore copy slips — with Vitest regression tests.
-4. **[2 units | `qa-playtest-lead`]** Re-run targeted live-browser M0 verification after P0/P1 fixes to clear `FAIL (BLOCKER)` before M1 `TerritorySystem` starts (per `D9`).
-5. **[3 units | `lead-engineer` + `qa-playtest-lead`]** Implement `src/systems/TerritorySystem.ts` + `TerritorySystem.test.ts` (pack-clear reclamation, 90s Unravelling, capped offline drift 6–10 cells per D12, Heart-Beacon radius-3 shielding + forward supply/free Tracking Arrow recharge per D11) and reconcile Phase 4.1/4.2/4.4 checkboxes in `VERTICAL_SLICE_PLAN.md`.
-6. **[3 units | `lead-engineer` + `qa-playtest-lead`]** Wire Phase 4.5 Map Table real-cell heat zones + Sparky 300px/fog pulse (D11), plus CEO gameplay-cohesion updates (D10 Predator Burst, D12 10–15m active Panic Stun & remove Friday UTC/offline Heart-Stone damage, D13 return-to-Hollow-Haven 3–5m Blight Night prep timer, D14 scarf mending + permanent Neural Skills + `blightSurge()`, D15 telegraphed adaptive resistance).
-7. **[2 units | `marketing-storefront`]** Finalize GitHub Pages + itch.io vertical-slice storefront copy and 5-shot GIF capture brief in `docs/company/MARKETING.md` (locked per D7/INBOX-002).
+1. **[2 units | `art-ux-director`]** Produce **ART-00: Master Palette v2 (48–64 colors harmonized with `map.png`) + Style Board v2** (*HLD / Eastward / Death's Door* target) with `map.png` ×2 composite proof card in `docs/company/UX_ART_LOG.md` (`[AWAITING FEEDBACK]` gate before slow-drip sprite rebuilds per `D18–D21`), and clean up stray `assets/_raw/sparky/frames/preview/contact.png` + favicon.
+2. **[2 units | `lead-engineer`]** **M0 P1 Runtime & UX Polish (`P1-1..4` + `P2-3`/`Polish-1`)**: Move `Minimap` to `HudScene` (zoom `1.0`), split timed toasts from `[E]` prompts, wire `DebugFlags.install()` (gating `F1` to `?debug=1` & fixing `POS` margin offset), cap `WorldState.generatePacks()` against 1-cell specks, fix Sparky's detached looting shadow & minor lore copy slips — with Vitest regression tests.
+3. **[2 units | `qa-playtest-lead`]** Re-run targeted live-browser M0 verification after P0/P1 fixes to clear `FAIL (BLOCKER)` before M1 `TerritorySystem` starts (per `D9`).
+4. **[3 units | `lead-engineer` + `qa-playtest-lead`]** Implement `src/systems/TerritorySystem.ts` + `TerritorySystem.test.ts` (pack-clear reclamation, 90s Unravelling, capped offline drift 6–10 cells per D12, Heart-Beacon radius-3 shielding + forward supply/free Tracking Arrow recharge per D11) and reconcile Phase 4.1/4.2/4.4 checkboxes in `VERTICAL_SLICE_PLAN.md`.
+5. **[3 units | `lead-engineer` + `qa-playtest-lead`]** Wire Phase 4.5 Map Table real-cell heat zones + Sparky 300px/fog pulse (D11), plus CEO gameplay-cohesion updates (D10 Predator Burst, D12 10–15m active Panic Stun & remove Friday UTC/offline Heart-Stone damage, D13 return-to-Hollow-Haven 3–5m Blight Night prep timer, D14 scarf mending + permanent Neural Skills + `blightSurge()`, D15 telegraphed adaptive resistance).
+6. **[2 units | `marketing-storefront`]** Finalize GitHub Pages + itch.io vertical-slice storefront copy and 5-shot GIF capture brief in `docs/company/MARKETING.md` (locked per D7/INBOX-002).

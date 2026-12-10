@@ -50,7 +50,8 @@ function defaultMockWasd() {
         switchArrow: { isDown: false },
         trap1:       { isDown: false },
         trap2:       { isDown: false },
-        trap3:       { isDown: false }
+        trap3:       { isDown: false },
+        placeTrap:   { isDown: false }
     };
 }
 
@@ -64,7 +65,7 @@ vi.mock('phaser', () => ({
                 KeyCodes: {
                     W: 87, S: 83, A: 65, D: 68,
                     F: 70, SHIFT: 16, E: 69, TAB: 9, M: 77,
-                    Q: 81, ONE: 49, TWO: 50, THREE: 51, SPACE: 32
+                    Q: 81, T: 84, ONE: 49, TWO: 50, THREE: 51, SPACE: 32
                 },
                 // JustDown returns true if the key's isDown flag is set (simplified for tests)
                 JustDown: (key: any) => key?.isDown ?? false
@@ -183,5 +184,51 @@ describe('InputManager (V1.2)', () => {
         const state = manager.poll();
 
         expect(state.drawHeld).toBe(true);
+    });
+
+    it('P0-2: reports placeTrap=true when T key is pressed and latches sub-frame taps without dropping', () => {
+        const handlers: Record<string, () => void> = {};
+        const { scene } = buildMockScene();
+        scene.input.keyboard.on = vi.fn((event: string, cb: () => void) => {
+            handlers[event] = cb;
+        });
+
+        const manager = new InputManager(scene);
+
+        // Simulate sub-frame tap of 2 and T (keydown+keyup before poll, so isDown is false)
+        handlers['keydown-TWO']?.();
+        handlers['keydown-T']?.();
+
+        const firstPoll = manager.poll();
+        expect(firstPoll.selectTrap).toBe(2);
+        expect(firstPoll.placeTrap).toBe(true);
+
+        // Next frame: latched flags are cleared (no double-fire)
+        const secondPoll = manager.poll();
+        expect(secondPoll.selectTrap).toBeNull();
+        expect(secondPoll.placeTrap).toBe(false);
+    });
+
+    it('P0-2: triggers placeTrap on Gamepad X rising edge without repeating while held', () => {
+        const { scene } = buildMockScene();
+        const pad = {
+            leftStick: { x: 0, y: 0 },
+            rightStick: { x: 0, y: 0 },
+            buttons: Array.from({ length: 16 }, () => ({ pressed: false }))
+        };
+        scene.input.gamepad.gamepads = [pad];
+
+        const manager = new InputManager(scene);
+        pad.buttons[2].pressed = true;
+
+        expect(manager.poll().placeTrap).toBe(true);
+        // Holding X on frame 2 does not spam traps
+        expect(manager.poll().placeTrap).toBe(false);
+
+        // Release and press again -> triggers once more
+        pad.buttons[2].pressed = false;
+        expect(manager.poll().placeTrap).toBe(false);
+        pad.buttons[2].pressed = true;
+        expect(manager.poll().placeTrap).toBe(true);
     });
 });

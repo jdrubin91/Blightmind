@@ -72,13 +72,9 @@ export class PreloadScene extends Phaser.Scene {
 
         const hadSave = hostManager.hasSave();
         if (!hadSave) {
-            console.log('[PreloadScene] Fresh voyage detected. Initializing map grid and base zone...');
+            console.log('[PreloadScene] Fresh voyage detected. Preparing initial world state without creating a save...');
             const mapGrid = this.cache.json.get('map_grid');
-            if (mapGrid) {
-                worldState.loadFromMapGrid(mapGrid);
-            }
-            worldState.initializeBaseZone();
-            await hostManager.initialize();
+            worldState.resetForNewVoyage(mapGrid);
         } else {
             console.log('[PreloadScene] Preserving existing saved world state and calculating offline drift...');
             await hostManager.initialize();

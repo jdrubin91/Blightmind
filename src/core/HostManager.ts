@@ -1,6 +1,7 @@
 import { WorldState } from './WorldState';
 import { Owner, TerritoryCell, WorldStateData } from '../types';
 import { FortificationType } from '../entities/Fortification';
+import { GameConfig } from '../config/GameConfig';
 
 /**
  * HostManager (Logical Source of Truth)
@@ -11,18 +12,23 @@ import { FortificationType } from '../entities/Fortification';
  */
 export class HostManager {
     private worldState: WorldState;
-    private static STORAGE_KEY = 'blightmind_world_state';
+    private static STORAGE_KEY = GameConfig.save.storageKey;
 
     constructor(worldState: WorldState) {
         this.worldState = worldState;
     }
 
     /**
-     * Boot logic: Loads the world and calculates "Offline Drift".
+     * Boot logic: Loads an existing world save and calculates "Offline Drift".
+     * If no local save exists, leaves storage untouched so fresh boots do not
+     * prematurely enable "Continue Voyage".
      */
     public async initialize(): Promise<void> {
-        this.loadState();
-        
+        const loaded = this.loadState();
+        if (!loaded) {
+            return;
+        }
+
         const now = Date.now();
         const lastSaved = this.worldState.getLastSaved();
         const elapsedMs = now - lastSaved;
@@ -35,7 +41,7 @@ export class HostManager {
             console.log(`[HostManager] Simulating ${cellsToReclaim} cells reclaimed.`);
             await this.simulateBlightSpreadAsync(cellsToReclaim);
         }
-        
+
         this.saveState();
     }
 
@@ -96,7 +102,7 @@ export class HostManager {
         return false;
     }
 
-    private loadState(): void {
+    private loadState(): boolean {
         const dataStr = localStorage.getItem(HostManager.STORAGE_KEY);
         if (dataStr) {
             try {
@@ -110,11 +116,14 @@ export class HostManager {
 
                 this.worldState.deserialize(data);
                 console.log('[HostManager] Restored existing World State.');
+                return true;
             } catch (e) {
                 console.error('[HostManager] Corruption in local storage, resetting world.', e);
+                return false;
             }
         } else {
             console.log('[HostManager] Starting fresh voyage (No local save found).');
+            return false;
         }
     }
 
@@ -153,6 +162,12 @@ export class HostManager {
 
     public hasSave(): boolean {
         return localStorage.getItem(HostManager.STORAGE_KEY) !== null;
+    }
+
+    public clearSave(): void {
+        if (typeof localStorage !== 'undefined') {
+            localStorage.removeItem(HostManager.STORAGE_KEY);
+        }
     }
 
     public saveState(): void {

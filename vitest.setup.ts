@@ -10,6 +10,7 @@ vi.mock('phaser', () => ({
                     public body: any;
                     public x: number;
                     public y: number;
+                    public depth: number = 0;
                     public anims: any;
                     constructor(scene: any, x: number = 0, y: number = 0) { 
                         this.scene = scene || { anims: { exists: vi.fn(() => false), create: vi.fn(), generateFrameNumbers: vi.fn(() => []) } };
@@ -33,6 +34,7 @@ vi.mock('phaser', () => ({
                     setBodySize() { return this; }
                     setDisplaySize() { return this; }
                     setScale() { return this; }
+                    setDepth(d: number) { this.depth = d; return this; }
                     setVelocity(x: number, y: number) {
                         this.body.velocity = { x, y };
                         return this;
@@ -108,7 +110,10 @@ vi.mock('phaser', () => ({
         },
         Input: {
             Keyboard: {
-                KeyCodes: { W: 87, A: 65, S: 83, D: 68, F: 70, SPACE: 32, E: 69, M: 77, SHIFT: 16, TAB: 9 },
+                KeyCodes: {
+                    W: 87, A: 65, S: 83, D: 68, F: 70, SPACE: 32, E: 69, M: 77,
+                    SHIFT: 16, TAB: 9, Q: 81, T: 84, ONE: 49, TWO: 50, THREE: 51
+                },
                 JustDown: (key: any) => key?.isDown ?? false
             }
         },

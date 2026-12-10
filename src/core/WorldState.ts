@@ -1,5 +1,6 @@
 import { Owner, TerritoryCell, WorldStateData, DamageTelemetry, PlayerProfile, PackRecord } from '../types';
 import { FortificationRecord } from '../entities/Fortification';
+import { GameConfig } from '../config/GameConfig';
 
 /**
  * WorldState (Data Layer)
@@ -13,9 +14,9 @@ import { FortificationRecord } from '../entities/Fortification';
  */
 export function createDefaultPlayerProfile(): PlayerProfile {
     return {
-        maxScarf: 100,
-        currentMaxScarf: 100,
-        scarf: 100,
+        maxScarf: GameConfig.player.baseMaxHealth,
+        currentMaxScarf: GameConfig.player.baseMaxHealth,
+        scarf: GameConfig.player.baseMaxHealth,
         neuralSkills: [],
         sparky: {
             lastStunTriggeredAt: 0,
@@ -26,11 +27,9 @@ export function createDefaultPlayerProfile(): PlayerProfile {
             }
         },
         traps: {
-            vineSnare: 3,
-            glassSpikes: 3,
-            noisemaker: 3
+            ...GameConfig.traps.startingCounts
         },
-        trackingArrows: 3,
+        trackingArrows: GameConfig.bow.trackingCharges,
         fragment: null,
         lastPos: null,
         stats: {
@@ -141,6 +140,7 @@ export class WorldState {
         this.totalBlightPopulation = this.packs.reduce((acc, p) => acc + (p.alphaAlive ? 1 : 0) + p.alive, 0);
 
         // Three Blight Artery tunnels
+        this.tunnels = [];
         this.tunnels.push({ r: 55, c: 55 }); // fixed test tunnel
         for (let i = 0; i < 2; i++) {
             this.tunnels.push({
@@ -248,15 +248,46 @@ export class WorldState {
     }
 
     /**
+     * Resets all WorldState data cleanly for a fresh New Voyage (0 threads,
+     * fresh PlayerProfile, empty structures/beacons/purifiedZones/arteryProgress,
+     * fresh packs & population).
+     */
+    public resetForNewVoyage(mapGrid?: string[][], worldSeed?: number): void {
+        this.lastSaved = Date.now();
+        this.inventory = { threads: 0, relics: 0 };
+        this.beacons = [];
+        this.structures = [];
+        this.tunnels = [];
+        this.purifiedZones = [];
+        this.arteryProgress = {};
+        this.telemetry = { slash: 0, pierce: 0, blunt: 0, fire: 0, holy: 0 };
+        this.heartStoneHp = 100;
+        this.isHeartStoneFallen = false;
+        this.taggedEnemyIds.clear();
+        this.tagTimestamps.clear();
+        this.tagLocations.clear();
+        this.worldAgeMs = 0;
+        this.worldSeed = worldSeed ?? (Math.floor(Math.random() * 1000000) + 1);
+        this.playerProfile = createDefaultPlayerProfile();
+
+        if (mapGrid) {
+            this.loadFromMapGrid(mapGrid);
+        } else {
+            this.initializeDefaultGrid();
+        }
+        this.initializeBaseZone();
+    }
+
+    /**
      * Initializes the central 5x5 safe area around baseCenterCell (default [50, 50])
-     * owned by HUMAN, with base fortifications placed in the core cells.
+     * owned by HUMAN without granting free capture threads.
      */
     public initializeBaseZone(): void {
         const center = Math.floor(WorldState.GRID_SIZE / 2);
         for (let r = center - 2; r <= center + 2; r++) {
             for (let c = center - 2; c <= center + 2; c++) {
                 if (r >= 0 && r < WorldState.GRID_SIZE && c >= 0 && c < WorldState.GRID_SIZE) {
-                    this.updateCell(r, c, Owner.HUMAN);
+                    this.updateCell(r, c, Owner.HUMAN, false);
                     this.discoverCell(r, c);
                 }
             }
@@ -369,11 +400,11 @@ export class WorldState {
         return (this.grid[row] && this.grid[row][col]) ? this.grid[row][col] : null;
     }
 
-    public updateCell(row: number, col: number, owner: Owner) {
+    public updateCell(row: number, col: number, owner: Owner, awardThreads: boolean = true) {
         if (this.grid[row] && this.grid[row][col]) {
             this.grid[row][col].owner = owner;
             this.grid[row][col].capturedAt = Date.now();
-            if (owner === Owner.HUMAN) this.inventory.threads += 10;
+            if (awardThreads && owner === Owner.HUMAN) this.inventory.threads += 10;
         }
     }
 

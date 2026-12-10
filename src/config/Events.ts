@@ -35,6 +35,8 @@ export const Events = Object.freeze({
     // Noise & Stealth
     PLAYER_DODGE: 'player_dodge',
     ARROW_FIRED_FULL_DRAW: 'arrow_fired_full_draw',
+    TRAP_SELECTED: 'trap_selected',
+    TRAP_PLACED: 'trap_placed',
     TRAP_TRIGGERED: 'trap_triggered',
     NOISEMAKER_PING: 'noisemaker_ping'
 });

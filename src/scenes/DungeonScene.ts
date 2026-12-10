@@ -13,10 +13,12 @@ import { BlightArtery } from '../dungeons/BlightArtery';
 import { StrainHeart } from '../dungeons/StrainHeart';
 import { ProjectileSystem } from '../systems/ProjectileSystem';
 import { CombatSystem } from '../systems/CombatSystem';
+import { TrapSystem } from '../systems/TrapSystem';
+import { TrapType } from '../traps/TrapInventory';
 import { DungeonGenerator, DungeonLayout, DungeonTileType, DungeonRoom } from '../dungeons/DungeonGenerator';
 import { StrainHeartBoss } from '../entities/StrainHeartBoss';
 import { Events } from '../config/Events';
-import { Owner } from '../types';
+import { InputState, Owner } from '../types';
 
 interface DungeonSceneInitData {
     artery?: { r: number; c: number };
@@ -61,6 +63,7 @@ export class DungeonScene extends Phaser.Scene {
     private isBaseReclaim: boolean = false;
     private projectileSystem!: ProjectileSystem;
     private combatSystem!: CombatSystem;
+    private trapSystem!: TrapSystem;
 
     private layout!: DungeonLayout;
     private wallsGroup!: Phaser.Physics.Arcade.StaticGroup;
@@ -136,15 +139,26 @@ export class DungeonScene extends Phaser.Scene {
         // 1. Build Dungeon Tilemap and Walls
         this.buildDungeonWorld();
 
-        // 2. Systems & Entities
+        // 2. Systems & Entities (hydrated from persisted PlayerProfile)
+        const profile = this.worldState?.getPlayerProfile();
         this.projectileSystem = new ProjectileSystem(this);
         this.player = new Player(this, this.spawnPoint.x, this.spawnPoint.y, this.combatEngine, this.inputManager, this.projectileSystem);
+        if (profile) {
+            this.player.hydrateFromProfile(profile);
+        }
         this.spiderBot = new SpiderBot(this, this.spawnPoint.x - 30, this.spawnPoint.y + 20, this.player);
+        if (profile?.sparky) {
+            this.spiderBot.deserialize(profile.sparky);
+        }
 
-        // 3. Enemy Pool & Combat System
+        // 3. Enemy Pool, Combat System & Trap System (no restock in dungeon mode)
         this.enemies = new EnemyPool(this, this.player, this.telemetryBuffer.getResistanceProfile());
         this.combatSystem = new CombatSystem(this, this.player, this.spiderBot, this.projectileSystem, this.telemetryBuffer);
         this.combatSystem.registerEnemyGroup(this.enemies);
+        if (this.worldState) {
+            this.trapSystem = new TrapSystem(this, this.worldState, this.player, { isDungeonMode: true });
+            this.trapSystem.registerEnemyGroup(this.enemies);
+        }
 
         // Physics Colliders with Walls & Membrane Doors
         if (this.physics?.add?.collider) {
@@ -374,6 +388,7 @@ export class DungeonScene extends Phaser.Scene {
                 this.fogSprite = null;
             }
             this.activeStrainHeart?.onEncounterExit();
+            this.trapSystem?.destroy();
             this.bossInstance = null;
             this.roomEnemies.clear();
             this.startedRoomIds.clear();
@@ -385,7 +400,11 @@ export class DungeonScene extends Phaser.Scene {
     public update(time: number, delta: number) {
         if (!this.player || !this.player.active) return;
 
-        this.player.update();
+        const input = this.inputManager.poll();
+        this.trapSystem?.handleInput(input, time);
+        this.trapSystem?.update(time);
+
+        this.player.update(input);
         this.spiderBot?.update(time, delta);
         this.combatSystem?.update(time, delta);
 
@@ -410,7 +429,7 @@ export class DungeonScene extends Phaser.Scene {
         this.updatePressurePlates();
 
         // Check Interactive Keypresses (Vents, Rest Shrine, Sparky Plate command)
-        this.handleInteractions();
+        this.handleInteractions(input);
 
         // Update Darkness Layer Visuals
         this.renderDarknessLayer();
@@ -606,8 +625,8 @@ export class DungeonScene extends Phaser.Scene {
     /**
      * Contextual interactions on key E (Vents, Shrine, Sparky Plate command, Portal)
      */
-    private handleInteractions() {
-        const input = this.inputManager.poll();
+    private handleInteractions(inputState?: InputState) {
+        const input = inputState ?? this.inputManager.poll();
         if (!input.interact) return;
 
         const px = this.player.x;
@@ -794,12 +813,32 @@ export class DungeonScene extends Phaser.Scene {
     }
 
     private returnToOverworld(isWipe: boolean, wipeX?: number, wipeY?: number) {
+        const profile = this.worldState?.getPlayerProfile();
+        if (profile && this.player) {
+            profile.maxScarf = this.player.getBaseMaxHealth();
+            profile.currentMaxScarf = this.player.getMaxHealth();
+            profile.scarf = this.player.getHealth();
+            profile.trackingArrows = this.player.getTrackingArrows();
+            profile.neuralSkills = Array.from(this.player.neuralSkills);
+            if (this.spiderBot) {
+                profile.sparky = this.spiderBot.serialize();
+            }
+            this.worldState.setPlayerProfile(profile);
+        }
         this.scene.stop('DungeonScene');
         this.scene.resume('MainScene');
         const mainScene = this.scene.get('MainScene') as any;
         if (mainScene?.syncPlayer) {
             mainScene.syncPlayer(wipeX ?? this.player?.x ?? 400, wipeY ?? this.player?.y ?? 300, isWipe);
         }
+    }
+
+    public getSelectedTrap(): TrapType {
+        return this.trapSystem ? this.trapSystem.getSelectedTrap() : 'vineSnare';
+    }
+
+    public getTrapSystem(): TrapSystem | undefined {
+        return this.trapSystem;
     }
 
     public getDungeonSession() {

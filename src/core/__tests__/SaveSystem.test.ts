@@ -2,7 +2,11 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { WorldState } from '../WorldState';
 import { HostManager } from '../HostManager';
 import { SaveSystem } from '../../systems/SaveSystem';
+import { PreloadScene } from '../../scenes/PreloadScene';
+import { TitleScene } from '../../scenes/TitleScene';
+import { Wall } from '../../entities/Fortification';
 import { Owner, PlayerProfile } from '../../types';
+import { GameConfig } from '../../config/GameConfig';
 
 describe('SaveSystem & Persistence (Phase 1.1 / B3)', () => {
     let mockStorage: Record<string, string> = {};
@@ -162,5 +166,134 @@ describe('SaveSystem & Persistence (Phase 1.1 / B3)', () => {
 
         saveSystem.destroy();
         vi.useRealTimers();
+    });
+
+    it('P0-4: fresh boot with empty localStorage does NOT create a save (hasSave === false and TitleScene disables Continue)', async () => {
+        const worldState = new WorldState();
+        const hostManager = new HostManager(worldState);
+
+        expect(hostManager.hasSave()).toBe(false);
+
+        // Even calling HostManager.initialize() directly on empty storage does not fabricate a save
+        await hostManager.initialize();
+        expect(hostManager.hasSave()).toBe(false);
+
+        // Run PreloadScene.create() with empty localStorage
+        const preload = new PreloadScene() as any;
+        preload.registry = {
+            get: (key: string) => key === 'worldState' ? worldState : hostManager
+        };
+        preload.cache = { json: { get: vi.fn(() => null) } };
+        preload.textures = { exists: vi.fn(() => true) };
+        preload.anims = { exists: vi.fn(() => true) };
+        preload.scene = { start: vi.fn() };
+
+        await preload.create();
+
+        expect(hostManager.hasSave()).toBe(false);
+        expect(worldState.getInventory().threads).toBe(0);
+        expect(preload.scene.start).toHaveBeenCalledWith('TitleScene');
+
+        // Verify TitleScene detects hasSave === false and leaves CONTINUE VOYAGE non-interactive
+        const title = new TitleScene() as any;
+        const buttons = new Map<string, { setInteractive: ReturnType<typeof vi.fn> }>();
+        title.cameras = { main: { width: 1280, height: 720 } };
+        title.registry = {
+            get: (key: string) => key === 'worldState' ? worldState : hostManager
+        };
+        title.textures = { exists: vi.fn(() => false) };
+        title.input = { keyboard: { on: vi.fn() } };
+        title.add = {
+            graphics: () => ({ fillStyle: vi.fn(), fillRect: vi.fn() }),
+            text: vi.fn((_x: number, _y: number, label: string) => {
+                const btn: any = {
+                    setOrigin: vi.fn(),
+                    setStroke: vi.fn(),
+                    setInteractive: vi.fn(),
+                    setColor: vi.fn(),
+                    setBackgroundColor: vi.fn(),
+                    on: vi.fn()
+                };
+                for (const k of Object.keys(btn)) btn[k].mockReturnValue(btn);
+                buttons.set(label, btn);
+                return btn;
+            })
+        };
+
+        title.create();
+
+        expect(buttons.get('CONTINUE VOYAGE')?.setInteractive).not.toHaveBeenCalled();
+        expect(buttons.get('NEW VOYAGE')?.setInteractive).toHaveBeenCalled();
+    });
+
+    it('P0-4: New Voyage resets all WorldState fields cleanly and starts with 0 threads (not 500)', () => {
+        const worldState = new WorldState();
+        const hostManager = new HostManager(worldState);
+
+        // Dirty every persistent field as if mid-campaign
+        worldState.getInventory().threads = 777;
+        worldState.getInventory().relics = 4;
+        worldState.addBeacon(45, 45);
+        worldState.addStructure(new Wall().toRecord(47, 50));
+        worldState.purifyArtery(55, 55, 4);
+        worldState.setArteryProgress('55:55', { brokenVessels: ['v1'], vesselHp: [0, 50, 100], regenStartedAt: 12345 });
+        worldState.damageHeartStone(60);
+        worldState.recordDamage('pierce', 320);
+        worldState.tagEnemy('stalker-99', 48, 48);
+        worldState.advanceWorldAge(5 * 3600 * 1000);
+        worldState.setPlayerProfile({
+            maxScarf: 140,
+            currentMaxScarf: 120,
+            scarf: 55,
+            neuralSkills: ['momentum', 'silentThread'],
+            sparky: {
+                lastStunTriggeredAt: 999999,
+                upgrades: { legServos: 3, capacitorTweak: 2, deepScan: true }
+            },
+            traps: { vineSnare: 0, glassSpikes: 1, noisemaker: 0 },
+            trackingArrows: 0,
+            fragment: { x: 900, y: 900 },
+            lastPos: { x: 1450, y: 1650 },
+            stats: { kills: 42, deaths: 3, tunnelsPurified: 2, playTimeMs: 999000 }
+        });
+        hostManager.saveState();
+
+        // Trigger TitleScene NEW VOYAGE
+        const title = new TitleScene() as any;
+        title.registry = {
+            get: (key: string) => key === 'worldState' ? worldState : hostManager
+        };
+        title.cache = { json: { get: vi.fn(() => null) } };
+        title.scene = { start: vi.fn(), launch: vi.fn() };
+
+        title['startVoyage'](true);
+
+        expect(worldState.getInventory().threads).toBe(0);
+        expect(worldState.getInventory().relics).toBe(0);
+        expect(worldState.getBeacons()).toEqual([]);
+        expect(worldState.getStructures()).toEqual([]);
+        expect(worldState.isPurified(55, 55)).toBe(false);
+        expect(worldState.getArteryProgress('55:55')).toBeUndefined();
+        expect(worldState.getHeartStoneHp()).toBe(100);
+        expect(worldState.getIsHeartStoneFallen()).toBe(false);
+        expect(worldState.getTelemetry()).toEqual({ slash: 0, pierce: 0, blunt: 0, fire: 0, holy: 0 });
+        expect(worldState.getTaggedEnemyIds().size).toBe(0);
+        expect(worldState.getWorldAgeMs()).toBe(0);
+        expect(worldState.getPacks().length).toBeGreaterThan(0);
+        expect(worldState.getTotalBlightPopulation()).toBeGreaterThan(0);
+
+        const freshProfile = worldState.getPlayerProfile();
+        expect(freshProfile.maxScarf).toBe(GameConfig.player.baseMaxHealth);
+        expect(freshProfile.currentMaxScarf).toBe(GameConfig.player.baseMaxHealth);
+        expect(freshProfile.scarf).toBe(GameConfig.player.baseMaxHealth);
+        expect(freshProfile.neuralSkills).toEqual([]);
+        expect(freshProfile.sparky.lastStunTriggeredAt).toBe(0);
+        expect(freshProfile.sparky.upgrades).toEqual({ legServos: 0, capacitorTweak: 0, deepScan: false });
+        expect(freshProfile.traps).toEqual(GameConfig.traps.startingCounts);
+        expect(freshProfile.trackingArrows).toBe(GameConfig.bow.trackingCharges);
+        expect(freshProfile.fragment).toBeNull();
+        expect(freshProfile.lastPos).toBeNull();
+        expect(freshProfile.stats).toEqual({ kills: 0, deaths: 0, tunnelsPurified: 0, playTimeMs: 0 });
+        expect(hostManager.hasSave()).toBe(true);
     });
 });

@@ -29,6 +29,9 @@ export class InputManager {
     private lastMoveY: number = 1; // Default facing south
 
     private wheelSwitched: boolean = false;
+    private queuedSelectTrap: 1 | 2 | 3 | null = null;
+    private queuedPlaceTrap: boolean = false;
+    private wasPadPlaceTrapDown: boolean = false;
     private lastPolledFrame: number = -1;
     private cachedState: InputState | null = null;
 
@@ -54,8 +57,17 @@ export class InputManager {
             switchArrow: Phaser.Input.Keyboard.KeyCodes.Q,
             trap1:       Phaser.Input.Keyboard.KeyCodes.ONE,
             trap2:       Phaser.Input.Keyboard.KeyCodes.TWO,
-            trap3:       Phaser.Input.Keyboard.KeyCodes.THREE
+            trap3:       Phaser.Input.Keyboard.KeyCodes.THREE,
+            placeTrap:   Phaser.Input.Keyboard.KeyCodes.T
         }) as any;
+
+        // Latch single-tap trap selection and placement so sub-frame taps are never dropped
+        if (typeof (this.scene.input.keyboard as any).on === 'function') {
+            this.scene.input.keyboard.on('keydown-ONE', () => { this.queuedSelectTrap = 1; });
+            this.scene.input.keyboard.on('keydown-TWO', () => { this.queuedSelectTrap = 2; });
+            this.scene.input.keyboard.on('keydown-THREE', () => { this.queuedSelectTrap = 3; });
+            this.scene.input.keyboard.on('keydown-T', () => { this.queuedPlaceTrap = true; });
+        }
 
         if (this.scene.input && typeof (this.scene.input as any).on === 'function') {
             this.scene.input.on('wheel', () => {
@@ -109,9 +121,19 @@ export class InputManager {
             state.switchArrow = Phaser.Input.Keyboard.JustDown(this.wasd.switchArrow) || this.wheelSwitched;
             this.wheelSwitched = false;
 
-            if (Phaser.Input.Keyboard.JustDown(this.wasd.trap1)) state.selectTrap = 1;
-            else if (Phaser.Input.Keyboard.JustDown(this.wasd.trap2)) state.selectTrap = 2;
-            else if (Phaser.Input.Keyboard.JustDown(this.wasd.trap3)) state.selectTrap = 3;
+            const trap1Down = Boolean(this.wasd.trap1 && Phaser.Input.Keyboard.JustDown(this.wasd.trap1));
+            const trap2Down = Boolean(this.wasd.trap2 && Phaser.Input.Keyboard.JustDown(this.wasd.trap2));
+            const trap3Down = Boolean(this.wasd.trap3 && Phaser.Input.Keyboard.JustDown(this.wasd.trap3));
+            if (trap1Down || this.queuedSelectTrap === 1) state.selectTrap = 1;
+            else if (trap2Down || this.queuedSelectTrap === 2) state.selectTrap = 2;
+            else if (trap3Down || this.queuedSelectTrap === 3) state.selectTrap = 3;
+            this.queuedSelectTrap = null;
+
+            const placeTrapDown = Boolean(this.wasd.placeTrap && Phaser.Input.Keyboard.JustDown(this.wasd.placeTrap));
+            if (placeTrapDown || this.queuedPlaceTrap) {
+                state.placeTrap = true;
+            }
+            this.queuedPlaceTrap = false;
 
             // Mouse Aim: compute aim vector from pointer world position
             // Only active when a pointer exists (keyboard+mouse mode)
@@ -165,6 +187,13 @@ export class InputManager {
 
             // B button: interact
             if (pad.buttons[1]?.pressed) state.interact = true;
+
+            // X button (index 2): place selected trap (rising-edge triggered)
+            const padPlaceTrapDown = pad.buttons[2]?.pressed ?? false;
+            if (padPlaceTrapDown && !this.wasPadPlaceTrapDown) {
+                state.placeTrap = true;
+            }
+            this.wasPadPlaceTrapDown = padPlaceTrapDown;
 
             // Y button (index 3): switch arrow
             if (pad.buttons[3]?.pressed) state.switchArrow = true;

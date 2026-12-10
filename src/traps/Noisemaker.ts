@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { Events } from '../config/Events';
+import { GameConfig } from '../config/GameConfig';
 
 export class Noisemaker extends Phaser.Physics.Arcade.Image {
     private destroyedAt: number | null = null;
@@ -8,8 +9,8 @@ export class Noisemaker extends Phaser.Physics.Arcade.Image {
         scene: Phaser.Scene,
         x: number,
         y: number,
-        private readonly attractionRadius: number = 180,
-        private readonly lureDurationMs: number = 8000
+        private readonly attractionRadius: number = GameConfig.traps.noisemakerRadius,
+        private readonly lureDurationMs: number = GameConfig.traps.noisemakerDurationMs
     ) {
         super(scene, x, y, 'trap_noise');
         scene.add.existing(this);

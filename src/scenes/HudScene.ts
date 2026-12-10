@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { WorldState } from '../core/WorldState';
 import { DebugFlags } from '../config/DebugFlags';
+import { Events } from '../config/Events';
 
 /**
  * HudScene
@@ -48,7 +49,7 @@ export class HudScene extends Phaser.Scene {
             padding: { x: 8, y: 4 }
         });
 
-        this.trapText = this.add.text(20, 84, 'TRAP: VINE (3) [1/2/3]', {
+        this.trapText = this.add.text(20, 84, 'TRAPS [T]: [1:VINE(3)] 2:GLASS(3) 3:NOISE(3)', {
             fontFamily: 'monospace',
             fontSize: '13px',
             color: '#b0a6bf',
@@ -96,7 +97,7 @@ export class HudScene extends Phaser.Scene {
         }
 
         // Global event listeners
-        this.game.events.on('hud_prompt', (prompt: string) => {
+        this.game.events.on(Events.HUD_PROMPT, (prompt: string) => {
             if (prompt) {
                 this.promptText.setText(prompt);
                 this.promptText.setVisible(true);
@@ -106,7 +107,7 @@ export class HudScene extends Phaser.Scene {
         });
 
         this.events.on('shutdown', () => {
-            this.game.events.off('hud_prompt');
+            this.game.events.off(Events.HUD_PROMPT);
         });
     }
 
@@ -118,15 +119,25 @@ export class HudScene extends Phaser.Scene {
         const inv = worldState.getInventory();
         this.threadText.setText(`THREADS: ${inv.threads}`);
 
-        const profile = worldState.getPlayerProfile();
-        if (profile?.traps) {
-            this.trapText.setText(`TRAPS: VINE(${profile.traps.vineSnare}) GLASS(${profile.traps.glassSpikes}) NOISE(${profile.traps.noisemaker})`);
-        }
-
-        // Try reading player state from active scenes
+        // Try reading player & trap state from active scenes
         const mainScene: any = this.scene.get('MainScene');
         const dungeonScene: any = this.scene.get('DungeonScene');
         const activeScene = (dungeonScene?.scene?.isActive() ? dungeonScene : mainScene);
+
+        const profile = worldState.getPlayerProfile();
+        if (profile?.traps) {
+            const selected = activeScene?.getSelectedTrap ? activeScene.getSelectedTrap() : 'vineSnare';
+            const vine = selected === 'vineSnare'
+                ? `[1:VINE(${profile.traps.vineSnare})]`
+                : `1:VINE(${profile.traps.vineSnare})`;
+            const glass = selected === 'glassSpikes'
+                ? `[2:GLASS(${profile.traps.glassSpikes})]`
+                : `2:GLASS(${profile.traps.glassSpikes})`;
+            const noise = selected === 'noisemaker'
+                ? `[3:NOISE(${profile.traps.noisemaker})]`
+                : `3:NOISE(${profile.traps.noisemaker})`;
+            this.trapText.setText(`TRAPS [T]: ${vine} ${glass} ${noise}`);
+        }
 
         if (activeScene && activeScene.player) {
             const player = activeScene.player;

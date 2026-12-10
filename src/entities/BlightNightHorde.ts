@@ -37,11 +37,11 @@ export class BlightNightHorde extends Phaser.Physics.Arcade.Sprite {
         this.setDisplaySize(40, 40);
     }
 
-    public lureTo(x: number, y: number, durationMs: number, now: number = Date.now()) {
+    public lureTo(x: number, y: number, durationMs: number, now: number = this.scene?.time?.now ?? Date.now()) {
         this.luredTo = { x, y, until: now + durationMs };
     }
 
-    public isLured(now: number = Date.now()): boolean {
+    public isLured(now: number = this.scene?.time?.now ?? Date.now()): boolean {
         if (!this.luredTo) return false;
         if (now >= this.luredTo.until) {
             this.luredTo = null;
@@ -59,7 +59,7 @@ export class BlightNightHorde extends Phaser.Physics.Arcade.Sprite {
         this.scene?.events?.emit(Events.ENEMY_TAGGED, { enemyId: this.id, x: this.x, y: this.y });
     }
 
-    public stun(durationMs: number, now: number = Date.now()): void {
+    public stun(durationMs: number, now: number = this.scene?.time?.now ?? Date.now()): void {
         this.stunnedUntil = Math.max(this.stunnedUntil, now + durationMs);
         this.setVelocity(0, 0);
         if (typeof this.setTint === 'function') {
@@ -67,13 +67,17 @@ export class BlightNightHorde extends Phaser.Physics.Arcade.Sprite {
         }
     }
 
-    public root(durationMs: number, now: number = Date.now()): void {
+    public root(durationMs: number, now: number = this.scene?.time?.now ?? Date.now()): void {
         this.rootedUntil = Math.max(this.rootedUntil, now + durationMs);
         this.setVelocity(0, 0);
     }
 
     public applySpeedModifier(multiplier: number): void {
         this.speedMultiplier = Math.min(this.speedMultiplier, Math.max(0.1, multiplier));
+    }
+
+    public applyPermanentSpeedPenalty(multiplier: number): void {
+        this.speedMultiplier = Math.max(0.1, this.speedMultiplier * Math.max(0, multiplier));
     }
 
     public setSpeed(speed: number): void {
@@ -84,7 +88,7 @@ export class BlightNightHorde extends Phaser.Physics.Arcade.Sprite {
         return this.speed * this.speedMultiplier;
     }
 
-    public update(time: number = Date.now()) {
+    public update(time: number = this.scene?.time?.now ?? Date.now()) {
         if (!this.active) return;
 
         if (time < this.stunnedUntil || time < this.rootedUntil) {

@@ -3,7 +3,7 @@ import { CombatEngine } from '../core/CombatEngine';
 import { InputManager } from '../core/InputManager';
 import { GameConfig } from '../config/GameConfig';
 import { Events } from '../config/Events';
-import { InputState } from '../types';
+import { InputState, PlayerProfile } from '../types';
 import { ProjectileSystem } from '../systems/ProjectileSystem';
 import { BowOverlay } from './BowOverlay';
 import {
@@ -726,11 +726,38 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         return this.neuralSkills.has(skill);
     }
 
+    public hydrateFromProfile(profile: PlayerProfile): void {
+        const baseMax = Math.max(
+            GameConfig.player.minMaxHealth,
+            profile.maxScarf ?? GameConfig.player.baseMaxHealth
+        );
+        const currentMax = Math.max(
+            GameConfig.player.minMaxHealth,
+            Math.min(baseMax, profile.currentMaxScarf ?? baseMax)
+        );
+        this.maxHealth = baseMax;
+        this.currentMaxHealth = currentMax;
+
+        const savedScarf = profile.scarf ?? currentMax;
+        this.health = savedScarf > 0 ? Math.min(currentMax, savedScarf) : currentMax;
+        this.trackingArrows = Math.max(0, profile.trackingArrows ?? GameConfig.bow.trackingCharges);
+
+        this.neuralSkills.clear();
+        if (Array.isArray(profile.neuralSkills)) {
+            for (const skill of profile.neuralSkills) {
+                if (skill === 'momentum' || skill === 'silentThread') {
+                    this.neuralSkills.add(skill);
+                }
+            }
+        }
+    }
+
     // ─── Accessors ────────────────────────────────────────────────────────────
 
     public getHealth()    { return this.health; }
     public setHealth(hp: number) { this.health = Math.max(0, Math.min(this.currentMaxHealth, hp)); }
     public getMaxHealth() { return this.currentMaxHealth; }
+    public getBaseMaxHealth() { return this.maxHealth; }
     public getFacingX()   { return this.facingX; }
     public getFacingY()   { return this.facingY; }
     public getAimX()      { return this.aimX; }

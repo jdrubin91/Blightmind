@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { WorldState } from '../core/WorldState';
 import { HostManager } from '../core/HostManager';
+import { TrapInventory } from '../traps/TrapInventory';
 
 /**
  * TitleScene
@@ -145,14 +146,10 @@ export class TitleScene extends Phaser.Scene {
 
         if (isNewVoyage) {
             console.log('[TitleScene] Resetting voyage for a new journey...');
-            if (typeof localStorage !== 'undefined') {
-                localStorage.removeItem('blightmind_world_state');
-            }
-            const mapGrid = this.cache.json.get('map_grid');
-            if (mapGrid) {
-                worldState.loadFromMapGrid(mapGrid);
-            }
-            worldState.initializeBaseZone();
+            hostManager.clearSave();
+            TrapInventory.resetAll();
+            const mapGrid = this.cache?.json?.get('map_grid');
+            worldState.resetForNewVoyage(mapGrid);
             hostManager.saveState();
         }
 
@@ -179,10 +176,10 @@ export class TitleScene extends Phaser.Scene {
         const panel = this.add.graphics();
         panel.fillStyle(0x181425, 0.98);
         panel.lineStyle(2, 0x4a3b69, 1);
-        panel.fillRoundedRect(width / 2 - 280, height / 2 - 200, 560, 400, 10);
-        panel.strokeRoundedRect(width / 2 - 280, height / 2 - 200, 560, 400, 10);
+        panel.fillRoundedRect(width / 2 - 300, height / 2 - 220, 600, 440, 10);
+        panel.strokeRoundedRect(width / 2 - 300, height / 2 - 220, 600, 440, 10);
 
-        const modalTitle = this.add.text(width / 2, height / 2 - 165, 'EXPEDITION CONTROLS', {
+        const modalTitle = this.add.text(width / 2, height / 2 - 185, 'EXPEDITION CONTROLS', {
             fontFamily: 'serif',
             fontSize: '26px',
             color: '#e2d7c5'
@@ -191,24 +188,25 @@ export class TitleScene extends Phaser.Scene {
         const controlsText = [
             '• MOVE: W, A, S, D  or  Left Analog Stick',
             '• AIM: Mouse Pointer  or  Right Analog Stick',
-            '• DRAW BOW: Left Mouse Button  or  F  or  Pad RT',
+            '• DRAW BOW: Left Mouse Button  or  F  or  Pad A',
             '  (Hold to charge; release to fire; full draw = White-Root shot)',
             '• SWITCH ARROWS: Q  or  Mouse Wheel (Damage / Tracking)',
             '• DODGE ROLL: Spacebar  or  Pad RB',
-            '• INTERACT: E (Tunnels, Scarf Fragments, Repairs, Beacons)',
-            '• WEAVER\'S WATCH: TAB  or  ESC (Tactical Overview & Map)',
-            '• SELECT TRAPS: 1: Vine Snare, 2: Glass Spikes, 3: Noisemaker',
-            '• PLACE TRAP: Place at your feet while moving'
+            '• INTERACT: E  or  Pad B (Tunnels, Fragments, Repairs, Beacons)',
+            '• WEAVER\'S WATCH: TAB  or  Pad Select (ESC closes)',
+            '• SELECT TRAPS: 1 Vine-Snare, 2 Glass-Spikes, 3 Noisemaker',
+            '• PLACE TRAP: T  or  Pad X (Deploy selected trap at your feet)',
+            '• HOLLOW HAVEN BUILD: E/Z Wall, X Sentry, C Spikes, V Pit'
         ].join('\n');
 
-        const details = this.add.text(width / 2, height / 2 - 120, controlsText, {
+        const details = this.add.text(width / 2, height / 2 - 140, controlsText, {
             fontFamily: 'monospace',
             fontSize: '14px',
             color: '#b0a6bf',
             lineSpacing: 8
         }).setOrigin(0.5, 0);
 
-        const closeBtn = this.add.text(width / 2, height / 2 + 160, '[ CLOSE (ESC) ]', {
+        const closeBtn = this.add.text(width / 2, height / 2 + 180, '[ CLOSE (ESC) ]', {
             fontFamily: 'monospace',
             fontSize: '16px',
             color: '#e2d7c5',

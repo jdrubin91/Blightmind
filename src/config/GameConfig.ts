@@ -82,10 +82,17 @@ export const GameConfig = Object.freeze({
         resistanceMultiplier: 0.7
     }),
     traps: Object.freeze({
+        startingCounts: Object.freeze({
+            vineSnare: 3,
+            glassSpikes: 3,
+            noisemaker: 3
+        }),
         vineSnareRootMs: 5000,
         glassSpikesSpeedPenalty: 0.4,
         noisemakerDurationMs: 8000,
         noisemakerRadius: 250,
+        noisemakerPingIntervalMs: 1500,
+        triggerRadius: 28,
         restockCostPerTrap: 15
     }),
     structures: Object.freeze({

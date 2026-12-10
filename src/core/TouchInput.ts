@@ -16,6 +16,7 @@ export class TouchInput {
     private isDodgePressed: boolean = false;
     private isInteractPressed: boolean = false;
     private isWatchPressed: boolean = false;
+    private isPlaceTrapPressed: boolean = false;
 
     constructor(scene: Phaser.Scene) {
         this.scene = scene;
@@ -95,6 +96,10 @@ export class TouchInput {
             state.watch = true;
             this.isWatchPressed = false;
         }
+        if (this.isPlaceTrapPressed) {
+            state.placeTrap = true;
+            this.isPlaceTrapPressed = false;
+        }
 
         return state;
     }
@@ -103,4 +108,5 @@ export class TouchInput {
     public triggerVirtualDodge() { this.isDodgePressed = true; }
     public triggerVirtualInteract() { this.isInteractPressed = true; }
     public triggerVirtualWatch() { this.isWatchPressed = true; }
+    public triggerVirtualPlaceTrap() { this.isPlaceTrapPressed = true; }
 }

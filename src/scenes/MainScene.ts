@@ -24,7 +24,8 @@ import { PackRecord } from '../types';
 import { HeartStone } from '../entities/HeartStone';
 import { FortificationEntity } from '../entities/FortificationEntity';
 import { BlightNightSystem } from '../systems/BlightNightSystem';
-import { TrapInventory } from '../traps/TrapInventory';
+import { TrapSystem } from '../systems/TrapSystem';
+import { TrapInventory, TrapType } from '../traps/TrapInventory';
 import { NetworkManager } from '../network/NetworkManager';
 
 /**
@@ -49,6 +50,8 @@ export class MainScene extends Phaser.Scene {
     private heartStoneEntity!: HeartStone;
     private fortificationEntities = new Map<string, FortificationEntity>();
     private blightNightSystem!: BlightNightSystem;
+    private trapSystem!: TrapSystem;
+    private watchClosedHandler?: () => void;
     
     private gridGraphics: Phaser.GameObjects.Graphics | null = null;
     private structureGraphics: Phaser.GameObjects.Graphics | null = null;
@@ -99,20 +102,38 @@ export class MainScene extends Phaser.Scene {
         this.structureGraphics = this.add.graphics();
         this.structureGraphics.setDepth(3);
         
-        // 2. Instantiate Player & Follower
+        // 2. Instantiate & Hydrate Player & Follower from persisted profile
         const centerPos = (WorldState.GRID_SIZE * this.cellSize) / 2 + this.margin;
+        const profile = this.worldState.getPlayerProfile();
+        const hasSavedPos = Boolean(
+            profile?.lastPos &&
+            Number.isFinite(profile.lastPos.x) &&
+            Number.isFinite(profile.lastPos.y) &&
+            profile.lastPos.x >= 0 && profile.lastPos.x <= totalSize &&
+            profile.lastPos.y >= 0 && profile.lastPos.y <= totalSize
+        );
+        const spawnX = hasSavedPos ? profile.lastPos!.x : centerPos;
+        const spawnY = hasSavedPos ? profile.lastPos!.y : centerPos;
+
         this.projectileSystem = new ProjectileSystem(this);
-        this.player = new Player(this, centerPos, centerPos, this.combatEngine, this.inputManager, this.projectileSystem);
+        this.player = new Player(this, spawnX, spawnY, this.combatEngine, this.inputManager, this.projectileSystem);
         this.player.setDepth(5);
-        
-        this.spiderBot = new SpiderBot(this, centerPos - 50, centerPos, this.player);
+        if (profile) {
+            this.player.hydrateFromProfile(profile);
+        }
+
+        const sparkySpawnX = Math.max(0, Math.min(totalSize, spawnX - 50));
+        this.spiderBot = new SpiderBot(this, sparkySpawnX, spawnY, this.player);
         this.spiderBot.setDepth(5);
+        if (profile?.sparky) {
+            this.spiderBot.deserialize(profile.sparky);
+        }
 
         // 3. Enemy Pool
         const resistanceProfile = this.telemetryBuffer.getResistanceProfile();
         this.enemies = new EnemyPool(this, this.player, resistanceProfile);
 
-        // 3a. Awareness, PackManager & Spawn Systems
+        // 3a. Awareness, PackManager, Spawn & Trap Systems
         this.packManager = new PackManager();
         this.awarenessSystem = new AwarenessSystem(this, this.player, this.enemies.getChildren() as Stalker[]);
         this.spawnSystem = new SpawnSystem(
@@ -125,6 +146,8 @@ export class MainScene extends Phaser.Scene {
             this.cellSize,
             this.margin
         );
+        this.trapSystem = new TrapSystem(this, this.worldState, this.player, { isDungeonMode: false });
+        this.trapSystem.registerEnemyGroup(this.enemies);
 
         // 3b. Combat System
         this.combatSystem = new CombatSystem(this, this.player, this.spiderBot, this.projectileSystem, this.telemetryBuffer);
@@ -194,7 +217,9 @@ export class MainScene extends Phaser.Scene {
             this.cellSize,
             this.margin
         );
-        this.combatSystem.registerEnemyGroup(this.blightNightSystem.getHordeGroup());
+        const hordeGroup = this.blightNightSystem.getHordeGroup();
+        this.combatSystem.registerEnemyGroup(hordeGroup);
+        this.trapSystem.registerEnemyGroup(hordeGroup);
         this.fortificationEntities.forEach(entity => this.wireFortificationPhysics(entity));
 
         const offlineReport = this.blightNightSystem.checkOfflineBlightNight();
@@ -202,7 +227,7 @@ export class MainScene extends Phaser.Scene {
             this.game?.events?.emit?.(Events.HUD_PROMPT, offlineReport);
         }
 
-        this.setupNumberKeyBuildMode();
+        this.setupPerimeterBuildKeys();
 
         // 6. The Unravelling (90s Real-time siege)
         this.time.addEvent({
@@ -214,27 +239,45 @@ export class MainScene extends Phaser.Scene {
         this.renderGrid();
 
         // Resume physics when Weaver's Watch closes
-        this.game.events.on(Events.WATCH_CLOSED, () => {
+        this.watchClosedHandler = () => {
             this.physics.resume();
-        });
+        };
+        this.game.events.on(Events.WATCH_CLOSED, this.watchClosedHandler);
 
-        this.events.on('wake', () => {
+        const onOverworldResume = () => {
             if (this.cameras?.main) this.cameras.main.setVisible(true);
+            const resumedProfile = this.worldState?.getPlayerProfile();
+            if (resumedProfile && this.player) {
+                this.player.hydrateFromProfile(resumedProfile);
+            }
+            if (resumedProfile?.sparky && this.spiderBot) {
+                this.spiderBot.deserialize(resumedProfile.sparky);
+            }
             if (this.gridGraphics) this.renderGrid();
             if (this.minimap) this.minimap.updateMap();
-        });
+        };
 
-        this.events.on('resume', () => {
-            if (this.cameras?.main) this.cameras.main.setVisible(true);
-            if (this.gridGraphics) this.renderGrid();
-            if (this.minimap) this.minimap.updateMap();
-        });
+        this.events.on('wake', onOverworldResume);
+        this.events.on('resume', onOverworldResume);
 
         this.events.on('shutdown', () => {
+            if (this.watchClosedHandler) {
+                this.game?.events?.off?.(Events.WATCH_CLOSED, this.watchClosedHandler);
+                this.watchClosedHandler = undefined;
+            }
+            if (this.input?.keyboard && typeof this.input.keyboard.off === 'function') {
+                this.input.keyboard.off('keydown-Z');
+                this.input.keyboard.off('keydown-X');
+                this.input.keyboard.off('keydown-C');
+                this.input.keyboard.off('keydown-V');
+                this.input.keyboard.off('keydown-R');
+                this.input.keyboard.off('keydown-U');
+            }
             this.saveSystem?.destroy();
             this.awarenessSystem?.destroy();
             this.spawnSystem?.destroy();
             this.lootSystem?.destroy();
+            this.trapSystem?.destroy();
             this.blightNightSystem?.destroy();
             this.heartStoneEntity?.destroy();
             this.fortificationEntities.forEach(f => f.destroy());
@@ -242,8 +285,7 @@ export class MainScene extends Phaser.Scene {
         });
 
         // Restore fragment from profile if exists
-        const profile = this.worldState.getPlayerProfile();
-        if (profile.fragment) {
+        if (profile?.fragment) {
             this.fragmentPos = { ...profile.fragment };
             if (this.textures?.exists('scarf_fragment')) {
                 const fragSprite = this.add.sprite(profile.fragment.x, profile.fragment.y, 'scarf_fragment').setDepth(4);
@@ -307,9 +349,8 @@ export class MainScene extends Phaser.Scene {
             const inv = this.worldState.getInventory();
             const trackingCost = GameConfig.bow.trackingRestockCost;
             const trapCost = GameConfig.traps.restockCostPerTrap;
-            const trapInv = TrapInventory.forPlayer(NetworkManager.me());
-            const trapCounts = trapInv.getCounts();
-            const trapsNeeded = trapCounts.vineSnare < 1 || trapCounts.glassSpikes < 1 || trapCounts.noisemaker < 1;
+            const trapInv = this.trapSystem?.getInventory() ?? TrapInventory.forPlayer(NetworkManager.me(), this.worldState);
+            const trapsNeeded = trapInv.needsRestock();
 
             if (currentTracking < maxTracking && inv.threads >= trackingCost) {
                 return {
@@ -353,6 +394,8 @@ export class MainScene extends Phaser.Scene {
                         this.fragment?.destroy();
                         this.fragment = null;
                         this.fragmentPos = null;
+                        const prof = this.worldState.getPlayerProfile();
+                        if (prof) prof.fragment = null;
                     }
                 };
             }
@@ -370,7 +413,7 @@ export class MainScene extends Phaser.Scene {
                 }
             } else {
                 return {
-                    prompt: `[E/1] Wall (30T)  [2] Sentry (45T)  [3] Spikes (25T)  [4] Pit (20T)`,
+                    prompt: `[E/Z] Wall (30T)  [X] Sentry (45T)  [C] Spikes (25T)  [V] Pit (20T)`,
                     execute: () => this.tryPlaceFortification(py, px, 'wall')
                 };
             }
@@ -457,13 +500,14 @@ export class MainScene extends Phaser.Scene {
         }
     }
 
-    private setupNumberKeyBuildMode() {
+    private setupPerimeterBuildKeys() {
         if (!this.input?.keyboard) return;
 
-        this.input.keyboard.on('keydown-ONE', () => this.handlePerimeterKeyBuild('wall'));
-        this.input.keyboard.on('keydown-TWO', () => this.handlePerimeterKeyBuild('sentryTurret'));
-        this.input.keyboard.on('keydown-THREE', () => this.handlePerimeterKeyBuild('spikePit'));
-        this.input.keyboard.on('keydown-FOUR', () => this.handlePerimeterKeyBuild('pit'));
+        // Distinct perimeter build hotkeys (Z/X/C/V) so 1/2/3 always select traps cleanly without conflict
+        this.input.keyboard.on('keydown-Z', () => this.handlePerimeterKeyBuild('wall'));
+        this.input.keyboard.on('keydown-X', () => this.handlePerimeterKeyBuild('sentryTurret'));
+        this.input.keyboard.on('keydown-C', () => this.handlePerimeterKeyBuild('spikePit'));
+        this.input.keyboard.on('keydown-V', () => this.handlePerimeterKeyBuild('pit'));
         this.input.keyboard.on('keydown-R', () => this.handleRestockTrapsKey());
         this.input.keyboard.on('keydown-U', () => this.handleOpenWatchUpgradesKey());
     }
@@ -485,9 +529,9 @@ export class MainScene extends Phaser.Scene {
         if (distToBase < 60 && !this.worldState.getIsHeartStoneFallen()) {
             const trapCost = GameConfig.traps.restockCostPerTrap;
             const inv = this.worldState.getInventory();
-            if (inv.threads >= trapCost) {
+            const trapInv = this.trapSystem?.getInventory() ?? TrapInventory.forPlayer(NetworkManager.me(), this.worldState);
+            if (trapInv.needsRestock() && inv.threads >= trapCost) {
                 inv.threads -= trapCost;
-                const trapInv = TrapInventory.forPlayer(NetworkManager.me());
                 trapInv.restock(false);
                 this.cameras.main.flash(200, 180, 240, 255);
                 console.log('[MainScene] Traps replenished at Heart-Stone.');
@@ -690,14 +734,18 @@ export class MainScene extends Phaser.Scene {
         if (interaction) {
             this.promptText.setText(interaction.prompt);
             this.promptText.setVisible(true);
-            this.game.events.emit('hud_prompt', interaction.prompt);
+            this.game.events.emit(Events.HUD_PROMPT, interaction.prompt);
             if (input.interact) {
                 interaction.execute();
             }
         } else {
             this.promptText.setVisible(false);
-            this.game.events.emit('hud_prompt', '');
+            this.game.events.emit(Events.HUD_PROMPT, '');
         }
+
+        // Live Trap Selection (1/2/3) & Placement (T / Pad X)
+        this.trapSystem?.handleInput(input, time);
+        this.trapSystem?.update(time);
 
         this.player.update(input);
         this.spiderBot.update(time, delta);
@@ -773,6 +821,8 @@ export class MainScene extends Phaser.Scene {
                 this.fragment?.destroy();
                 this.fragment = null;
                 this.fragmentPos = null;
+                const prof = this.worldState.getPlayerProfile();
+                if (prof) prof.fragment = null;
             }
         }
 
@@ -1167,16 +1217,26 @@ export class MainScene extends Phaser.Scene {
         return this.blightNightSystem ? this.blightNightSystem.getIsActive() : false;
     }
 
+    public getSelectedTrap(): TrapType {
+        return this.trapSystem ? this.trapSystem.getSelectedTrap() : 'vineSnare';
+    }
+
+    public getTrapSystem(): TrapSystem | undefined {
+        return this.trapSystem;
+    }
+
     private syncProfileToWorldState(): void {
         if (!this.player || !this.worldState) return;
         const profile = this.worldState.getPlayerProfile();
+        profile.maxScarf = this.player.getBaseMaxHealth();
         profile.currentMaxScarf = this.player.getMaxHealth();
-        profile.maxScarf = this.player.getMaxHealth();
         profile.scarf = this.player.getHealth();
         profile.trackingArrows = this.player.getTrackingArrows();
+        profile.neuralSkills = Array.from(this.player.neuralSkills);
         profile.lastPos = { x: this.player.x, y: this.player.y };
-        if (this.fragmentPos) {
-            profile.fragment = { ...this.fragmentPos };
+        profile.fragment = this.fragmentPos ? { ...this.fragmentPos } : null;
+        if (this.trapSystem) {
+            profile.traps = this.trapSystem.getInventory().getCounts();
         }
         if (this.spiderBot) {
             profile.sparky = this.spiderBot.serialize();

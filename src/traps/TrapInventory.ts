@@ -1,3 +1,6 @@
+import { GameConfig } from '../config/GameConfig';
+import type { WorldState } from '../core/WorldState';
+
 export type TrapType = 'vineSnare' | 'glassSpikes' | 'noisemaker';
 
 export interface TrapCounts {
@@ -14,19 +17,22 @@ export interface PlacedTrapRecord {
 }
 
 export class TrapInventory {
-    private static readonly DEFAULT_COUNTS: TrapCounts = {
-        vineSnare: 1,
-        glassSpikes: 1,
-        noisemaker: 1
-    };
+    public static get DEFAULT_COUNTS(): TrapCounts {
+        return { ...GameConfig.traps.startingCounts };
+    }
 
     private static instances = new Map<string, TrapInventory>();
 
-    public static forPlayer(playerId: string): TrapInventory {
+    public static forPlayer(playerId: string, worldState?: WorldState): TrapInventory {
         const existing = this.instances.get(playerId);
-        if (existing) return existing;
+        if (existing) {
+            if (worldState) {
+                existing.bindWorldState(worldState);
+            }
+            return existing;
+        }
 
-        const created = new TrapInventory(playerId);
+        const created = new TrapInventory(playerId, worldState);
         this.instances.set(playerId, created);
         return created;
     }
@@ -35,29 +41,62 @@ export class TrapInventory {
         this.instances.clear();
     }
 
-    private counts: TrapCounts = { ...TrapInventory.DEFAULT_COUNTS };
+    private counts: TrapCounts = { ...GameConfig.traps.startingCounts };
     private placedTraps: PlacedTrapRecord[] = [];
+    private worldState?: WorldState;
 
-    private constructor(private readonly playerId: string) {}
+    private constructor(private readonly playerId: string, worldState?: WorldState) {
+        this.worldState = worldState;
+    }
+
+    public bindWorldState(worldState: WorldState): void {
+        this.worldState = worldState;
+    }
+
+    private getBackingCounts(): TrapCounts {
+        if (this.worldState) {
+            const profile = this.worldState.getPlayerProfile();
+            if (!profile.traps) {
+                profile.traps = { ...GameConfig.traps.startingCounts };
+            }
+            return profile.traps;
+        }
+        return this.counts;
+    }
 
     public getPlayerId(): string {
         return this.playerId;
     }
 
     public getCounts(): TrapCounts {
-        return { ...this.counts };
+        return { ...this.getBackingCounts() };
+    }
+
+    public getCount(type: TrapType): number {
+        return this.getBackingCounts()[type] ?? 0;
     }
 
     public getPlacedTraps(): PlacedTrapRecord[] {
         return [...this.placedTraps];
     }
 
+    public needsRestock(): boolean {
+        const current = this.getBackingCounts();
+        const defaults = GameConfig.traps.startingCounts;
+        return (
+            current.vineSnare < defaults.vineSnare ||
+            current.glassSpikes < defaults.glassSpikes ||
+            current.noisemaker < defaults.noisemaker
+        );
+    }
+
     public placeTrap(type: TrapType, x: number, y: number): PlacedTrapRecord | null {
-        if (this.counts[type] <= 0) {
+        const backing = this.getBackingCounts();
+        if (backing[type] <= 0) {
             return null;
         }
 
-        this.counts[type] = Math.max(0, this.counts[type] - 1);
+        backing[type] = Math.max(0, backing[type] - 1);
         const placed = { type, x, y, placedAt: Date.now() };
         this.placedTraps.push(placed);
         return placed;
@@ -68,7 +107,11 @@ export class TrapInventory {
             return false;
         }
 
-        this.counts = { ...TrapInventory.DEFAULT_COUNTS };
+        const backing = this.getBackingCounts();
+        const defaults = GameConfig.traps.startingCounts;
+        backing.vineSnare = Math.max(backing.vineSnare, defaults.vineSnare);
+        backing.glassSpikes = Math.max(backing.glassSpikes, defaults.glassSpikes);
+        backing.noisemaker = Math.max(backing.noisemaker, defaults.noisemaker);
         return true;
     }
 }
