@@ -56,9 +56,14 @@ git branch --show-current && git status --porcelain
 6. Push verified commits to `origin/main` (`git push origin main`) so the latest demo build is always synced and ready for CEO playtesting.
 7. Re-check remaining daily/weekly budget. Only start a second checkpoint if `spent_units + next_est_units <= daily_slice_cap` and `<= weekly_cap_units`; otherwise **stop gracefully**.
 
-## Step 5: In-App Daily Executive Report (No Email / Webhooks)
+## Step 5: In-App Daily Executive Report & Roadmap Progress Card (No Email / Webhooks)
 
-Always conclude with a concise in-app executive report formatted as:
+1. Generate the live visual **Roadmap Milestones & Progress Bar** PNG into the conversation artifact directory:
+   ```bash
+   .venv/bin/python tools/studio/render_roadmap_card.py --out <artifact_dir>/roadmap_progress_<YYYY-MM-DD>.png
+   ```
+   Inspect it briefly with `read_file` to verify clean typography and embed it directly in the daily executive report (`![Blightmind Roadmap Progress](/absolute/path/to/roadmap_progress_<YYYY-MM-DD>.png)`).
+2. Always conclude with a concise in-app executive report formatted as:
 - **Autopilot Status & Branch**: `active` / `paused` | `main` (pushed to `origin/main`: yes/no)
 - **Weekly Budget**: `<spent> / <cap> units (<pct>% of weekly_budget_pct=<N>%)` | Soft-stop reason
 - **Completed Checkpoints Today**: Bullet list with commit SHA(s), owner agent(s), and `npm run check` pass count

@@ -9,7 +9,7 @@
 ```yaml
 status: active             # active | paused
 weekly_budget_pct: 10      # 0..100 (% of weekly Antigravity usage allocated to Blightmind autopilot)
-schedule_cadence: weekdays # Mon-Fri in dedicated daily-briefing conversation
+schedule_cadence: weekdays # Mon-Fri 9:30 PM MST in dedicated daily-briefing conversation
 target_branch: main        # Full repo autonomy (D25): verified commits & pushes directly on main
 current_iso_week: 2026-W50
 weekly_cap_units: 10       # Derived: weekly_budget_pct (100% = 100 studio units/week)
