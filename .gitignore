@@ -5,3 +5,5 @@ dist/
 *.log
 assets/_raw/
 coverage/
+__pycache__/
+*.pyc

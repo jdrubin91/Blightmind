@@ -60,7 +60,7 @@ def check_frame(img, allowed_palette_rgb=None):
         matches = np.all(unique_colors[:, None, :] == allowed_palette_rgb[None, :, :], axis=-1)
         unmatched = np.sum(~np.any(matches, axis=1))
         if unmatched > 0:
-            errors.append(f"{unmatched} colors outside allowed 32-color palette")
+            errors.append(f"{unmatched} colors outside allowed palette")
 
     return errors, bbox, centroid_x
 
@@ -131,11 +131,12 @@ def qa_sheet(frames_dir, palette_path=None, max_height_variance=0.15, allow_fx=F
 def main():
     parser = argparse.ArgumentParser(description="Automated sprite QA inspection tool.")
     parser.add_argument("--dir", required=True, help="Directory containing row subdirectories of frames.")
-    parser.add_argument("--palette", default="assets/palette/blightmind.png", help="Path to 32-color palette.")
+    parser.add_argument("--palette", default="assets/palette/blightmind.png", help="Path to allowed palette PNG.")
     parser.add_argument("--max-height-variance", type=float, default=0.15, help="Maximum height variance ratio (default 0.15).")
+    parser.add_argument("--allow-fx", action="store_true", help="Disable per-row height-variance check for FX animations.")
 
     args = parser.parse_args()
-    success = qa_sheet(args.dir, palette_path=args.palette, max_height_variance=args.max_height_variance)
+    success = qa_sheet(args.dir, palette_path=args.palette, max_height_variance=args.max_height_variance, allow_fx=args.allow_fx)
     sys.exit(0 if success else 1)
 
 if __name__ == '__main__':

@@ -403,8 +403,8 @@ Only after the slice ships. Use `IMPLEMENTATION_PLAN.md` Phases 7–10 and `MULT
 - [x] [Phase 1/5] **P2-2: Keys `1/2/3` conflict (trap selection vs perimeter build) & sub-frame `JustDown` tap drop** — Fixed `2026-12-10` (`lead-engineer`): moved perimeter build hotkeys to `Z/X/C/V` and added drop-proof `keydown` latches in `InputManager.ts` for `1/2/3/T`.
 - [ ] [Phase 4.4] **P2-3: Detached Sparky shadow while looting** — `SpiderBot.ts:360-386` (`handleLootingUpdate()` never updates `this.shadow`). (`lead-engineer`)
 - [ ] [Phase 7] **P2-4: `WeaversWatch` hardcoded for `800×450` on `1280×720` canvas & Controls modal inaccuracies** — `WeaversWatch.ts:54-57`, `TitleScene.ts:199-201`. (`art-ux-director` / `lead-engineer`)
-- [ ] [Phase 7] **P2-5: Missing `/favicon.ico` causes 1 console 404 per boot** — `index.html`, `public/`. (`lead-engineer` / `art-ux-director`)
-- [ ] [Phase 2] **P2-6: Art QA cleanup (`assets/_raw/sparky/frames/preview/contact.png` stray file + `--allow-fx` flag in `qa_sheet.py`) & overworld visual clutter** — `tools/art/qa_sheet.py`, `MainScene.ts:982-1007`, `LootSystem.ts:278`, `BlightNightHorde.ts:19`. (`art-ux-director` / `lead-engineer`)
+- [x] [Phase 7] **P2-5: Missing `/favicon.ico` causes 1 console 404 per boot** — Fixed `2026-12-11` (`art-ux-director`): generated `public/favicon.ico` (16×16 + 32×32 Weaver red-scarf/brass emblem).
+- [ ] [Phase 2] **P2-6: Art QA cleanup (`assets/_raw/sparky/frames/preview/contact.png` stray file + `--allow-fx` flag in `qa_sheet.py`) & overworld visual clutter** — Partial `2026-12-11` (`art-ux-director`): added `--allow-fx` to `tools/art/qa_sheet.py` and verified `assets/_raw/sparky/frames/preview/contact.png` is absent; overworld visual clutter (`MainScene.ts:982-1007`, `LootSystem.ts:278`, `BlightNightHorde.ts:19`) remains. (`art-ux-director` / `lead-engineer`)
 - [ ] [Lore] **Polish-1: Minor lore copy slips** — `Player.ts:634` (`"Hero has fallen"` → `"The Weaver has fallen"`), `DungeonScene.ts:461` (`"White-Root rest shrine"` → `"White-Root sanctuary node"`), `WeaversWatch.ts:187` (labels normal `inv.threads` as `"Pure Scarf-Thread"`). (`lead-engineer`)
 
 ---

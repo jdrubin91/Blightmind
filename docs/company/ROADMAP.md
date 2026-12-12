@@ -37,7 +37,7 @@
   - [ ] Implement `src/systems/TerritorySystem.ts` (true HUMAN vs BLIGHT creep overlay rendering, pack-clear radius-4 reclamation, 90s Unravelling ticks, Heart-Beacon protection up to 8 beacons + forward supply/free Tracking Arrow recharge per D11, capped offline drift 6–10 cells per D12) + unit tests.
   - [ ] Complete 4.5 Map Table real-cell heat zones + Sparky 300px tagged-enemy pulse + fog/on-screen tag pulse (D11).
   - [ ] Implement Predator Burst wild enemy pacing (D10), session-friendly 10–15m Panic Stun & return-to-Hollow-Haven 3–5m Blight Night prep trigger (D12/D13), and Heart-Stone scarf mending + permanent Neural Skills (D14).
-  - [ ] Remaining P2 overworld art (`blight_creep`, `fog`, `beacon`, `tunnel_mouth`, `resource_nodes`, `horde`, `signal_alpha`, `alert_icons`) + slow-drip placeholder art replacement per `D18–D21` (gated by `ART-00` Palette v2 + Style Board v2 sign-off; ~25–30% of `weekly_budget_pct`, `[AWAITING FEEDBACK]` proof cards in `UX_ART_LOG.md`).
+  - [ ] Remaining P2 overworld art (`blight_creep`, `fog`, `beacon`, `tunnel_mouth`, `resource_nodes`, `horde`, `signal_alpha`, `alert_icons`) + slow-drip placeholder art replacement per `D18–D21` (`ART-00` Master Palette v2 + Style Board v2 delivered `2026-12-11` as `[AWAITING FEEDBACK]` in `UX_ART_LOG.md`; awaiting CEO sign-off before `ART-01+` at ~25–30% of `weekly_budget_pct`).
   - [ ] `qa-playtest-lead` 15-minute overworld browser playtest.
 
 ### M2: UI/UX, Onboarding & Mobile Touch (Phase 7)
@@ -74,11 +74,13 @@
 
 ---
 
-## Next Autopilot Safe-Lane Queue (Active — `2026-W50`)
+## Next Autopilot Safe-Lane Queue (Queued for `2026-W51` — `ART-00` `[AWAITING FEEDBACK]` in `UX_ART_LOG.md`)
 
-1. **[2 units | `art-ux-director`]** Produce **ART-00: Master Palette v2 (48–64 colors harmonized with `map.png`) + Style Board v2** (*HLD / Eastward / Death's Door* target) with `map.png` ×2 composite proof card in `docs/company/UX_ART_LOG.md` (`[AWAITING FEEDBACK]` gate before slow-drip sprite rebuilds per `D18–D21`), and clean up stray `assets/_raw/sparky/frames/preview/contact.png` + favicon.
-2. **[2 units | `lead-engineer`]** **M0 P1 Runtime & UX Polish (`P1-1..4` + `P2-3`/`Polish-1`)**: Move `Minimap` to `HudScene` (zoom `1.0`), split timed toasts from `[E]` prompts, wire `DebugFlags.install()` (gating `F1` to `?debug=1` & fixing `POS` margin offset), cap `WorldState.generatePacks()` against 1-cell specks, fix Sparky's detached looting shadow & minor lore copy slips — with Vitest regression tests.
-3. **[2 units | `qa-playtest-lead`]** Re-run targeted live-browser M0 verification after P0/P1 fixes to clear `FAIL (BLOCKER)` before M1 `TerritorySystem` starts (per `D9`).
-4. **[3 units | `lead-engineer` + `qa-playtest-lead`]** Implement `src/systems/TerritorySystem.ts` + `TerritorySystem.test.ts` (pack-clear reclamation, 90s Unravelling, capped offline drift 6–10 cells per D12, Heart-Beacon radius-3 shielding + forward supply/free Tracking Arrow recharge per D11) and reconcile Phase 4.1/4.2/4.4 checkboxes in `VERTICAL_SLICE_PLAN.md`.
-5. **[3 units | `lead-engineer` + `qa-playtest-lead`]** Wire Phase 4.5 Map Table real-cell heat zones + Sparky 300px/fog pulse (D11), plus CEO gameplay-cohesion updates (D10 Predator Burst, D12 10–15m active Panic Stun & remove Friday UTC/offline Heart-Stone damage, D13 return-to-Hollow-Haven 3–5m Blight Night prep timer, D14 scarf mending + permanent Neural Skills + `blightSurge()`, D15 telegraphed adaptive resistance).
-6. **[2 units | `marketing-storefront`]** Finalize GitHub Pages + itch.io vertical-slice storefront copy and 5-shot GIF capture brief in `docs/company/MARKETING.md` (locked per D7/INBOX-002).
+> *Completed in `2026-W50` (`2026-12-11`):* **ART-00: Master Palette v2 (64c) + Style Board v2** (`art-ux-director`) + `public/favicon.ico` + `qa_sheet.py --allow-fx` — Visual Proof Card posted `[AWAITING FEEDBACK]` in `docs/company/UX_ART_LOG.md` (CEO sign-off gates `ART-01+`).
+
+1. **[2 units | `lead-engineer`]** **M0 P1 Runtime & UX Polish (`P1-1..4` + `P2-3`/`Polish-1`)**: Move `Minimap` to `HudScene` (zoom `1.0`), split timed toasts from `[E]` prompts, wire `DebugFlags.install()` (gating `F1` to `?debug=1` & fixing `POS` margin offset), cap `WorldState.generatePacks()` against 1-cell specks, fix Sparky's detached looting shadow & minor lore copy slips — with Vitest regression tests.
+2. **[2 units | `qa-playtest-lead`]** Re-run targeted live-browser M0 verification after P0/P1 fixes to clear `FAIL (BLOCKER)` before M1 `TerritorySystem` starts (per `D9`).
+3. **[3 units | `lead-engineer` + `qa-playtest-lead`]** Implement `src/systems/TerritorySystem.ts` + `TerritorySystem.test.ts` (pack-clear reclamation, 90s Unravelling, capped offline drift 6–10 cells per D12, Heart-Beacon radius-3 shielding + forward supply/free Tracking Arrow recharge per D11) and reconcile Phase 4.1/4.2/4.4 checkboxes in `VERTICAL_SLICE_PLAN.md`.
+4. **[3 units | `lead-engineer` + `qa-playtest-lead`]** Wire Phase 4.5 Map Table real-cell heat zones + Sparky 300px/fog pulse (D11), plus CEO gameplay-cohesion updates (D10 Predator Burst, D12 10–15m active Panic Stun & remove Friday UTC/offline Heart-Stone damage, D13 return-to-Hollow-Haven 3–5m Blight Night prep timer, D14 scarf mending + permanent Neural Skills + `blightSurge()`, D15 telegraphed adaptive resistance).
+5. **[2 units | `marketing-storefront`]** Finalize GitHub Pages + itch.io vertical-slice storefront copy and 5-shot GIF capture brief in `docs/company/MARKETING.md` (locked per D7/INBOX-002).
+6. **[2 units | `art-ux-director`]** *(Gated by `ART-00` CEO `[APPROVED]`)* **ART-01: The Weaver (4-dir S/N/E + mirrored W)** + 8-angle `bow_overlay` + game-feel juice tuning spec for `lead-engineer`.

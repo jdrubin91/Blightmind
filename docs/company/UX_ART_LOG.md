@@ -44,4 +44,4 @@
 
 | Asset ID | Date | Branch / Commit | Contact Sheet / GIF / In-Game Preview | `qa_sheet.py` | Status | CEO Feedback & Tuning Notes |
 | :--- | :--- | :--- | :--- | :---: | :--- | :--- |
-| *(none yet — ART-00 Style Board v2 queued next)* | — | — | — | — | — | — |
+| **ART-00** (Master Palette v2 + Style Board v2) | 2026-12-11 | `main` | Board: [`style_board_v2.png`](../../assets/style/style_board_v2.png) · Palette (64c): [`blightmind_v2.png`](../../assets/palette/blightmind_v2.png) · Contact 4×: [`art00_contact_4x.png`](../../assets/style/proofs/art00_contact_4x.png) · Preview GIF: [`art00_preview.gif`](../../assets/style/proofs/art00_preview.gif) · `map.png` ×2 Composite: [`art00_map_composite_2x.png`](../../assets/style/proofs/art00_map_composite_2x.png) | PASS (6/6 frames, 0 errors, 64c palette) | `[AWAITING FEEDBACK]` | Master Palette v2 (64 colors harmonized with `map.png`) + HLD/*Eastward*/*Death's Door* style targets (Weaver, Sparky, Soot-Walker, Blight Creep 40×40). Awaiting CEO sign-off before replacing placeholder `assets/sprites/**` sheets (`ART-01+`). |

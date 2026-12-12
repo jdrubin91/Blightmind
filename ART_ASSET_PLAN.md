@@ -23,7 +23,7 @@
 - **1 art pixel = 1 world unit.** Only the camera zoom scales things (overworld ×2). Never scale a single sprite by a non-integer.
 - 1 px dark outline (`#120c18`) on characters and props. Light comes from the top-left. Shadows are a shared ellipse sprite, never baked into the art.
 - No anti-aliasing, no soft gradients, no glow halos baked into sprites (glows are separate additive sprites).
-- Stay within the **32-colour palette** in §1.1. Blight = violets/magentas. Human/Old Engineer = warm brass, teal glass, cream light. Danger = ember orange.
+- Stay within **Master Palette v2** (`assets/palette/blightmind_v2.png`, 64 colors harmonized with `map.png`, §1.1). Blight = violets/magentas. Human/Old Engineer = warm brass, teal glass, cream light. Danger = ember orange. **Weaver's red scarf = only saturated red on screen.**
 
 **Readability rules:**
 - Weaver = red scarf (the only saturated red on screen besides damage feedback).
@@ -36,16 +36,33 @@
 - The horde is bloated masses: 4-frame squash-walk.
 - The boss is a pulsing organ: a scale tween plus 6 frames of vein glow.
 
-### 1.1 Palette (`assets/palette/blightmind.png`, 32 swatches, 8×4 grid, 8 px squares)
+### 1.1 Master Palette v2 (`assets/palette/blightmind_v2.png`, 64 swatches, 8×8 grid, 8 px squares)
+
+Harmonized directly with `assets/tiles/map.png` (`D20`) while preserving strict readability locks:
 
 | Row | Colours (hex) | Use |
 |---|---|---|
-| 1 Darks & neutrals | `#0b0a10` `#120c18` `#1f1a26` `#2e2836` `#463f4f` `#6b6372` `#9a93a0` `#d8d2cf` | outlines, ash, stone, UI text |
-| 2 Blight | `#1a0f24` `#2d1640` `#4a1f63` `#6e2a86` `#9a3bb0` `#c95ad6` `#ff6ef2` `#ffd0fb` | creep, Soot-Walkers, veins, boss |
-| 3 Old World & nature | `#2b2a1c` `#4a4a2a` `#6b6a35` `#3a4a2c` `#56693a` `#7f8c4a` `#5a4632` `#8a6a45` | ruins, grass, wood, dirt (matches map.png) |
-| 4 Life & tech | `#7a1f24` `#c4343a` `#ff5a4f` `#ff9a3c` `#ffd36b` `#b08a4a` `#3fb6b0` `#bff7ff` | scarf, embers, brass, teal glass, Ancient Light |
+| 1 Outlines, Ash, Stone & Snow | `#0b0a10` `#120c18` `#1d1a24` `#2c2a32` `#444048` `#66626a` `#969196` `#dce6ec` | `#120c18` outline, deep shadow, ruined concrete, UI text, snow highlights |
+| 2 Blight Vines & Bioluminescence | `#1a0f24` `#2c153e` `#481e62` `#6e2a86` `#983bb0` `#c95ad6` `#ff6ef2` `#ffd0fb` | creep, Soot-Walkers, Echo-Mind veins, Strain Heart |
+| 3 Moss, Foliage & Deep Water | `#1c2418` `#2b341e` `#3e4624` `#545c2c` `#6d763a` `#8a944c` `#0e2c44` `#1d4862` | overgrown forest moss, weeds, coastal/river water (`map.png`) |
+| 4 Dirt, Timber & Ruined Sand | `#281e18` `#3c2c22` `#543c2c` `#6e4e34` `#8c663a` `#a87e44` `#c49854` `#dec080` | earth, mud, timber, arid southwest ruins (`map.png`) |
+| 5 Cloak Slate-Indigo & Skin | `#23262e` `#323642` `#484e5c` `#3c2822` `#5a3d34` `#8f5c4c` `#be8972` `#e3b59c` | Weaver slate-indigo cloak, asphalt, shaded-to-lit skin ramp |
+| 6 Old Engineer Brass & Steel | `#3d2414` `#5e381c` `#825628` `#a67a38` `#c99e4c` `#ebc86a` `#5b6c7a` `#8ba0ad` | leather boots, weathered brass housings/frames, cool steel |
+| 7 Teal Glass & Ancient Light | `#10383c` `#1b5e60` `#2c8c8a` `#3fb6b0` `#6ad6cc` `#9ef0e6` `#c8fbf8` `#f4f8fa` | Sparky dome, Heart-Stone crystal, beacons, Ancient Light |
+| 8 Weaver Scarf & Ember Danger | `#7a1f24` `#c4343a` `#ff5a4f` `#8c3214` `#cc5a1c` `#ff9a3c` `#ffd36b` `#fff0b8` | Weaver scarf (ONLY saturated red) + Soot-Walker ember eyes / sparks |
 
-`palette_quantize.py` maps every finished sprite onto this palette (nearest colour in Lab space). Characters may use up to 20 of the 32 colours.
+`palette_quantize.py --palette assets/palette/blightmind_v2.png` maps every finished sprite onto this palette (nearest colour in CIELab space).
+
+#### Legacy Placeholder Palette v1 (`assets/palette/blightmind.png`, 32 swatches, 8×4 grid — pre-Style-Board-v2 placeholders only)
+
+| Row | Colours (hex) | Use |
+|---|---|---|
+| 1 Darks & neutrals | `#0b0a10` `#120c18` `#1f1a26` `#2e2836` `#463f4f` `#6b6372` `#9a93a0` `#d8d2cf` | legacy outlines, ash, stone, UI text |
+| 2 Blight | `#1a0f24` `#2d1640` `#4a1f63` `#6e2a86` `#9a3bb0` `#c95ad6` `#ff6ef2` `#ffd0fb` | legacy creep, Soot-Walkers, veins, boss |
+| 3 Old World & nature | `#2b2a1c` `#4a4a2a` `#6b6a35` `#3a4a2c` `#56693a` `#7f8c4a` `#5a4632` `#8a6a45` | legacy ruins, grass, wood, dirt |
+| 4 Life & tech | `#7a1f24` `#c4343a` `#ff5a4f` `#ff9a3c` `#ffd36b` `#b08a4a` `#3fb6b0` `#bff7ff` | legacy scarf, embers, brass, teal glass |
+
+`palette_quantize.py` on legacy placeholder sheets mapped onto v1 (up to 20 of 32 colors per character). All new Style Board v2 assets target `blightmind_v2.png`.
 
 ---
 
