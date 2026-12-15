@@ -31,6 +31,8 @@ export const Events = Object.freeze({
     // UI & System
     WATCH_CLOSED: 'watch_closed',
     HUD_PROMPT: 'hud_prompt',
+    HUD_INTERACT_PROMPT: 'hud_interact_prompt',
+    TERRITORY_UPDATED: 'territory_updated',
 
     // Noise & Stealth
     PLAYER_DODGE: 'player_dodge',

@@ -16,7 +16,9 @@ vi.mock('phaser', () => ({
             Arcade: {
                 Sprite: class {
                     x = 100; y = 100;
+                    depth = 0;
                     active = true;
+                    visible = true;
                     scene: any;
                     constructor(_s: any, x: number, y: number) { this.x = x; this.y = y; }
                     setCollideWorldBounds = vi.fn().mockReturnThis();
@@ -26,7 +28,7 @@ vi.mock('phaser', () => ({
                     setVelocity           = vi.fn().mockReturnThis();
                     setPosition           = vi.fn(function(this: any, x: number, y: number) { this.x = x; this.y = y; return this; });
                     setTexture            = vi.fn().mockReturnThis();
-                    setDepth              = vi.fn().mockReturnThis();
+                    setDepth              = vi.fn(function(this: any, d: number) { this.depth = d; return this; });
                     setTint               = vi.fn().mockReturnThis();
                     clearTint             = vi.fn().mockReturnThis();
                     destroy               = vi.fn();
@@ -46,13 +48,27 @@ function buildSpiderBot(overrides: { botX?: number; botY?: number; targetX?: num
     const { botX = 100, botY = 100, targetX = 100, targetY = 100 } = overrides;
 
     const emitSpy = vi.fn();
+    const shadowMock = {
+        x: botX,
+        y: botY + 6,
+        depth: 0,
+        visible: true,
+        setOrigin: vi.fn().mockReturnThis(),
+        setDepth: vi.fn(function (this: any, d: number) { this.depth = d; return this; }),
+        setVisible: vi.fn(function (this: any, v: boolean) { this.visible = v; return this; }),
+        setPosition: vi.fn(function (this: any, x: number, y: number) { this.x = x; this.y = y; return this; }),
+        destroy: vi.fn()
+    };
+
     const mockScene: any = {
         add: {
             existing: vi.fn(),
+            image: vi.fn(() => shadowMock),
             circle: vi.fn(() => ({
                 destroy: vi.fn()
             }))
         },
+        textures: { exists: vi.fn((key: string) => key === 'shadow' || key === 'sparky' || key === 'sparky_perched') },
         physics: { add: { existing: vi.fn() } },
         events:  { emit: emitSpy },
         tweens:  { add: vi.fn() },
@@ -64,7 +80,7 @@ function buildSpiderBot(overrides: { botX?: number; botY?: number; targetX?: num
     // Manually attach scene (Phaser normally does this)
     (bot as any).scene = mockScene;
 
-    return { bot, emitSpy, mockTarget };
+    return { bot, emitSpy, mockTarget, shadowMock };
 }
 
 // ── Passive Guardian ──────────────────────────────────────────────────────────
@@ -224,5 +240,39 @@ describe('SpiderBot — Perched State (V2.0 / Phase 3.3)', () => {
         mockTarget.x = 200;
         bot.update(1016, 16);
         expect(bot.getIsPerched()).toBe(false);
+    });
+
+    it('P2-3: keeps Sparky shadow visible and anchored at ground offset during looting and returning', () => {
+        const { bot, shadowMock } = buildSpiderBot({ botX: 100, botY: 100, targetX: 105, targetY: 100 });
+
+        // First perch (hides shadow)
+        bot.update(1000, 16);
+        expect(bot.getIsPerched()).toBe(true);
+        expect(shadowMock.visible).toBe(false);
+
+        // Detach to loot a distant node; shadow must unhide and track Sparky's ground position
+        bot.startLooting(220, 140);
+        bot.setPosition(160, 120);
+        bot.update(1016, 16);
+
+        expect(bot.getIsPerched()).toBe(false);
+        expect(shadowMock.visible).toBe(true);
+        expect(shadowMock.x).toBe(160);
+        expect(shadowMock.y).toBe(126);
+        expect(shadowMock.depth).toBe((bot as any).depth - 1);
+
+        // Arrive at node and complete looting -> transition to returning state
+        bot.setPosition(220, 140);
+        bot.update(1032, 3100);
+        expect(shadowMock.visible).toBe(true);
+        expect(shadowMock.x).toBe(220);
+        expect(shadowMock.y).toBe(146);
+
+        // Returning toward player -> shadow stays anchored
+        bot.setPosition(180, 130);
+        bot.update(4132, 16);
+        expect(shadowMock.visible).toBe(true);
+        expect(shadowMock.x).toBe(180);
+        expect(shadowMock.y).toBe(136);
     });
 });

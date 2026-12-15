@@ -647,7 +647,7 @@ export class DungeonScene extends Phaser.Scene {
                 this.restShrineUsed = true;
                 this.player.setHealth(this.player.getMaxHealth());
                 this.player.restockTrackingArrows(3);
-                console.log('[DungeonScene] White-Root rest shrine touched. Health and tracking threads restored.');
+                console.log('[DungeonScene] White-Root sanctuary node touched. Health and tracking threads restored.');
                 return;
             }
         }

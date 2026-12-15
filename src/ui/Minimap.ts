@@ -1,17 +1,18 @@
 import Phaser from 'phaser';
 import { WorldState } from '../core/WorldState';
+import { GameConfig } from '../config/GameConfig';
 import { Owner } from '../types';
 
 /**
  * Minimap (Global Navigation)
  * 
- * Renders a 1:1 pixel representation of the 50x50 world grid.
- * Provides a fixed UI overlay for strategic orientation.
+ * Renders a 1:1 pixel representation of the 100x100 world grid.
+ * Lives in HudScene (zoom 1.0) so it stays unclipped regardless of MainScene camera zoom.
  */
 export class Minimap extends Phaser.GameObjects.Container {
     private graphics: Phaser.GameObjects.Graphics;
     private worldState: WorldState;
-    private size: number = 100;
+    private size: number = GameConfig.ui.minimapSize;
 
     constructor(scene: Phaser.Scene, x: number, y: number, worldState: WorldState) {
         super(scene, x, y);

@@ -160,9 +160,22 @@ export class WorldState {
             return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
         };
 
+        const {
+            blightCellsPerPack,
+            minClusterSizeCells,
+            minBaseDistanceCells,
+            minInterPackDistanceCells,
+            maxPacks,
+            defaultPackSize
+        } = GameConfig.packs;
+        const baseCenter = GameConfig.world.baseCenterCell;
+
         const visited: boolean[][] = Array.from({ length: WorldState.GRID_SIZE }, () => Array(WorldState.GRID_SIZE).fill(false));
-        const packs: PackRecord[] = [];
-        let packIndex = 0;
+        const eligibleClusters: Array<{
+            size: number;
+            originOrder: number;
+            candidates: { r: number; c: number }[];
+        }> = [];
 
         for (let r = 0; r < WorldState.GRID_SIZE; r++) {
             for (let c = 0; c < WorldState.GRID_SIZE; c++) {
@@ -197,39 +210,58 @@ export class WorldState {
                     }
                 }
 
-                // Minimum 10 cells Chebyshev distance from base center (50, 50)
+                // Ignore 1-cell specks and micro-patches below cluster threshold
+                if (cluster.length < minClusterSizeCells) continue;
+
+                // Minimum Chebyshev distance from base center [50, 50]
                 const candidates = cluster.filter(
-                    pt => Math.max(Math.abs(pt.r - 50), Math.abs(pt.c - 50)) >= 10
+                    pt => Math.max(Math.abs(pt.r - baseCenter), Math.abs(pt.c - baseCenter)) >= minBaseDistanceCells
                 );
                 if (candidates.length === 0) continue;
 
-                // ~1 pack per 120 blight cells
-                const numPacks = Math.max(1, Math.floor(cluster.length / 120));
+                eligibleClusters.push({
+                    size: cluster.length,
+                    originOrder: r * WorldState.GRID_SIZE + c,
+                    candidates
+                });
+            }
+        }
 
-                // Deterministic Fisher-Yates shuffle of candidates using seeded PRNG
-                const shuffled = [...candidates];
-                for (let i = shuffled.length - 1; i > 0; i--) {
-                    const j = Math.floor(rng() * (i + 1));
-                    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-                }
+        // Prioritize largest Blight regions deterministically so global pack budget covers major zones first
+        eligibleClusters.sort((x, y) => (y.size - x.size) || (x.originOrder - y.originOrder));
 
-                const placed: { r: number; c: number }[] = [];
-                for (const candidate of shuffled) {
-                    if (placed.length >= numPacks) break;
-                    const tooClose = placed.some(
-                        p => Math.hypot(p.r - candidate.r, p.c - candidate.c) < 6
-                    );
-                    if (!tooClose || placed.length + (shuffled.length - placed.length) <= numPacks) {
-                        placed.push(candidate);
-                        packs.push({
-                            id: `pack_${packIndex++}`,
-                            homeR: candidate.r,
-                            homeC: candidate.c,
-                            alive: 3,
-                            alphaAlive: true,
-                            crippled: []
-                        });
-                    }
+        const packs: PackRecord[] = [];
+        let packIndex = 0;
+
+        for (const clusterInfo of eligibleClusters) {
+            if (packs.length >= maxPacks) break;
+
+            // ~1 pack per blightCellsPerPack cells
+            const numPacks = Math.max(1, Math.floor(clusterInfo.size / blightCellsPerPack));
+
+            // Deterministic Fisher-Yates shuffle of candidates using seeded PRNG
+            const shuffled = [...clusterInfo.candidates];
+            for (let i = shuffled.length - 1; i > 0; i--) {
+                const j = Math.floor(rng() * (i + 1));
+                [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+            }
+
+            let placedInCluster = 0;
+            for (const candidate of shuffled) {
+                if (placedInCluster >= numPacks || packs.length >= maxPacks) break;
+                const tooClose = packs.some(
+                    p => Math.hypot(p.homeR - candidate.r, p.homeC - candidate.c) < minInterPackDistanceCells
+                );
+                if (!tooClose) {
+                    placedInCluster++;
+                    packs.push({
+                        id: `pack_${packIndex++}`,
+                        homeR: candidate.r,
+                        homeC: candidate.c,
+                        alive: defaultPackSize,
+                        alphaAlive: true,
+                        crippled: []
+                    });
                 }
             }
         }

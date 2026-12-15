@@ -21,12 +21,13 @@
 
 ### M0: Live Browser Baseline Audit & Gameplay Cohesion Prep (Immediate Gate)
 - **Owner**: `qa-playtest-lead` + `lead-engineer` | **Gate**: `qa-playtest-lead`
-- **Status**: `IN PROGRESS` (Baseline audit complete `2026-12-08`; **all 4 `P0 Blocker`s fixed & regression-tested** `2026-12-09`–`2026-12-10`; `P1-1..4` polish & `qa-playtest-lead` M0 re-verification remain)
+- **Status**: `IN PROGRESS` (Baseline audit complete `2026-12-08`; **all 4 `P0 Blocker`s & `P1-1..4`/`P2-3`/`Polish-1` fixed & regression-tested** `2026-12-09`–`2026-12-14`; `qa-playtest-lead` live-browser M0 re-verification remains)
 - **Key Deliverables**:
   - [x] `qa-playtest-lead` full live-browser baseline audit on current `main` (`?debug=1` + clean boot) covering Phases 1–3, 5, and 6, logging P0/P1/P2 findings in `VERTICAL_SLICE_PLAN.md` §11 (`2026-12-08` @ `94923e7`).
   - [x] Fix `P0-1` (Combat hit-registration for Alphas/Horde/Turrets/Fortifications/Boss) & `P0-3` (Dungeon pack-room softlock & `renderDarknessLayer` leak) + 14 Vitest regression tests (`2026-12-09` @ `828ab4b`).
-  - [x] Fix remaining `P0 Blocker` bugs (`P0-2` Trap placement & unified inventory, `P0-4` Save/Continue hydration & New Voyage reset) + 11 Vitest regression tests (`2026-12-10`).
-  - [ ] Fix top `P1` runtime/UX blockers (`P1-1` Minimap zoom clipping, `P1-2` Toast vs `[E]` prompt wipe, `P1-3` `DebugFlags.install()` + `F1` debug gating + `POS` offset, `P1-4` 403-pack explosion), then re-verify M0 live in Chrome with `qa-playtest-lead`.
+  - [x] Fix remaining `P0 Blocker` bugs (`P0-2` Trap placement & unified inventory, `P0-4` Save/Continue hydration & New Voyage reset) + 11 Vitest regression tests (`2026-12-10` @ `ce15dc1`).
+  - [x] Fix top `P1` runtime/UX blockers (`P1-1` HudScene Minimap at zoom `1.0`, `P1-2` split timed toast vs `[E]` prompt, `P1-3` `DebugFlags.install()` + `F1` `?debug=1` gate + `[50:50]` `POS`, `P1-4` bounded `generatePacks()`, `P2-3` Sparky looting shadow, `Polish-1` lore copy) + 9 Vitest regression tests (`2026-12-14`).
+  - [ ] Re-verify M0 live in Chrome with `qa-playtest-lead` to clear `FAIL (BLOCKER)` before M1 `TerritorySystem` starts (`D9`).
   - [ ] Apply CEO gameplay-cohesion updates (`D10–D15`) cleanly alongside Phase 4/7 work.
 
 ### M1: Overworld Completion & Audit (Phase 4 Reconciliation)
@@ -37,7 +38,7 @@
   - [ ] Implement `src/systems/TerritorySystem.ts` (true HUMAN vs BLIGHT creep overlay rendering, pack-clear radius-4 reclamation, 90s Unravelling ticks, Heart-Beacon protection up to 8 beacons + forward supply/free Tracking Arrow recharge per D11, capped offline drift 6–10 cells per D12) + unit tests.
   - [ ] Complete 4.5 Map Table real-cell heat zones + Sparky 300px tagged-enemy pulse + fog/on-screen tag pulse (D11).
   - [ ] Implement Predator Burst wild enemy pacing (D10), session-friendly 10–15m Panic Stun & return-to-Hollow-Haven 3–5m Blight Night prep trigger (D12/D13), and Heart-Stone scarf mending + permanent Neural Skills (D14).
-  - [ ] Remaining P2 overworld art (`blight_creep`, `fog`, `beacon`, `tunnel_mouth`, `resource_nodes`, `horde`, `signal_alpha`, `alert_icons`) + slow-drip placeholder art replacement per `D18–D21` (`ART-00` Master Palette v2 + Style Board v2 delivered `2026-12-11` as `[AWAITING FEEDBACK]` in `UX_ART_LOG.md`; awaiting CEO sign-off before `ART-01+` at ~25–30% of `weekly_budget_pct`).
+  - [ ] Remaining P2 overworld art (`blight_creep`, `fog`, `beacon`, `tunnel_mouth`, `resource_nodes`, `horde`, `signal_alpha`, `alert_icons`) + slow-drip placeholder art replacement per `D18–D21` (`ART-00` Master Palette v2 + Style Board v2 **`[APPROVED]`** `2026-12-12` with *"more flowy scarf"* note; `ART-01` Weaver 4-dir unlocked at ~25–30% of `weekly_budget_pct`).
   - [ ] `qa-playtest-lead` 15-minute overworld browser playtest.
 
 ### M2: UI/UX, Onboarding & Mobile Touch (Phase 7)
@@ -74,13 +75,12 @@
 
 ---
 
-## Next Autopilot Safe-Lane Queue (Queued for `2026-W51` — `ART-00` `[AWAITING FEEDBACK]` in `UX_ART_LOG.md`)
+## Next Autopilot Safe-Lane Queue (Active — `2026-W51`)
 
-> *Completed in `2026-W50` (`2026-12-11`):* **ART-00: Master Palette v2 (64c) + Style Board v2** (`art-ux-director`) + `public/favicon.ico` + `qa_sheet.py --allow-fx` — Visual Proof Card posted `[AWAITING FEEDBACK]` in `docs/company/UX_ART_LOG.md` (CEO sign-off gates `ART-01+`).
+> *ART-00 (`28065d4`):* CEO **`[APPROVED]`** `2026-12-12` (*"I want the scarf to be more flowy"* -> applied to `ART-01`).
 
-1. **[2 units | `lead-engineer`]** **M0 P1 Runtime & UX Polish (`P1-1..4` + `P2-3`/`Polish-1`)**: Move `Minimap` to `HudScene` (zoom `1.0`), split timed toasts from `[E]` prompts, wire `DebugFlags.install()` (gating `F1` to `?debug=1` & fixing `POS` margin offset), cap `WorldState.generatePacks()` against 1-cell specks, fix Sparky's detached looting shadow & minor lore copy slips — with Vitest regression tests.
-2. **[2 units | `qa-playtest-lead`]** Re-run targeted live-browser M0 verification after P0/P1 fixes to clear `FAIL (BLOCKER)` before M1 `TerritorySystem` starts (per `D9`).
+1. **[2 units | `qa-playtest-lead`]** Re-run targeted live-browser M0 verification after P0/P1 fixes to clear `FAIL (BLOCKER)` before M1 `TerritorySystem` starts (per `D9`).
+2. **[2 units | `art-ux-director`]** **ART-01: The Weaver (4-dir S/N/E + mirrored W)** with a longer, **more flowy crimson scarf** (CEO `2026-12-12` note) + 8-angle `bow_overlay` + game-feel juice tuning spec for `lead-engineer` (`D4-rev`, `D18–D21`).
 3. **[3 units | `lead-engineer` + `qa-playtest-lead`]** Implement `src/systems/TerritorySystem.ts` + `TerritorySystem.test.ts` (pack-clear reclamation, 90s Unravelling, capped offline drift 6–10 cells per D12, Heart-Beacon radius-3 shielding + forward supply/free Tracking Arrow recharge per D11) and reconcile Phase 4.1/4.2/4.4 checkboxes in `VERTICAL_SLICE_PLAN.md`.
 4. **[3 units | `lead-engineer` + `qa-playtest-lead`]** Wire Phase 4.5 Map Table real-cell heat zones + Sparky 300px/fog pulse (D11), plus CEO gameplay-cohesion updates (D10 Predator Burst, D12 10–15m active Panic Stun & remove Friday UTC/offline Heart-Stone damage, D13 return-to-Hollow-Haven 3–5m Blight Night prep timer, D14 scarf mending + permanent Neural Skills + `blightSurge()`, D15 telegraphed adaptive resistance).
 5. **[2 units | `marketing-storefront`]** Finalize GitHub Pages + itch.io vertical-slice storefront copy and 5-shot GIF capture brief in `docs/company/MARKETING.md` (locked per D7/INBOX-002).
-6. **[2 units | `art-ux-director`]** *(Gated by `ART-00` CEO `[APPROVED]`)* **ART-01: The Weaver (4-dir S/N/E + mirrored W)** + 8-angle `bow_overlay` + game-feel juice tuning spec for `lead-engineer`.

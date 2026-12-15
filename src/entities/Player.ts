@@ -3,6 +3,7 @@ import { CombatEngine } from '../core/CombatEngine';
 import { InputManager } from '../core/InputManager';
 import { GameConfig } from '../config/GameConfig';
 import { Events } from '../config/Events';
+import { DebugFlags } from '../config/DebugFlags';
 import { InputState, PlayerProfile } from '../types';
 import { ProjectileSystem } from '../systems/ProjectileSystem';
 import { BowOverlay } from './BowOverlay';
@@ -597,7 +598,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     // ─── Damage & Death ───────────────────────────────────────────────────────
 
     public takeDamage(amount: number) {
-        if (this.isDead || this.isRolling) return;
+        if (this.isDead || this.isRolling || (DebugFlags.enabled && DebugFlags.isGodMode)) return;
 
         this.health -= amount;
         if (typeof (this as any).setTintFill === 'function') {
@@ -631,7 +632,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         // CRITICAL: Neural Skills are lost on every death (V1.2 spec)
         this.neuralSkills.clear();
 
-        console.log('[Player] Hero has fallen. Blight Surge incoming!');
+        console.log('[Player] The Weaver has fallen. Blight Surge incoming!');
         this.currentMaxHealth = Math.max(30, this.currentMaxHealth - 20);
         this.health = 0;
         this.setVelocity(0, 0);

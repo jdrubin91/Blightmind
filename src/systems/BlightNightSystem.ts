@@ -11,6 +11,7 @@ import { SaveSystem } from './SaveSystem';
 import { Owner } from '../types';
 import { Events } from '../config/Events';
 import { GameConfig } from '../config/GameConfig';
+import { DebugFlags } from '../config/DebugFlags';
 
 export interface FlowCell {
     cost: number;
@@ -48,6 +49,8 @@ export class BlightNightSystem {
     private isActive = false;
     private isWarning = false;
     private warningTimeRemainingMs = 0;
+    private lastWarningSec = -1;
+    private debugKeyHandler?: () => void;
     private wavesSpawned = 0;
     private lastWaveSpawnTime = 0;
 
@@ -100,11 +103,13 @@ export class BlightNightSystem {
     }
 
     private setupKeyboardDebug() {
+        if (!DebugFlags.enabled) return;
         if (this.scene.input?.keyboard) {
-            this.scene.input.keyboard.on('keydown-F1', () => {
+            this.debugKeyHandler = () => {
                 console.log('[BlightNightSystem] Debug F1 pressed: triggering Blight Night!');
                 this.triggerBlightNight(true);
-            });
+            };
+            this.scene.input.keyboard.on('keydown-F1', this.debugKeyHandler);
         }
     }
 
@@ -121,6 +126,7 @@ export class BlightNightSystem {
     public startWarning() {
         this.isWarning = true;
         this.warningTimeRemainingMs = BlightNightSystem.WARNING_DURATION_MS;
+        this.lastWarningSec = Math.ceil(this.warningTimeRemainingMs / 1000);
 
         this.scene.game?.events?.emit?.(Events.HUD_PROMPT, 'The Steady Breath wavers. Blight Night approaches in 30s...');
         console.log('[BlightNightSystem] Blight Night pre-warning started.');
@@ -326,7 +332,13 @@ export class BlightNightSystem {
         if (this.isWarning) {
             this.warningTimeRemainingMs -= delta;
             const sec = Math.max(1, Math.ceil(this.warningTimeRemainingMs / 1000));
-            this.scene.game?.events?.emit?.(Events.HUD_PROMPT, `Blight Night falls in ${sec}s...`);
+            if (sec !== this.lastWarningSec) {
+                this.lastWarningSec = sec;
+                this.scene.game?.events?.emit?.(Events.HUD_PROMPT, {
+                    message: `Blight Night falls in ${sec}s...`,
+                    durationMs: 1200
+                });
+            }
 
             if (this.warningTimeRemainingMs <= 0) {
                 this.startNight();
@@ -534,6 +546,10 @@ export class BlightNightSystem {
     }
 
     public destroy(): void {
+        if (this.debugKeyHandler && this.scene.input?.keyboard && typeof this.scene.input.keyboard.off === 'function') {
+            this.scene.input.keyboard.off('keydown-F1', this.debugKeyHandler);
+            this.debugKeyHandler = undefined;
+        }
         for (const e of this.hordeEntities) {
             if (e.active) e.destroy();
         }

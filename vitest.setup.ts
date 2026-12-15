@@ -100,12 +100,20 @@ vi.mock('phaser', () => ({
             },
             Sprite: class { getBounds = () => ({ x: 0, y: 0, width: 32, height: 32 }) },
             Image: class { getBounds = () => ({ x: 0, y: 0, width: 32, height: 32 }) },
-            Container: class { 
-                constructor() { (this as any).list = []; }
+            Container: class {
+                public x: number;
+                public y: number;
+                public visible: boolean = true;
+                constructor(_scene?: any, x: number = 0, y: number = 0) {
+                    this.x = x;
+                    this.y = y;
+                    (this as any).list = [];
+                }
                 add(item: any) { (this as any).list.push(item); return this; }
                 setScrollFactor() { return this; }
                 setDepth() { return this; }
-                setPosition() { return this; }
+                setPosition(x: number, y: number) { this.x = x; this.y = y; return this; }
+                setVisible(v: boolean) { this.visible = v; return this; }
             }
         },
         Input: {

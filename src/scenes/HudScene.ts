@@ -2,6 +2,10 @@ import Phaser from 'phaser';
 import { WorldState } from '../core/WorldState';
 import { DebugFlags } from '../config/DebugFlags';
 import { Events } from '../config/Events';
+import { GameConfig } from '../config/GameConfig';
+import { Minimap } from '../ui/Minimap';
+
+export type HudToastPayload = string | { message: string; durationMs?: number };
 
 /**
  * HudScene
@@ -12,7 +16,9 @@ import { Events } from '../config/Events';
  * - Thread balance
  * - Active Trap & inventory counts
  * - Sparky Ancient Light (Panic Stun) readiness
- * - Contextual Interaction Prompt (`[E] ...`)
+ * - Top-right Overworld Minimap (unclipped at zoom 1.0)
+ * - Contextual Interaction Prompt (`[E] ...` via HUD_INTERACT_PROMPT)
+ * - Timed Toast Banner (`HUD_PROMPT`)
  * - Debug telemetry when `?debug=1`
  */
 export class HudScene extends Phaser.Scene {
@@ -22,15 +28,22 @@ export class HudScene extends Phaser.Scene {
     private trapText!: Phaser.GameObjects.Text;
     private sparkyText!: Phaser.GameObjects.Text;
     private promptText!: Phaser.GameObjects.Text;
+    private toastText!: Phaser.GameObjects.Text;
+    private minimap?: Minimap;
     private debugText?: Phaser.GameObjects.Text;
+    private toastTimer?: Phaser.Time.TimerEvent;
+    private onInteractPromptHandler?: (prompt: string) => void;
+    private onHudToastHandler?: (payload: HudToastPayload) => void;
+    private onTerritoryUpdatedHandler?: () => void;
 
     constructor() {
         super('HudScene');
     }
 
     public create(): void {
-        const width = this.cameras.main.width;
-        const height = this.cameras.main.height;
+        const width = this.cameras?.main?.width ?? 1280;
+        const height = this.cameras?.main?.height ?? 720;
+        this.cameras?.main?.setZoom?.(1);
 
         // Top Left: Status block
         this.scarfText = this.add.text(20, 20, 'SCARF: 100 / 100', {
@@ -57,7 +70,7 @@ export class HudScene extends Phaser.Scene {
             padding: { x: 8, y: 4 }
         });
 
-        // Top Right: Economy & Companion
+        // Top Right: Economy, Companion & Minimap
         this.threadText = this.add.text(width - 20, 20, 'THREADS: 0', {
             fontFamily: 'monospace',
             fontSize: '16px',
@@ -74,7 +87,29 @@ export class HudScene extends Phaser.Scene {
             padding: { x: 8, y: 4 }
         }).setOrigin(1, 0);
 
-        // Bottom Center: Interaction Prompt
+        const worldState: WorldState | undefined = this.registry?.get?.('worldState');
+        if (worldState) {
+            const minimapSize = GameConfig.ui.minimapSize;
+            const pad = GameConfig.ui.minimapPadding;
+            const minimapX = width - pad - minimapSize / 2 - 2;
+            const minimapY = 92 + minimapSize / 2 + 2;
+            this.minimap = new Minimap(this, minimapX, minimapY, worldState);
+            this.minimap.setDepth(10);
+        }
+
+        // Top Center: Timed Lore / Status Toast Banner
+        this.toastText = this.add.text(width / 2, 36, '', {
+            fontFamily: 'monospace',
+            fontSize: '15px',
+            color: '#f3e5c8',
+            backgroundColor: '#1b1426e6',
+            padding: { x: 14, y: 6 }
+        })
+            .setOrigin(0.5, 0)
+            .setDepth(30)
+            .setVisible(false);
+
+        // Bottom Center: Persistent Contextual Interaction Prompt
         this.promptText = this.add.text(width / 2, height - 70, '', {
             fontFamily: 'monospace',
             fontSize: '18px',
@@ -83,10 +118,11 @@ export class HudScene extends Phaser.Scene {
             padding: { x: 16, y: 8 }
         })
             .setOrigin(0.5)
+            .setDepth(25)
             .setVisible(false);
 
         // Debug overlay
-        if (DebugFlags.isDebug) {
+        if (DebugFlags.enabled) {
             this.debugText = this.add.text(20, height - 40, 'DEBUG MODE ACTIVE', {
                 fontFamily: 'monospace',
                 fontSize: '12px',
@@ -97,18 +133,79 @@ export class HudScene extends Phaser.Scene {
         }
 
         // Global event listeners
-        this.game.events.on(Events.HUD_PROMPT, (prompt: string) => {
+        this.onInteractPromptHandler = (prompt: string) => {
             if (prompt) {
                 this.promptText.setText(prompt);
                 this.promptText.setVisible(true);
             } else {
                 this.promptText.setVisible(false);
             }
-        });
+        };
+        this.onHudToastHandler = (payload: HudToastPayload) => {
+            const message = typeof payload === 'string' ? payload : payload?.message ?? '';
+            const durationMs = typeof payload === 'object' && payload !== null ? payload.durationMs : undefined;
+            this.showToast(message, durationMs);
+        };
+        this.onTerritoryUpdatedHandler = () => {
+            this.minimap?.updateMap();
+        };
 
-        this.events.on('shutdown', () => {
-            this.game.events.off(Events.HUD_PROMPT);
+        this.game.events.on(Events.HUD_INTERACT_PROMPT, this.onInteractPromptHandler);
+        this.game.events.on(Events.HUD_PROMPT, this.onHudToastHandler);
+        this.game.events.on(Events.TERRITORY_UPDATED, this.onTerritoryUpdatedHandler);
+
+        this.events?.on?.('shutdown', () => {
+            if (this.onInteractPromptHandler) {
+                this.game?.events?.off?.(Events.HUD_INTERACT_PROMPT, this.onInteractPromptHandler);
+            }
+            if (this.onHudToastHandler) {
+                this.game?.events?.off?.(Events.HUD_PROMPT, this.onHudToastHandler);
+            }
+            if (this.onTerritoryUpdatedHandler) {
+                this.game?.events?.off?.(Events.TERRITORY_UPDATED, this.onTerritoryUpdatedHandler);
+            }
+            this.toastTimer?.remove?.(false);
+            this.toastTimer = undefined;
         });
+    }
+
+    public showToast(message: string, durationMs: number = GameConfig.ui.toastDurationMs): void {
+        if (!this.toastText) return;
+
+        this.toastTimer?.remove?.(false);
+        this.toastTimer = undefined;
+        this.tweens?.killTweensOf?.(this.toastText);
+
+        if (!message) {
+            this.toastText.setVisible(false);
+            return;
+        }
+
+        this.toastText.setText(message);
+        this.toastText.setAlpha?.(1);
+        this.toastText.setVisible(true);
+
+        if (this.time?.delayedCall) {
+            this.toastTimer = this.time.delayedCall(durationMs, () => {
+                if (this.tweens?.add) {
+                    this.tweens.add({
+                        targets: this.toastText,
+                        alpha: 0,
+                        duration: GameConfig.ui.toastFadeMs,
+                        onComplete: () => {
+                            this.toastText?.setVisible(false);
+                            this.toastText?.setAlpha?.(1);
+                        }
+                    });
+                } else {
+                    this.toastText?.setVisible(false);
+                }
+            });
+        }
+    }
+
+    public getMinimap(): Minimap | undefined {
+        return this.minimap;
     }
 
     public update(): void {
@@ -122,7 +219,10 @@ export class HudScene extends Phaser.Scene {
         // Try reading player & trap state from active scenes
         const mainScene: any = this.scene.get('MainScene');
         const dungeonScene: any = this.scene.get('DungeonScene');
-        const activeScene = (dungeonScene?.scene?.isActive() ? dungeonScene : mainScene);
+        const inDungeon = Boolean(dungeonScene?.scene?.isActive());
+        const activeScene = inDungeon ? dungeonScene : mainScene;
+
+        this.minimap?.setVisible?.(!inDungeon);
 
         const profile = worldState.getPlayerProfile();
         if (profile?.traps) {
@@ -171,9 +271,16 @@ export class HudScene extends Phaser.Scene {
         }
 
         if (this.debugText && activeScene && activeScene.player) {
-            const px = Math.floor(activeScene.player.x / 40);
-            const py = Math.floor(activeScene.player.y / 40);
-            this.debugText.setText(`DEBUG | POS: [${px}:${py}] FPS: ${Math.round(this.game.loop.actualFps)}`);
+            const px = inDungeon
+                ? Math.floor(activeScene.player.x / 32)
+                : Math.floor((activeScene.player.x - GameConfig.world.margin) / GameConfig.world.cellSize);
+            const py = inDungeon
+                ? Math.floor(activeScene.player.y / 32)
+                : Math.floor((activeScene.player.y - GameConfig.world.margin) / GameConfig.world.cellSize);
+            const fps = Math.round(this.game?.loop?.actualFps ?? 0);
+            const pop = worldState.getTotalBlightPopulation();
+            const god = DebugFlags.isGodMode ? 'ON' : 'OFF';
+            this.debugText.setText(`DEBUG | POS: [${px}:${py}] | POP: ${pop} | GOD: ${god} | FPS: ${fps}`);
         }
     }
 }

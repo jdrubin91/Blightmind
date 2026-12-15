@@ -23,10 +23,10 @@
 ## 2. Iterative Art Replacement Queue (All Current Sprites Treated as Placeholder)
 
 > **Gate 0 (Must Ship & Get CEO Sign-Off First):**
-> - [ ] **ART-00 — Master Palette v2 (48–64 colors harmonized with `map.png`) + Style Board v2** (Weaver, Sparky, Soot-Walker, and Blight creep sample composited over `map.png` at ×2 camera zoom).
+> - [x] **ART-00 — Master Palette v2 (48–64 colors harmonized with `map.png`) + Style Board v2** (Weaver, Sparky, Soot-Walker, and Blight creep sample composited over `map.png` at ×2 camera zoom). *(CEO `[APPROVED]` `2026-12-12`: make the Weaver's scarf more "flowy" in `ART-01+`.)*
 
 > **Slow-Drip Asset Sets (~25–30% of weekly budget after ART-00 approval):**
-> - [ ] **ART-01 — The Weaver (4-dir S/N/E + mirrored W)**: idle, walk, dodge roll (with smear), hurt, stumble, death/unravel + crisp 8-angle `bow_overlay` + game-feel juice tuning spec for `lead-engineer`.
+> - [ ] **ART-01 — The Weaver (4-dir S/N/E + mirrored W)**: idle, walk, dodge roll (with smear), hurt, stumble, death/unravel + **longer, more flowy crimson scarf silhouette & motion** (CEO `2026-12-12` note) + crisp 8-angle `bow_overlay` + game-feel juice tuning spec for `lead-engineer`.
 > - [ ] **ART-02 — Sparky & Companion FX (4-dir)**: idle, scuttle, zap, loot, perched-on-back, `panic_ring` shockwave (clean zero-fringe glass dome).
 > - [ ] **ART-03 — Core Overworld Enemies (4-dir)**: `sootwalker`, `alpha` (distinct crown/horns silhouette, not just a flat tint), `alert_icons` (`!`, `?`, `zZ`), plus `arrows`, `impacts`, `tag_marker`, `particles`, `shadow`.
 > - [ ] **ART-04 — Overworld Territory & Props (Phase 4)**: `blight_creep` (40×40 16-tile NESW autotile + interior variants), `fog` (40×40 dithered soft edges), `beacon`, `tunnel_mouth`, `resource_nodes`, `traps` (`trap_vine`, `trap_glass`, `trap_noise`), `pickups`, `scarf_fragment`.
@@ -44,4 +44,4 @@
 
 | Asset ID | Date | Branch / Commit | Contact Sheet / GIF / In-Game Preview | `qa_sheet.py` | Status | CEO Feedback & Tuning Notes |
 | :--- | :--- | :--- | :--- | :---: | :--- | :--- |
-| **ART-00** (Master Palette v2 + Style Board v2) | 2026-12-11 | `main` | Board: [`style_board_v2.png`](../../assets/style/style_board_v2.png) · Palette (64c): [`blightmind_v2.png`](../../assets/palette/blightmind_v2.png) · Contact 4×: [`art00_contact_4x.png`](../../assets/style/proofs/art00_contact_4x.png) · Preview GIF: [`art00_preview.gif`](../../assets/style/proofs/art00_preview.gif) · `map.png` ×2 Composite: [`art00_map_composite_2x.png`](../../assets/style/proofs/art00_map_composite_2x.png) | PASS (6/6 frames, 0 errors, 64c palette) | `[AWAITING FEEDBACK]` | Master Palette v2 (64 colors harmonized with `map.png`) + HLD/*Eastward*/*Death's Door* style targets (Weaver, Sparky, Soot-Walker, Blight Creep 40×40). Awaiting CEO sign-off before replacing placeholder `assets/sprites/**` sheets (`ART-01+`). |
+| **ART-00** (Master Palette v2 + Style Board v2) | 2026-12-11 | `main` | Board: [`style_board_v2.png`](../../assets/style/style_board_v2.png) · Palette (64c): [`blightmind_v2.png`](../../assets/palette/blightmind_v2.png) · Contact 4×: [`art00_contact_4x.png`](../../assets/style/proofs/art00_contact_4x.png) · Preview GIF: [`art00_preview.gif`](../../assets/style/proofs/art00_preview.gif) · `map.png` ×2 Composite: [`art00_map_composite_2x.png`](../../assets/style/proofs/art00_map_composite_2x.png) | PASS (6/6 frames, 0 errors, 64c palette) | `[APPROVED]` | Master Palette v2 (64 colors harmonized with `map.png`) + HLD/*Eastward*/*Death's Door* style targets (Weaver, Sparky, Soot-Walker, Blight Creep 40×40). Awaiting CEO sign-off before replacing placeholder `assets/sprites/**` sheets (`ART-01+`). **CEO (2026-12-12, APPROVED):** I want the scarf to be more “flowy” |

@@ -103,7 +103,10 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
     // ─── Per-frame update ────────────────────────────────────────────────────
 
     public update(_time: number, delta: number) {
-        if (!this.active || !this.target.active) return;
+        if (!this.active || !this.target.active) {
+            this.syncShadow(false);
+            return;
+        }
 
         if (this.isLooting && this.lootingTarget) {
             this.handleLootingUpdate(delta);
@@ -115,6 +118,15 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
 
         // Request the scene to find us a nearby attack target
         this.scene.events?.emit?.('spider_bot_request_target', this);
+    }
+
+    private syncShadow(visible: boolean) {
+        if (!this.shadow) return;
+        this.shadow.setVisible(visible);
+        if (visible) {
+            this.shadow.setPosition(this.x, this.y + 6);
+            this.shadow.setDepth(this.depth - 1);
+        }
     }
 
     private followTarget() {
@@ -165,9 +177,7 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
                     this.anims.play('sparky_perched_blink', true);
                 }
             }
-            if (this.shadow) {
-                this.shadow.setVisible(false);
-            }
+            this.syncShadow(false);
             return;
         }
 
@@ -204,11 +214,7 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
             if (typeof this.setDepth === 'function') {
                 this.setDepth(this.y);
             }
-            if (this.shadow) {
-                this.shadow.setVisible(this.active && this.visible);
-                this.shadow.setPosition(this.x, this.y + 6);
-                this.shadow.setDepth(this.depth - 1);
-            }
+            this.syncShadow(this.active && this.visible);
         }
     }
 
@@ -344,8 +350,12 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
     public startLooting(targetX: number, targetY: number) {
         this.isDetached = true;
         this.isLooting = true;
+        this.isPerched = false;
         this.lootingTarget = { x: targetX, y: targetY };
         this.lootProgressMs = 0;
+        if (this.scene?.textures?.exists?.('sparky') && typeof this.setTexture === 'function') {
+            this.setTexture('sparky');
+        }
         console.log(`[SpiderBot] Detaching to gather resources at [${targetX}:${targetY}].`);
     }
 
@@ -360,6 +370,7 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
     private handleLootingUpdate(delta: number) {
         if (!this.lootingTarget) return;
 
+        this.isPerched = false;
         const speed = SpiderBot.BASE_SPEED + this.upgrades.legServos * 20;
         const dx = this.lootingTarget.x - this.x;
         const dy = this.lootingTarget.y - this.y;
@@ -383,9 +394,15 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
                 this.scene.events?.emit?.('sparky_node_looted');
             }
         }
+
+        if (typeof this.setDepth === 'function') {
+            this.setDepth(this.y);
+        }
+        this.syncShadow(this.active && this.visible);
     }
 
     private handleReturningUpdate() {
+        this.isPerched = false;
         const speed = SpiderBot.BASE_SPEED + this.upgrades.legServos * 20;
         const dx = this.target.x - this.x;
         const dy = this.target.y - this.y;
@@ -402,6 +419,11 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
             }
             this.returnToPlayer();
         }
+
+        if (typeof this.setDepth === 'function') {
+            this.setDepth(this.y);
+        }
+        this.syncShadow(this.active && this.visible);
     }
 
     private updateScuttleAnimation(dx: number, dy: number) {

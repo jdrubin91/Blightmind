@@ -4,6 +4,7 @@ import { Player } from '../entities/Player';
 import { SpiderBot } from '../entities/SpiderBot';
 import { Stalker } from '../entities/Stalker';
 import { GameConfig } from '../config/GameConfig';
+import { Events } from '../config/Events';
 
 export interface ThreadPickupItem {
     id: string;
@@ -101,12 +102,10 @@ export class LootSystem {
             const inv = this.worldState.getInventory();
             inv.threads += threads;
             console.log(`[LootSystem] Sparky delivered ${threads} threads to the Weaver.`);
-            this.scene.game?.events?.emit?.('hud_prompt', `Sparky salvaged +${threads} threads.`);
-            if (this.scene.time?.delayedCall) {
-                this.scene.time.delayedCall(3000, () => {
-                    this.scene.game?.events?.emit?.('hud_prompt', '');
-                });
-            }
+            this.scene.game?.events?.emit?.(Events.HUD_PROMPT, {
+                message: `Sparky salvaged +${threads} threads.`,
+                durationMs: 3000
+            });
         });
     }
 

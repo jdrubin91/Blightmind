@@ -1,72 +1,120 @@
 import Phaser from 'phaser';
 
+export interface DebugInstallOptions {
+    onTriggerBlightNight?: () => void;
+    onAddThreads?: (amount: number) => void;
+    onRevealMap?: () => void;
+    onTeleportToTunnel?: () => void;
+    onKillVisibleEnemies?: () => void;
+}
+
+export function isDebugQueryActive(search: string = typeof window !== 'undefined' ? window.location.search : ''): boolean {
+    if (!search) return false;
+    const params = new URLSearchParams(search);
+    if (!params.has('debug')) return false;
+    const value = params.get('debug');
+    return value !== '0' && value !== 'false';
+}
+
 /**
  * DebugFlags — Development Diagnostics and Hotkeys
  *
  * Activated when ?debug or ?debug=1 is in the URL.
  */
 export class DebugFlags {
-    public static readonly isDebug: boolean = typeof window !== 'undefined' &&
-        new URLSearchParams(window.location.search).has('debug');
+    private static debugOverride: boolean | null = null;
+    private static installedHandlers = new WeakMap<Phaser.Scene, Array<{ event: string; fn: (...args: any[]) => void }>>();
+
+    public static get isDebug(): boolean {
+        return this.debugOverride !== null ? this.debugOverride : isDebugQueryActive();
+    }
+
+    public static get enabled(): boolean {
+        return this.isDebug;
+    }
+
+    public static setDebugOverride(value: boolean | null): void {
+        this.debugOverride = value;
+    }
 
     public static isGodMode: boolean = false;
 
     /**
      * Installs global debug hotkeys on a scene if debug mode is active.
      */
-    public static install(scene: Phaser.Scene, options: {
-        onTriggerBlightNight?: () => void;
-        onAddThreads?: (amount: number) => void;
-        onRevealMap?: () => void;
-        onTeleportToTunnel?: () => void;
-        onKillVisibleEnemies?: () => void;
-    }) {
-        if (!this.isDebug || !scene.input.keyboard) return;
+    public static install(scene: Phaser.Scene, options: DebugInstallOptions = {}) {
+        if (!this.enabled || !scene.input?.keyboard) return;
+
+        // Prevent duplicate bindings if called more than once on the same scene
+        this.uninstall(scene);
 
         console.log('[DebugFlags] Installing debug hotkeys (F1-F6, F9)...');
+        const handlers: Array<{ event: string; fn: (...args: any[]) => void }> = [];
+        const bind = (event: string, fn: (...args: any[]) => void) => {
+            scene.input.keyboard!.on(event, fn);
+            handlers.push({ event, fn });
+        };
 
-        // F1: Trigger Blight Night
-        scene.input.keyboard.on('keydown-F1', () => {
-            console.log('[DEBUG] F1: Forcing Blight Night trigger.');
-            options.onTriggerBlightNight?.();
-        });
+        // F1: Trigger Blight Night (only if callback provided; BlightNightSystem also gates F1 on DebugFlags.enabled)
+        if (options.onTriggerBlightNight) {
+            bind('keydown-F1', () => {
+                console.log('[DEBUG] F1: Forcing Blight Night trigger.');
+                options.onTriggerBlightNight?.();
+            });
+        }
 
         // F2: +500 Threads
-        scene.input.keyboard.on('keydown-F2', () => {
+        bind('keydown-F2', () => {
             console.log('[DEBUG] F2: Granting 500 threads.');
             options.onAddThreads?.(500);
         });
 
         // F3: Reveal Entire Map
-        scene.input.keyboard.on('keydown-F3', () => {
+        bind('keydown-F3', () => {
             console.log('[DEBUG] F3: Revealing full map.');
             options.onRevealMap?.();
         });
 
         // F4: God Mode Toggle
-        scene.input.keyboard.on('keydown-F4', () => {
+        bind('keydown-F4', () => {
             this.isGodMode = !this.isGodMode;
             console.log(`[DEBUG] F4: God Mode is now ${this.isGodMode ? 'ENABLED' : 'DISABLED'}.`);
         });
 
         // F5: Teleport to nearest unpurified tunnel
-        scene.input.keyboard.on('keydown-F5', () => {
+        bind('keydown-F5', () => {
             console.log('[DEBUG] F5: Teleporting to tunnel.');
             options.onTeleportToTunnel?.();
         });
 
         // F6: Kill all visible enemies
-        scene.input.keyboard.on('keydown-F6', () => {
+        bind('keydown-F6', () => {
             console.log('[DEBUG] F6: Eliminating visible enemies.');
             options.onKillVisibleEnemies?.();
         });
 
         // F9: Wipe save & reload
-        scene.input.keyboard.on('keydown-F9', () => {
+        bind('keydown-F9', () => {
             console.log('[DEBUG] F9: Wiping localStorage save and reloading.');
             localStorage.clear();
             window.location.reload();
         });
+
+        this.installedHandlers.set(scene, handlers);
+    }
+
+    /**
+     * Removes debug hotkey listeners previously installed on the given scene.
+     */
+    public static uninstall(scene: Phaser.Scene): void {
+        const handlers = this.installedHandlers.get(scene);
+        if (!handlers) return;
+        if (scene.input?.keyboard && typeof scene.input.keyboard.off === 'function') {
+            for (const { event, fn } of handlers) {
+                scene.input.keyboard.off(event, fn);
+            }
+        }
+        this.installedHandlers.delete(scene);
     }
 
     /**

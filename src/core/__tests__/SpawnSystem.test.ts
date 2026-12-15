@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 import { WorldState } from '../WorldState';
+import { GameConfig } from '../../config/GameConfig';
+import { Owner } from '../../types';
 import { SpawnSystem } from '../../systems/SpawnSystem';
 import { PackManager } from '../PackManager';
 import { AwarenessSystem } from '../../systems/AwarenessSystem';
@@ -94,6 +98,33 @@ describe('Pack Generation & Finite Population', () => {
 
         expect(ws.getTotalBlightPopulation()).toBe(expectedPop);
         expect(ws.canSpawnEnemy()).toBe(true);
+    });
+
+    it('P1-4: ignores 1-cell Blight specks and bounds pack generation on public/map_grid.json', () => {
+        const mapGridPath = path.resolve(process.cwd(), 'public/map_grid.json');
+        const mapGrid = JSON.parse(fs.readFileSync(mapGridPath, 'utf8')) as string[][];
+
+        const ws = new WorldState(1337);
+        ws.loadFromMapGrid(mapGrid);
+
+        const packs = ws.getPacks();
+        const pop = ws.getTotalBlightPopulation();
+
+        // Real map_grid.json previously spawned 403 packs / 1,612 enemies;
+        // bounded cluster + global budget produces ~20-40 packs and <= 140 enemies.
+        expect(packs.length).toBeGreaterThanOrEqual(15);
+        expect(packs.length).toBeLessThanOrEqual(GameConfig.packs.maxPacks);
+        expect(pop).toBeLessThanOrEqual(300);
+
+        // Verify inter-pack spacing and no 1-cell specks
+        for (let i = 0; i < packs.length; i++) {
+            const p = packs[i];
+            expect(ws.getCell(p.homeR, p.homeC)?.owner).toBe(Owner.BLIGHT);
+            for (let j = i + 1; j < packs.length; j++) {
+                const dist = Math.hypot(p.homeR - packs[j].homeR, p.homeC - packs[j].homeC);
+                expect(dist).toBeGreaterThanOrEqual(GameConfig.packs.minInterPackDistanceCells);
+            }
+        }
     });
 });
 

@@ -2,7 +2,6 @@ import Phaser from 'phaser';
 import { WorldState } from '../core/WorldState';
 import { Owner, TerritoryCell } from '../types';
 import { InputManager } from '../core/InputManager';
-import { Minimap } from '../ui/Minimap';
 import { Player } from '../entities/Player';
 import { CombatEngine } from '../core/CombatEngine';
 import { SpiderBot } from '../entities/SpiderBot';
@@ -12,6 +11,7 @@ import { createFortification, FortificationType } from '../entities/Fortificatio
 import { HostManager } from '../core/HostManager';
 import { GameConfig } from '../config/GameConfig';
 import { Events } from '../config/Events';
+import { DebugFlags } from '../config/DebugFlags';
 import { ProjectileSystem } from '../systems/ProjectileSystem';
 import { CombatSystem } from '../systems/CombatSystem';
 import { SaveSystem } from '../systems/SaveSystem';
@@ -37,7 +37,6 @@ export class MainScene extends Phaser.Scene {
     private worldState!: WorldState;
     private inputManager!: InputManager;
     private combatEngine!: CombatEngine;
-    private minimap!: Minimap;
     private player!: Player;
     private spiderBot!: SpiderBot;
     private enemies!: EnemyPool;
@@ -65,8 +64,7 @@ export class MainScene extends Phaser.Scene {
     private fragment: Phaser.GameObjects.Sprite | Phaser.GameObjects.Arc | null = null;
     private fragmentPos: { x: number, y: number } | null = null;
     private beaconVisuals = new Map<string, { aura: Phaser.GameObjects.Arc; core: Phaser.GameObjects.Arc; label?: Phaser.GameObjects.Text }>();
-    private promptText!: Phaser.GameObjects.Text;
-    private debugText!: Phaser.GameObjects.Text;
+    private lastInteractPrompt: string = '';
     private projectileSystem!: ProjectileSystem;
     private combatSystem!: CombatSystem;
 
@@ -83,7 +81,6 @@ export class MainScene extends Phaser.Scene {
     }
 
     public create() {
-        const { width, height } = this.scale;
         const totalSize = (WorldState.GRID_SIZE * this.cellSize) + (this.margin * 2); 
         this.physics.world.setBounds(0, 0, totalSize, totalSize);
         this.cameras.main.setBounds(0, 0, totalSize, totalSize);
@@ -158,29 +155,9 @@ export class MainScene extends Phaser.Scene {
         // 3c. Loot System
         this.lootSystem = new LootSystem(this, this.worldState, this.player, this.spiderBot, this.cellSize, this.margin);
 
-        // 4. Camera Follow
+        // 4. Camera Follow (world/entities stay at cameraZoom = 2; fixed HUD lives in HudScene at zoom 1.0)
         this.cameras.main.setZoom(GameConfig.world.cameraZoom); 
         this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
-
-        // UI Layer
-        this.add.text(width / 2, 40, 'GLOBAL TERRITORY OVERVIEW', { fontSize: '24px', color: '#fff' })
-            .setOrigin(0.5).setScrollFactor(0).setDepth(10);
-        
-        // Debug Layer
-        this.debugText = this.add.text(20, height - 20, 'CENTER: LOADING...', { fontSize: '14px', color: '#fff' })
-            .setOrigin(0, 1).setScrollFactor(0).setDepth(15);
-
-        // Interaction Prompt Layer
-        this.promptText = this.add.text(width / 2, height - 60, '', {
-            fontSize: '16px',
-            color: '#cff7ff',
-            backgroundColor: '#0a1622',
-            padding: { x: 12, y: 6 },
-            fontStyle: 'bold'
-        }).setOrigin(0.5).setScrollFactor(0).setDepth(20).setVisible(false);
-
-        this.minimap = new Minimap(this, width - 150, height - 150, this.worldState);
-        this.minimap.setDepth(10);
 
         this.createHeartStoneVisual(centerPos);
 
@@ -228,6 +205,7 @@ export class MainScene extends Phaser.Scene {
         }
 
         this.setupPerimeterBuildKeys();
+        this.installDebugHotkeys();
 
         // 6. The Unravelling (90s Real-time siege)
         this.time.addEvent({
@@ -254,13 +232,16 @@ export class MainScene extends Phaser.Scene {
                 this.spiderBot.deserialize(resumedProfile.sparky);
             }
             if (this.gridGraphics) this.renderGrid();
-            if (this.minimap) this.minimap.updateMap();
+            this.game?.events?.emit?.(Events.TERRITORY_UPDATED);
         };
 
         this.events.on('wake', onOverworldResume);
         this.events.on('resume', onOverworldResume);
 
         this.events.on('shutdown', () => {
+            DebugFlags.uninstall(this);
+            this.lastInteractPrompt = '';
+            this.game?.events?.emit?.(Events.HUD_INTERACT_PROMPT, '');
             if (this.watchClosedHandler) {
                 this.game?.events?.off?.(Events.WATCH_CLOSED, this.watchClosedHandler);
                 this.watchClosedHandler = undefined;
@@ -479,7 +460,7 @@ export class MainScene extends Phaser.Scene {
 
         if (this.worldState.getBeacons().length >= 8) {
             console.log('[MainScene] Maximum 8 Heart-Beacons deployed.');
-            this.game?.events?.emit('hud_prompt', 'Maximum 8 Beacons deployed.');
+            this.game?.events?.emit(Events.HUD_PROMPT, 'Maximum 8 Beacons deployed.');
             return;
         }
 
@@ -491,13 +472,57 @@ export class MainScene extends Phaser.Scene {
             if (this.cameras?.main?.flash) {
                 this.cameras.main.flash(500, 255, 255, 200);
             }
-            this.game?.events?.emit('hud_prompt', 'Heart-Beacon anchored.');
+            this.game?.events?.emit(Events.HUD_PROMPT, 'Heart-Beacon anchored.');
             this.territoryDirty = true;
             this.renderGrid();
         } else {
             console.log('[MainScene] Insufficient threads or invalid location for Beacon.');
-            this.game?.events?.emit('hud_prompt', 'Requires 50 threads on Human ground.');
+            this.game?.events?.emit(Events.HUD_PROMPT, 'Requires 50 threads on Human ground.');
         }
+    }
+
+    private installDebugHotkeys() {
+        // F1 is registered by BlightNightSystem (gated on DebugFlags.enabled)
+        DebugFlags.install(this, {
+            onAddThreads: (amount: number) => {
+                this.worldState.getInventory().threads += amount;
+            },
+            onRevealMap: () => {
+                for (let r = 0; r < WorldState.GRID_SIZE; r++) {
+                    for (let c = 0; c < WorldState.GRID_SIZE; c++) {
+                        this.worldState.discoverCell(r, c);
+                    }
+                }
+                this.territoryDirty = true;
+                this.renderGrid(true);
+                this.game?.events?.emit?.(Events.TERRITORY_UPDATED);
+            },
+            onTeleportToTunnel: () => {
+                const tunnels = this.worldState.getTunnels().filter(t => !this.worldState.isPurified(t.r, t.c));
+                const target = tunnels[0] ?? this.worldState.getTunnels()[0];
+                if (!target || !this.player) return;
+                const tx = this.margin + target.c * this.cellSize + this.cellSize / 2;
+                const ty = this.margin + target.r * this.cellSize + this.cellSize / 2;
+                this.player.setPosition(tx, ty);
+                this.spiderBot?.setPosition(tx - 32, ty);
+                this.cameras?.main?.centerOn?.(tx, ty);
+            },
+            onKillVisibleEnemies: () => {
+                const view = this.cameras?.main?.worldView;
+                this.enemies?.getChildren().forEach((enemy: any) => {
+                    if (!enemy?.active) return;
+                    const inView = !view || (
+                        enemy.x >= view.x &&
+                        enemy.x <= view.right &&
+                        enemy.y >= view.y &&
+                        enemy.y <= view.bottom
+                    );
+                    if (inView && typeof enemy.takeDamage === 'function') {
+                        enemy.takeDamage(9999, 'holy');
+                    }
+                });
+            }
+        });
     }
 
     private setupPerimeterBuildKeys() {
@@ -697,7 +722,7 @@ export class MainScene extends Phaser.Scene {
                 if (this.cameras?.main?.shake) this.cameras.main.shake(300, 0.005);
             }
             this.renderGrid();
-            this.minimap.updateMap();
+            this.game?.events?.emit?.(Events.TERRITORY_UPDATED);
         }
     }
 
@@ -729,18 +754,15 @@ export class MainScene extends Phaser.Scene {
             return;
         }
 
-        // Contextual Interaction Resolution
+        // Contextual Interaction Resolution (dedicated HUD_INTERACT_PROMPT channel so timed toasts stay intact)
         const interaction = this.resolveInteraction();
-        if (interaction) {
-            this.promptText.setText(interaction.prompt);
-            this.promptText.setVisible(true);
-            this.game.events.emit(Events.HUD_PROMPT, interaction.prompt);
-            if (input.interact) {
-                interaction.execute();
-            }
-        } else {
-            this.promptText.setVisible(false);
-            this.game.events.emit(Events.HUD_PROMPT, '');
+        const nextInteractPrompt = interaction ? interaction.prompt : '';
+        if (nextInteractPrompt !== this.lastInteractPrompt) {
+            this.lastInteractPrompt = nextInteractPrompt;
+            this.game.events.emit(Events.HUD_INTERACT_PROMPT, nextInteractPrompt);
+        }
+        if (interaction && input.interact) {
+            interaction.execute();
         }
 
         // Live Trap Selection (1/2/3) & Placement (T / Pad X)
@@ -762,15 +784,9 @@ export class MainScene extends Phaser.Scene {
         this.spawnSystem.update(time);
         this.packManager.update(delta);
 
-        // Update debug HUD & deep pulse
+        // Update deep pulse (debug telemetry lives in HudScene at zoom 1.0)
         const px = Math.floor((this.player.x - this.margin) / this.cellSize);
         const py = Math.floor((this.player.y - this.margin) / this.cellSize);
-        if (this.debugText) {
-            const arrowType = this.player.getArrowType().toUpperCase();
-            const trackingRemaining = this.player.getTrackingArrows();
-            const pop = this.worldState.getTotalBlightPopulation();
-            this.debugText.setText(`POS: [${px}:${py}] THREADS: [${this.worldState.getInventory().threads}] ARROW: [${arrowType} (${trackingRemaining})] POP: [${pop}]`);
-        }
         this.updateDeepPulse();
 
         // Update all active enemies
@@ -810,7 +826,7 @@ export class MainScene extends Phaser.Scene {
 
         if (discoveredNew) {
             this.territoryDirty = true;
-            this.minimap.updateMap();
+            this.game?.events?.emit?.(Events.TERRITORY_UPDATED);
         }
 
         // 3. Scarf Fragment Check
@@ -840,7 +856,7 @@ export class MainScene extends Phaser.Scene {
                 this.worldState.updateCell(r, c, Owner.HUMAN);
                 this.territoryDirty = true;
                 this.renderGrid();
-                this.minimap.updateMap();
+                this.game?.events?.emit?.(Events.TERRITORY_UPDATED);
             }
             const inv = this.worldState.getInventory();
             inv.threads += 5;
@@ -892,18 +908,16 @@ export class MainScene extends Phaser.Scene {
         if (flippedCount > 0) {
             this.territoryDirty = true;
             this.renderGrid();
-            this.minimap.updateMap();
+            this.game?.events?.emit?.(Events.TERRITORY_UPDATED);
         }
 
         if (this.cameras?.main?.flash) {
             this.cameras.main.flash(400, 200, 240, 255);
         }
-        this.game?.events?.emit('hud_prompt', 'The Steady Breath falters here.');
-        if (this.time?.delayedCall) {
-            this.time.delayedCall(4000, () => {
-                this.game?.events?.emit('hud_prompt', '');
-            });
-        }
+        this.game?.events?.emit(Events.HUD_PROMPT, {
+            message: 'The Steady Breath falters here.',
+            durationMs: 4000
+        });
     }
 
     private hash2D(x: number, y: number): number {
@@ -1116,6 +1130,8 @@ export class MainScene extends Phaser.Scene {
         if (isTunnel && !isPurified) {
              console.log(`[MainScene] LAUNCHING DUNGEON SCENE at Artery [${row}:${col}]`);
              this.saveSystem?.save();
+             this.lastInteractPrompt = '';
+             this.game?.events?.emit?.(Events.HUD_INTERACT_PROMPT, '');
              if (this.cameras?.main) this.cameras.main.setVisible(false);
              this.player.setVisible(false);
              this.player.setActive(false);
@@ -1134,6 +1150,8 @@ export class MainScene extends Phaser.Scene {
             if (isBaseCell) {
                 console.log('[MainScene] LAUNCHING BASE RECLAIM at corrupted Hollow Haven.');
                 this.saveSystem?.save();
+                this.lastInteractPrompt = '';
+                this.game?.events?.emit?.(Events.HUD_INTERACT_PROMPT, '');
                 if (this.cameras?.main) this.cameras.main.setVisible(false);
                 this.player.setVisible(false);
                 this.player.setActive(false);

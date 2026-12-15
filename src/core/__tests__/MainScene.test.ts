@@ -4,6 +4,8 @@ import { WorldState } from '../WorldState';
 import { HostManager } from '../HostManager';
 import { BlightNightSystem } from '../../systems/BlightNightSystem';
 import { TrapInventory } from '../../traps/TrapInventory';
+import { DebugFlags } from '../../config/DebugFlags';
+import { Events } from '../../config/Events';
 
 describe('MainScene Regression Tests', () => {
     it('BUG FIX: should NOT deploy combat if DungeonScene is already active (Input Lockout)', () => {
@@ -315,5 +317,128 @@ describe('MainScene Regression Tests', () => {
         expect(synced.sparky.lastStunTriggeredAt).toBe(stunTs);
 
         scene.saveSystem?.destroy();
+    });
+
+    it('P1-3: installs DebugFlags hotkeys (F2-F6, F9) in MainScene.create() only when DebugFlags.enabled is true and cleans up on shutdown', () => {
+        const buildScene = (worldState: WorldState) => {
+            const keyHandlers = new Map<string, Function>();
+            const shutdownHandlers: Function[] = [];
+            const gameEmit = vi.fn();
+            const hostManager = new HostManager(worldState);
+            const scene = new MainScene() as any;
+            scene.scale = { width: 1280, height: 720 };
+            scene.registry = {
+                get: (key: string) => (key === 'worldState' ? worldState : hostManager)
+            };
+            scene.game = {
+                events: { on: vi.fn(), off: vi.fn(), emit: gameEmit },
+                loop: { frame: 1 }
+            };
+            scene.events = {
+                on: vi.fn((ev: string, fn: Function) => {
+                    if (ev === 'shutdown') shutdownHandlers.push(fn);
+                }),
+                off: vi.fn(),
+                emit: vi.fn()
+            };
+            scene.scene = { isActive: vi.fn(() => false), pause: vi.fn(), launch: vi.fn() };
+            scene.textures = { exists: vi.fn(() => false) };
+            scene.anims = { exists: vi.fn(() => false), create: vi.fn(), generateFrameNumbers: vi.fn(() => []) };
+            scene.input = {
+                keyboard: {
+                    createCursorKeys: vi.fn(() => ({})),
+                    addKeys: vi.fn(() => ({})),
+                    on: vi.fn((ev: string, fn: Function) => keyHandlers.set(ev, fn)),
+                    off: vi.fn((ev: string) => keyHandlers.delete(ev))
+                },
+                activePointer: { isDown: false, leftButtonDown: () => false },
+                gamepad: { gamepads: [] },
+                on: vi.fn()
+            };
+            scene.cameras = {
+                main: {
+                    scrollX: 0, scrollY: 0, width: 1280, height: 720,
+                    setBounds: vi.fn(), setZoom: vi.fn(), startFollow: vi.fn(),
+                    setBackgroundColor: vi.fn(), flash: vi.fn(), shake: vi.fn(),
+                    centerOn: vi.fn(),
+                    getWorldPoint: vi.fn(() => ({ x: 0, y: 0 }))
+                }
+            };
+            scene.time = { now: 1000, addEvent: vi.fn(), delayedCall: vi.fn() };
+            scene.physics = {
+                world: { setBounds: vi.fn() },
+                add: {
+                    existing: vi.fn(),
+                    group: vi.fn(() => ({ add: vi.fn(), remove: vi.fn(), clear: vi.fn(), get: vi.fn(), getChildren: () => [] })),
+                    overlap: vi.fn(),
+                    collider: vi.fn()
+                },
+                pause: vi.fn(),
+                resume: vi.fn()
+            };
+            scene.add = {
+                existing: vi.fn(),
+                image: vi.fn(() => ({ setDisplaySize: vi.fn().mockReturnThis(), setDepth: vi.fn().mockReturnThis(), setOrigin: vi.fn().mockReturnThis(), setPosition: vi.fn().mockReturnThis(), setTexture: vi.fn().mockReturnThis(), setVisible: vi.fn().mockReturnThis(), destroy: vi.fn() })),
+                graphics: vi.fn(() => ({ setDepth: vi.fn().mockReturnThis(), setScrollFactor: vi.fn().mockReturnThis(), clear: vi.fn(), fillStyle: vi.fn(), fillRect: vi.fn(), lineStyle: vi.fn(), strokeRect: vi.fn(), strokeCircle: vi.fn(), fillCircle: vi.fn(), lineBetween: vi.fn(), beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), strokePath: vi.fn() })),
+                circle: vi.fn(() => ({ setDepth: vi.fn().mockReturnThis(), setVisible: vi.fn().mockReturnThis(), setAlpha: vi.fn().mockReturnThis(), destroy: vi.fn() })),
+                rectangle: vi.fn(() => ({ setDepth: vi.fn().mockReturnThis(), setOrigin: vi.fn().mockReturnThis(), setVisible: vi.fn().mockReturnThis(), setFillStyle: vi.fn().mockReturnThis(), setStrokeStyle: vi.fn().mockReturnThis(), destroy: vi.fn() })),
+                text: vi.fn(() => ({ setOrigin: vi.fn().mockReturnThis(), setScrollFactor: vi.fn().mockReturnThis(), setDepth: vi.fn().mockReturnThis(), setVisible: vi.fn().mockReturnThis(), setText: vi.fn().mockReturnThis(), setColor: vi.fn().mockReturnThis(), destroy: vi.fn() }))
+            };
+            return { scene, keyHandlers, shutdownHandlers, gameEmit };
+        };
+
+        try {
+            // 1. Disabled by default: F1-F6, F9 must NOT be bound
+            DebugFlags.setDebugOverride(false);
+            const wsOff = new WorldState(101);
+            const offHarness = buildScene(wsOff);
+            offHarness.scene.init();
+            offHarness.scene.create();
+            expect(offHarness.keyHandlers.has('keydown-F1')).toBe(false);
+            expect(offHarness.keyHandlers.has('keydown-F2')).toBe(false);
+            expect(offHarness.keyHandlers.has('keydown-F3')).toBe(false);
+            expect(offHarness.keyHandlers.has('keydown-F4')).toBe(false);
+            expect(offHarness.keyHandlers.has('keydown-F5')).toBe(false);
+            expect(offHarness.keyHandlers.has('keydown-F6')).toBe(false);
+            expect(offHarness.keyHandlers.has('keydown-F9')).toBe(false);
+            offHarness.scene.saveSystem?.destroy();
+
+            // 2. Enabled (?debug=1): F1-F6, F9 ARE bound and functional
+            DebugFlags.setDebugOverride(true);
+            const wsOn = new WorldState(101);
+            const onHarness = buildScene(wsOn);
+            onHarness.scene.init();
+            onHarness.scene.create();
+
+            expect(onHarness.keyHandlers.has('keydown-F1')).toBe(true);
+            expect(onHarness.keyHandlers.has('keydown-F2')).toBe(true);
+            expect(onHarness.keyHandlers.has('keydown-F3')).toBe(true);
+            expect(onHarness.keyHandlers.has('keydown-F4')).toBe(true);
+            expect(onHarness.keyHandlers.has('keydown-F5')).toBe(true);
+            expect(onHarness.keyHandlers.has('keydown-F6')).toBe(true);
+            expect(onHarness.keyHandlers.has('keydown-F9')).toBe(true);
+
+            // F2 adds +500 threads
+            const threadsBefore = wsOn.getInventory().threads;
+            onHarness.keyHandlers.get('keydown-F2')!();
+            expect(wsOn.getInventory().threads).toBe(threadsBefore + 500);
+
+            // F3 reveals full map and emits TERRITORY_UPDATED
+            onHarness.keyHandlers.get('keydown-F3')!();
+            expect(wsOn.getCell(0, 0)?.discovered).toBe(true);
+            expect(onHarness.gameEmit).toHaveBeenCalledWith(Events.TERRITORY_UPDATED);
+
+            // F4 toggles God Mode
+            expect(DebugFlags.isGodMode).toBe(false);
+            onHarness.keyHandlers.get('keydown-F4')!();
+            expect(DebugFlags.isGodMode).toBe(true);
+
+            // Shutdown uninstalls debug hotkeys
+            onHarness.shutdownHandlers.forEach(fn => fn());
+            expect(onHarness.keyHandlers.has('keydown-F2')).toBe(false);
+        } finally {
+            DebugFlags.setDebugOverride(null);
+            DebugFlags.isGodMode = false;
+        }
     });
 });

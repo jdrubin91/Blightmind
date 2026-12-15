@@ -10,6 +10,7 @@ import { ProjectileSystem } from '../../systems/ProjectileSystem';
 import { TelemetryBuffer } from '../TelemetryBuffer';
 import { Events } from '../../config/Events';
 import { DamageType } from '../../types';
+import { DebugFlags } from '../../config/DebugFlags';
 
 describe('BlightNightSystem (Phase 5)', () => {
     let mockScene: any;
@@ -265,5 +266,57 @@ describe('BlightNightSystem (Phase 5)', () => {
         // SignalAlpha emitted Events.SIGNAL_ALPHA_DEFEATED with itself (instanceof SignalAlpha) -> Pure Scarf-Thread dropped!
         expect(mockScene.events.emit).toHaveBeenCalledWith(Events.SIGNAL_ALPHA_DEFEATED, alpha);
         expect(mockLootSystem.spawnEnemyDrop).toHaveBeenCalledWith(alpha.x, alpha.y, true);
+    });
+
+    it('P1-3: gates F1 debug Blight Night hotkey behind DebugFlags.enabled', () => {
+        try {
+            // Disabled outside ?debug=1
+            DebugFlags.setDebugOverride(false);
+            const offCalls: string[] = [];
+            const offScene = {
+                ...mockScene,
+                input: { keyboard: { on: vi.fn((ev: string) => offCalls.push(ev)), off: vi.fn() } }
+            };
+            const offSys = new BlightNightSystem(
+                offScene,
+                worldState,
+                mockPlayer,
+                mockHeartStone,
+                mockLootSystem,
+                mockFortifications,
+                hostManager
+            );
+            expect(offCalls).not.toContain('keydown-F1');
+            offSys.destroy();
+
+            // Enabled when ?debug=1
+            DebugFlags.setDebugOverride(true);
+            const onHandlers = new Map<string, Function>();
+            const onScene = {
+                ...mockScene,
+                input: {
+                    keyboard: {
+                        on: vi.fn((ev: string, fn: Function) => onHandlers.set(ev, fn)),
+                        off: vi.fn((ev: string) => onHandlers.delete(ev))
+                    }
+                }
+            };
+            const onSys = new BlightNightSystem(
+                onScene,
+                worldState,
+                mockPlayer,
+                mockHeartStone,
+                mockLootSystem,
+                mockFortifications,
+                hostManager
+            );
+            expect(onHandlers.has('keydown-F1')).toBe(true);
+            onHandlers.get('keydown-F1')!();
+            expect(onSys.getIsWarning()).toBe(true);
+            onSys.destroy();
+            expect(onHandlers.has('keydown-F1')).toBe(false);
+        } finally {
+            DebugFlags.setDebugOverride(null);
+        }
     });
 });

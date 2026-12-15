@@ -52,7 +52,15 @@ git branch --show-current && git status --porcelain
    (Plus `npm run build` for scene/config/asset changes, and `.venv/bin/python tools/art/qa_sheet.py` for art sheets.)
 3. If verification fails: fix within the current checkpoint or cleanly revert the unfinished code changes (`git checkout -- src/ assets/`) and log a concise blocker in `docs/company/CEO_INBOX.md` so `main` stays green and playable.
 4. Commit the verified checkpoint directly on `main` with a clear conventional commit message (`feat(auto): ...`, `fix(auto): ...`, `docs(auto): ...`, `test(auto): ...`).
-5. Update `docs/company/AUTOPILOT.md` (increment `spent_units`, append run log row), `docs/company/ROADMAP.md`, and `docs/company/CEO_INBOX.md` (if any new CEO decisions surfaced), then include those doc updates in the checkpoint commit (or a clean `docs(auto): update autopilot ledger` commit).
+5. Update `docs/company/AUTOPILOT.md` (increment `spent_units`, append run log row), `docs/company/ROADMAP.md`, and `docs/company/CEO_INBOX.md` (if any new CEO decisions surfaced). Render the latest roadmap card to `docs/company/latest-roadmap.png` and refresh `docs/company/status.json` so the persistent Agent Teams Dashboard updates automatically:
+   ```bash
+   ROADMAP_OUT=$(.venv/bin/python tools/studio/render_roadmap_card.py --out docs/company/latest-roadmap.png)
+   ROADMAP_PCT=$(printf '%s' "$ROADMAP_OUT" | sed -n 's/.*(\([0-9]*\)% overall).*/\1/p')
+   /Users/jrubin/Repositories/business-util/AgentDashboard/.venv/bin/python \
+     /Users/jrubin/Repositories/business-util/AgentDashboard/scripts/sync_status.py \
+     --repo "$(pwd)" ${ROADMAP_PCT:+--progress "$ROADMAP_PCT"}
+   ```
+   Include those doc/status updates in the checkpoint commit (or a clean `docs(auto): update autopilot ledger & dashboard status` commit).
 6. Push verified commits to `origin/main` (`git push origin main`) so the latest demo build is always synced and ready for CEO playtesting.
 7. Re-check remaining daily/weekly budget. Only start a second checkpoint if `spent_units + next_est_units <= daily_slice_cap` and `<= weekly_cap_units`; otherwise **stop gracefully**.
 

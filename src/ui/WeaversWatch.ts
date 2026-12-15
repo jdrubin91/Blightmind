@@ -206,7 +206,7 @@ export class WeaversWatch extends Phaser.Scene {
         const style = { fontSize: '13px', color: '#eef7fb' };
         const threads = this.worldState.getInventory().threads;
 
-        this.add.text(x, y, `Pure Scarf-Thread: ${threads}`, {
+        this.add.text(x, y, `Threads: ${threads}`, {
             fontSize: '14px',
             color: '#ffcc88',
             fontStyle: 'bold'
@@ -251,7 +251,7 @@ export class WeaversWatch extends Phaser.Scene {
                     console.log(`[WeaversWatch] Upgrade purchased: ${upg.label}`);
                     this.cameras.main.flash(200, 100, 200, 255);
                 } else {
-                    console.log('[WeaversWatch] Insufficient Pure Scarf-Thread.');
+                    console.log('[WeaversWatch] Insufficient Threads.');
                 }
             });
 

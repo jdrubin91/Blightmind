@@ -141,8 +141,17 @@ export const GameConfig = Object.freeze({
         streamInRadiusCells: 25,
         streamOutRadiusCells: 30,
         blightCellsPerPack: 120,
+        minClusterSizeCells: 12,
         minBaseDistanceCells: 10,
+        minInterPackDistanceCells: 8,
+        maxPacks: 35,
         defaultPackSize: 3, // 1 alpha + 3 regular = 4 members
         feralEvolutionMs: 2 * 60 * 60 * 1000 // 2 hours
+    }),
+    ui: Object.freeze({
+        toastDurationMs: 3500,
+        toastFadeMs: 300,
+        minimapSize: 100,
+        minimapPadding: 20
     })
 });
