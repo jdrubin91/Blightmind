@@ -2,34 +2,34 @@
   "schema_version": 1,
   "project_id": "blightmind",
   "project_name": "Blightmind",
-  "updated_at": "2026-12-15T04:39:24+00:00",
+  "updated_at": "2026-12-17T04:48:11+00:00",
   "headline": "ART-00 Master Palette v2 (64 colors harmonized with map.png) + Style Board v2 (style_board_v2.png + 4\u00d7 contact/GIF/map.png \u00d72 proofs in UX_ART_LOG.md [AWAITING FEEDBACK]) + qa_sheet.py --allow-fx + public/favicon.ico (P2-5)",
   "overall_progress_pct": 52,
   "completion_estimate": {
-    "estimated_date": "2027-01-18",
-    "earliest_date": "2027-01-13",
-    "latest_date": "2027-01-27",
-    "remaining_weeks": 5.0,
-    "remaining_units": 50.4,
+    "estimated_date": "2027-01-17",
+    "earliest_date": "2027-01-12",
+    "latest_date": "2027-01-25",
+    "remaining_weeks": 4.6,
+    "remaining_units": 45.6,
     "units_per_week": 10.0,
     "calibration_units_per_10pct": 10.0,
     "target_label": "Vertical Slice (M0\u2013M4)",
     "source": "auto",
     "pinned_date": false,
     "is_paused": false,
-    "basis": "~50.4 u across 21 open deliverables (~2.4 u/item) at 10 u/wk (10% budget)"
+    "basis": "~45.6 u across 21 open deliverables (~2.17 u/item) at 10 u/wk (10% budget)"
   },
   "autopilot": {
     "status": "active",
     "weekly_budget_pct": 10,
     "iso_week": "2026-W51",
-    "units_spent_week": 2.0,
+    "units_spent_week": 4.0,
     "units_cap_week": 10.0,
     "target_branch": "main"
   },
   "build_health": {
     "passing": true,
-    "summary": "PASS (36 files, 235 tests) + npm run build",
+    "summary": "PASS (36 files, 235 tests) + npm run build + qa_sheet.py (6/6)",
     "tests_passed": 235,
     "tests_total": 235
   },
@@ -37,22 +37,22 @@
   "open_inbox_count": 0,
   "awaiting_art_count": 0,
   "latest_commit": {
-    "sha": "08ea4a2",
-    "date": "2026-12-14",
-    "relative_time": "11 seconds ago",
-    "subject": "fix(auto): resolve M0 P1 runtime/UX blockers (P1-1..4, P2-3, Polish-1)",
+    "sha": "56e9202",
+    "date": "2026-12-16",
+    "relative_time": "0 seconds ago",
+    "subject": "docs(auto): log M0 live-browser re-verify (11/12 fixed, P0-1b/P1-7 queued)",
     "author": "Jonathan D. Rubin"
   },
   "next_queue": [
     {
-      "title": "Re-run targeted live-browser M0 verification after P0/P1 fixes to clear FAIL (BLOCKER) before M1 TerritorySystem starts (per D9).",
+      "title": "M0 Final Blocker Hotfix (P0-1b + P1-7 + P2-7): Fix Phaser 3 (boss, arrow) overlap arg swap in CombatSystem.ts:86-95, call scene.bringToTop('HudScene') + fix DungeonScene darknessTexture origin/zoom coverage, and add keydown latches for E/SPACE/Q/TAB/M in InputManager.ts \u2014 with Vitest regression tests.",
       "units": "2 units",
-      "owner": "qa-playtest-lead"
+      "owner": "lead-engineer"
     },
     {
-      "title": "ART-01: The Weaver (4-dir S/N/E + mirrored W) with a longer, more flowy crimson scarf (CEO 2026-12-12 note) + 8-angle bow_overlay + game-feel juice tuning spec for lead-engineer (D4-rev, D18\u2013D21).",
-      "units": "2 units",
-      "owner": "art-ux-director"
+      "title": "Targeted live-browser M0 spot re-verify (Strain Heart arrow hit + dungeon darkness/HUD screenshot) to flip M0 to PASS WITH WARNINGS and clear D9 gate.",
+      "units": "1 unit",
+      "owner": "qa-playtest-lead"
     },
     {
       "title": "Implement src/systems/TerritorySystem.ts + TerritorySystem.test.ts (pack-clear reclamation, 90s Unravelling, capped offline drift 6\u201310 cells per D12, Heart-Beacon radius-3 shielding + forward supply/free Tracking Arrow recharge per D11) and reconcile Phase 4.1/4.2/4.4 checkboxes in VERTICAL_SLICE_PLAN.md.",
@@ -60,14 +60,14 @@
       "owner": "lead-engineer + qa-playtest-lead"
     },
     {
+      "title": "ART-01: The Weaver (4-dir S/N/E + mirrored W) with a longer, more flowy crimson scarf (CEO 2026-12-12 note) + 8-angle bow_overlay + game-feel juice tuning spec for lead-engineer (D4-rev, D18\u2013D21).",
+      "units": "2 units",
+      "owner": "art-ux-director"
+    },
+    {
       "title": "Wire Phase 4.5 Map Table real-cell heat zones + Sparky 300px/fog pulse (D11), plus CEO gameplay-cohesion updates (D10 Predator Burst, D12 10\u201315m active Panic Stun & remove Friday UTC/offline Heart-Stone damage, D13 return-to-Hollow-Haven 3\u20135m Blight Night prep timer, D14 scarf mending + permanent Neural Skills + blightSurge(), D15 telegraphed adaptive resistance).",
       "units": "3 units",
       "owner": "lead-engineer + qa-playtest-lead"
-    },
-    {
-      "title": "Finalize GitHub Pages + itch.io vertical-slice storefront copy and 5-shot GIF capture brief in docs/company/MARKETING.md (locked per D7/INBOX-002).",
-      "units": "2 units",
-      "owner": "marketing-storefront"
     }
   ],
   "visuals": [
