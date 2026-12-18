@@ -42,6 +42,9 @@ export class WeaversWatch extends Phaser.Scene {
     }
 
     public create() {
+        if (typeof this.scene?.bringToTop === 'function') {
+            this.scene.bringToTop('WeaversWatch');
+        }
         const { width, height } = this.scale;
 
         // Backdrop

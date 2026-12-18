@@ -28,6 +28,9 @@ export class EndingScene extends Phaser.Scene {
     }
 
     public create() {
+        if (typeof this.scene?.bringToTop === 'function') {
+            this.scene.bringToTop('EndingScene');
+        }
         const { width, height } = this.scale;
         const cx = width / 2;
         const cy = height / 2;

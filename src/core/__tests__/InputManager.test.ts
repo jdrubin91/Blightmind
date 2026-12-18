@@ -231,4 +231,71 @@ describe('InputManager (V1.2)', () => {
         pad.buttons[2].pressed = true;
         expect(manager.poll().placeTrap).toBe(true);
     });
+
+    it('P2-7: latches sub-frame taps for E, SPACE, Q, TAB, and M without dropping and clears next frame', () => {
+        const handlers: Record<string, (ev?: Partial<KeyboardEvent>) => void> = {};
+        const { scene } = buildMockScene();
+        scene.input.keyboard.on = vi.fn((event: string, cb: (ev?: Partial<KeyboardEvent>) => void) => {
+            handlers[event] = cb;
+        });
+
+        const manager = new InputManager(scene);
+
+        // Simulate sub-frame keydown+keyup before poll() runs (all wasd.*.isDown remain false)
+        handlers['keydown-E']?.({});
+        handlers['keydown-SPACE']?.({});
+        handlers['keydown-Q']?.({});
+        handlers['keydown-TAB']?.({});
+        handlers['keydown-M']?.({});
+
+        const firstPoll = manager.poll();
+        expect(firstPoll.interact).toBe(true);
+        expect(firstPoll.dodge).toBe(true);
+        expect(firstPoll.switchArrow).toBe(true);
+        expect(firstPoll.watch).toBe(true);
+        expect(firstPoll.map).toBe(true);
+
+        // Next frame: all latched flags are consumed and cleared
+        const secondPoll = manager.poll();
+        expect(secondPoll.interact).toBe(false);
+        expect(secondPoll.dodge).toBe(false);
+        expect(secondPoll.switchArrow).toBe(false);
+        expect(secondPoll.watch).toBe(false);
+        expect(secondPoll.map).toBe(false);
+
+        // OS key-repeat events do not re-trigger single-tap latches
+        handlers['keydown-E']?.({ repeat: true });
+        handlers['keydown-SPACE']?.({ repeat: true });
+        handlers['keydown-Q']?.({ repeat: true });
+        handlers['keydown-TAB']?.({ repeat: true });
+        handlers['keydown-M']?.({ repeat: true });
+
+        const repeatPoll = manager.poll();
+        expect(repeatPoll.interact).toBe(false);
+        expect(repeatPoll.dodge).toBe(false);
+        expect(repeatPoll.switchArrow).toBe(false);
+        expect(repeatPoll.watch).toBe(false);
+        expect(repeatPoll.map).toBe(false);
+    });
+
+    it('P2-7: cleans up all keyboard and wheel listeners on destroy()', () => {
+        const { scene } = buildMockScene();
+        const kbOn = vi.fn();
+        const kbOff = vi.fn();
+        const inputOff = vi.fn();
+        scene.input.keyboard.on = kbOn;
+        scene.input.keyboard.off = kbOff;
+        scene.input.off = inputOff;
+
+        const manager = new InputManager(scene);
+        expect(kbOn).toHaveBeenCalledTimes(9); // ONE, TWO, THREE, T, E, SPACE, Q, TAB, M
+
+        manager.destroy();
+
+        expect(kbOff).toHaveBeenCalledTimes(9);
+        for (const [event, handler] of kbOn.mock.calls) {
+            expect(kbOff).toHaveBeenCalledWith(event, handler);
+        }
+        expect(inputOff).toHaveBeenCalledWith('wheel', expect.any(Function));
+    });
 });

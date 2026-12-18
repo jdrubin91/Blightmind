@@ -185,6 +185,9 @@ export class DungeonScene extends Phaser.Scene {
         if (typeof this.cameras?.main?.setZoom === 'function') {
             this.cameras.main.setZoom(2);
         }
+        if (typeof this.cameras?.main?.centerOn === 'function') {
+            this.cameras.main.centerOn(this.player.x, this.player.y);
+        }
         if (typeof this.cameras?.main?.startFollow === 'function') {
             this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
         }
@@ -192,7 +195,12 @@ export class DungeonScene extends Phaser.Scene {
         // 6. Darkness & Lighting Layer (6.2)
         this.setupDarknessLayer();
 
-        // 7. Event Listeners
+        // 7. Ensure HudScene overlay always renders above DungeonScene darkness
+        if (typeof this.scene?.bringToTop === 'function') {
+            this.scene.bringToTop('HudScene');
+        }
+
+        // 8. Event Listeners
         this.setupEventListeners();
 
         // UI Header notification
@@ -302,27 +310,37 @@ export class DungeonScene extends Phaser.Scene {
     }
 
     /**
-     * Darkness layer via full-screen RenderTexture with a single persistent light cutout stamp
+     * Darkness layer via full-viewport RenderTexture sized to world-view dimensions
+     * (W/zoom x H/zoom) centered at (W/2, H/2) with scrollFactor(0) so camera zoom
+     * scales it cleanly across 100% of the viewport and world coordinates map 1:1.
      */
     private setupDarknessLayer() {
         if (!this.scale || typeof this.add?.renderTexture !== 'function') return;
 
         const { width, height } = this.scale;
-        this.darknessTexture = this.add.renderTexture(0, 0, width, height);
+        const zoom = this.cameras?.main?.zoom || 2;
+        const viewW = Math.ceil(width / zoom);
+        const viewH = Math.ceil(height / zoom);
+
+        this.darknessTexture = this.add.renderTexture(width / 2, height / 2, viewW, viewH);
+        if (typeof this.darknessTexture.setOrigin === 'function') {
+            this.darknessTexture.setOrigin(0.5, 0.5);
+        }
         this.darknessTexture.setScrollFactor(0);
         this.darknessTexture.setDepth(40);
 
-        // Single reusable light-mask stamp (zero per-frame allocations)
+        // Single reusable light-mask stamp in 1:1 world-pixel RT space (zero per-frame allocations)
         if (typeof this.add?.circle === 'function') {
-            const zoom = this.cameras?.main?.zoom ?? 2;
-            const initialRadius = this.lightRadius * zoom;
-            this.lightMaskStamp = this.add.circle(0, 0, initialRadius, 0xffffff).setVisible(false);
-            this.lastLightMaskRadius = initialRadius;
+            this.lightMaskStamp = this.add.circle(0, 0, this.lightRadius, 0xffffff).setVisible(false);
+            this.lastLightMaskRadius = this.lightRadius;
         }
 
         // Blight-Fog background layer (invisible until 2nd vessel breaks)
         if (typeof this.add?.tileSprite === 'function') {
-            this.fogSprite = this.add.tileSprite(0, 0, width, height, 'blight_fog');
+            this.fogSprite = this.add.tileSprite(width / 2, height / 2, viewW, viewH, 'blight_fog');
+            if (typeof this.fogSprite.setOrigin === 'function') {
+                this.fogSprite.setOrigin(0.5, 0.5);
+            }
             this.fogSprite.setScrollFactor(0);
             this.fogSprite.setDepth(39);
             this.fogSprite.setAlpha(0);
@@ -389,6 +407,7 @@ export class DungeonScene extends Phaser.Scene {
             }
             this.activeStrainHeart?.onEncounterExit();
             this.trapSystem?.destroy();
+            this.inputManager?.destroy?.();
             this.bossInstance = null;
             this.roomEnemies.clear();
             this.startedRoomIds.clear();
@@ -706,25 +725,27 @@ export class DungeonScene extends Phaser.Scene {
         // Dark background
         this.darknessTexture.fill(0x060309, this.darknessAlpha);
 
-        // Erase circle around player (radius 140 -> 90 during Blight-Fog) without allocating per frame
+        // Erase circle around player (radius 140 -> 90 during Blight-Fog) without allocating per frame.
+        // Because darknessTexture has dimensions (W/zoom x H/zoom) and is zoomed by cam.zoom around screen center,
+        // world points map 1:1 into RT pixel space via (worldPos - cam.worldView).
         const cam = this.cameras.main;
-        const screenPx = (this.player.x - cam.worldView.x) * cam.zoom;
-        const screenPy = (this.player.y - cam.worldView.y) * cam.zoom;
-        const scaledRadius = this.lightRadius * cam.zoom;
+        const localPx = this.player.x - cam.worldView.x;
+        const localPy = this.player.y - cam.worldView.y;
+        const targetRadius = this.lightRadius;
 
-        if (scaledRadius !== this.lastLightMaskRadius) {
+        if (targetRadius !== this.lastLightMaskRadius) {
             if (typeof this.lightMaskStamp.setRadius === 'function') {
-                this.lightMaskStamp.setRadius(scaledRadius);
+                this.lightMaskStamp.setRadius(targetRadius);
             } else if (typeof this.lightMaskStamp.setScale === 'function' && this.lastLightMaskRadius > 0) {
-                this.lightMaskStamp.setScale(scaledRadius / this.lastLightMaskRadius);
+                this.lightMaskStamp.setScale(targetRadius / this.lastLightMaskRadius);
             }
-            this.lastLightMaskRadius = scaledRadius;
+            this.lastLightMaskRadius = targetRadius;
         }
 
         this.darknessTexture.erase(
             this.lightMaskStamp,
-            screenPx,
-            screenPy
+            localPx,
+            localPy
         );
     }
 

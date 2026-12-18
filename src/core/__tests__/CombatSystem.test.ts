@@ -215,4 +215,76 @@ describe('CombatSystem (V2.0)', () => {
         expect(spiderBot.performAttack).toHaveBeenCalledWith(activeVessel, 2000);
         expect(telemetry.getTelemetryData().blunt).toBe(GameConfig.sparky.zapDamage);
     });
+
+    it('P0-1b: handles Phaser collideSpriteVsGroup (boss, projectile) argument order for damageArrows, trackingArrows, and turretBolts without crashing', () => {
+        const { scene, combat, projectiles, telemetry } = buildMockContext();
+
+        let vesselHp = 100;
+        const vessel: any = {
+            id: 'vessel-1',
+            x: 400,
+            y: 200,
+            active: true,
+            isTagged: false,
+            tag: vi.fn(function (this: any) { this.isTagged = true; }),
+            takeDamage: vi.fn((amount: number) => {
+                vesselHp -= amount;
+            })
+        };
+
+        combat.registerBossTarget(vessel);
+
+        const overlapCalls = scene.physics.add.overlap.mock.calls;
+        const damageCall = overlapCalls.find((call: any[]) => call[0] === vessel && call[1] === projectiles.damageArrows);
+        const trackingCall = overlapCalls.find((call: any[]) => call[0] === vessel && call[1] === projectiles.trackingArrows);
+        const turretCall = overlapCalls.find((call: any[]) => call[0] === vessel && call[1] === projectiles.turretBolts);
+
+        expect(damageCall).toBeDefined();
+        expect(trackingCall).toBeDefined();
+        expect(turretCall).toBeDefined();
+
+        const makeProjectile = (arrowType: 'damage' | 'tracking' | 'turret_bolt', damage: number, damageType: DamageType) => ({
+            active: true,
+            arrowType,
+            damage,
+            damageType,
+            pierceCount: 0,
+            setActive: vi.fn(function (this: any, v: boolean) { this.active = v; }),
+            setVisible: vi.fn(),
+            body: { stop: vi.fn(), enable: true }
+        });
+
+        // 1. Damage arrow hit with Phaser collideSpriteVsGroup (target, arrow) argument order
+        const dmgArrow = makeProjectile('damage', 20, DamageType.PIERCE);
+        expect(() => damageCall[2](vessel, dmgArrow)).not.toThrow();
+        expect(vessel.takeDamage).toHaveBeenCalledWith(20, DamageType.PIERCE);
+        expect(vesselHp).toBe(80);
+        expect(dmgArrow.active).toBe(false);
+        expect(dmgArrow.body.enable).toBe(false);
+
+        // 2. Tracking arrow hit with Phaser collideSpriteVsGroup (target, arrow) argument order
+        const trackArrow = makeProjectile('tracking', GameConfig.bow.trackingDamage, DamageType.PIERCE);
+        expect(() => trackingCall[2](vessel, trackArrow)).not.toThrow();
+        expect(vessel.tag).toHaveBeenCalledTimes(1);
+        expect(vessel.isTagged).toBe(true);
+        expect(vesselHp).toBe(80 - GameConfig.bow.trackingDamage);
+        expect(trackArrow.active).toBe(false);
+        expect(trackArrow.body.enable).toBe(false);
+
+        // 3. Turret bolt hit with Phaser collideSpriteVsGroup (target, bolt) argument order (+25% tagged bonus)
+        const bolt = makeProjectile('turret_bolt', GameConfig.structures.sentryDamage, DamageType.FIRE);
+        const expectedBoltDmg = Math.round(GameConfig.structures.sentryDamage * GameConfig.bow.taggedDamageMultiplier);
+        expect(() => turretCall[2](vessel, bolt)).not.toThrow();
+        expect(vessel.takeDamage).toHaveBeenCalledWith(expectedBoltDmg, DamageType.FIRE);
+        expect(bolt.active).toBe(false);
+        expect(bolt.body.enable).toBe(false);
+        expect(telemetry.getTelemetryData().fire).toBe(expectedBoltDmg);
+
+        // 4. Also tolerates reversed (arrow, target) order safely
+        const dmgArrow2 = makeProjectile('damage', 10, DamageType.HOLY);
+        const expectedHolyDmg = Math.round(10 * GameConfig.bow.taggedDamageMultiplier);
+        expect(() => damageCall[2](dmgArrow2, vessel)).not.toThrow();
+        expect(vessel.takeDamage).toHaveBeenCalledWith(expectedHolyDmg, DamageType.HOLY);
+        expect(dmgArrow2.active).toBe(false);
+    });
 });

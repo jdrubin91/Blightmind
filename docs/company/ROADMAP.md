@@ -21,14 +21,13 @@
 
 ### M0: Live Browser Baseline Audit & Gameplay Cohesion Prep (Immediate Gate)
 - **Owner**: `qa-playtest-lead` + `lead-engineer` | **Gate**: `qa-playtest-lead`
-- **Status**: `IN PROGRESS` (Live-browser re-verify `2026-12-16` @ `614afbc` confirmed **11/12 fixes VERIFIED FIXED**; exposed 1 remaining `P0-1b` Strain Heart arrow-overlap arg swap + `P1-7` dungeon darkness/HUD bug; surgical hotfix + 1u spot re-verify will clear `D9` gate)
+- **Status**: `DONE` (**`PASS`** `5/4/5/4/4` in live Chrome `2026-12-17`; all `5/5` `P0 Blocker`s + `P1-1..4`/`P1-7`/`P2-2,3,5,7`/`Polish-1` verified fixed; **`D9` M0 gate CLEARED** — M1 `TerritorySystem` unlocked!)
 - **Key Deliverables**:
   - [x] `qa-playtest-lead` full live-browser baseline audit on current `main` (`?debug=1` + clean boot) covering Phases 1–3, 5, and 6, logging P0/P1/P2 findings in `VERTICAL_SLICE_PLAN.md` §11 (`2026-12-08` @ `94923e7`).
   - [x] Fix `P0-1` (Combat hit-registration for Alphas/Horde/Turrets/Fortifications/Boss) & `P0-3` (Dungeon pack-room softlock & `renderDarknessLayer` leak) + 14 Vitest regression tests (`2026-12-09` @ `828ab4b`).
   - [x] Fix remaining `P0 Blocker` bugs (`P0-2` Trap placement & unified inventory, `P0-4` Save/Continue hydration & New Voyage reset) + 11 Vitest regression tests (`2026-12-10` @ `ce15dc1`).
   - [x] Fix top `P1` runtime/UX blockers (`P1-1` HudScene Minimap at zoom `1.0`, `P1-2` split timed toast vs `[E]` prompt, `P1-3` `DebugFlags.install()` + `F1` `?debug=1` gate + `[50:50]` `POS`, `P1-4` bounded `generatePacks()`, `P2-3` Sparky looting shadow, `Polish-1` lore copy) + 9 Vitest regression tests (`2026-12-14` @ `08ea4a2`).
-  - [ ] Fix live-QA blocker `P0-1b` (`CombatSystem.ts` Phaser `(boss, arrow)` arg swap) + `P1-7` (`DungeonScene` `HudScene` z-order & full-viewport darkness) + `P2-7` (`InputManager` `keydown` latches), then run targeted `qa-playtest-lead` spot re-verify to clear `FAIL (BLOCKER)` before M1 `TerritorySystem` (`D9`).
-  - [ ] Apply CEO gameplay-cohesion updates (`D10–D15`) cleanly alongside Phase 4/7 work.
+  - [x] Fix live-QA blockers `P0-1b` (`CombatSystem.ts` Phaser `(boss, arrow)` arg swap), `P1-7` (`DungeonScene` `HudScene` z-order & full-viewport darkness), and `P2-7` (`InputManager` `keydown` latches) + 4 Vitest regression tests, and pass `qa-playtest-lead` live Chrome re-verification (`PASS` `5/4/5/4/4`, `2026-12-17`, clearing `D9`).
 
 ### M1: Overworld Completion & Audit (Phase 4 Reconciliation)
 - **Owner**: `lead-engineer` + `art-ux-director` | **Gate**: `qa-playtest-lead`
@@ -77,12 +76,10 @@
 
 ## Next Autopilot Safe-Lane Queue (Active — `2026-W51`)
 
+> *M0 Gate CLEARED (`2026-12-17`):* Live Chrome **`PASS`** (`5/4/5/4/4`, `239/239` tests) — M1 Overworld (`TerritorySystem`) and slow-drip art (`ART-01`) are unlocked!
 > *ART-00 (`28065d4`):* CEO **`[APPROVED]`** `2026-12-12` (*"I want the scarf to be more flowy"* -> applied to `ART-01`).
-> *M0 Live-Browser Re-Verify (`2026-12-16`):* `11/12` fixes verified in Chrome; `P0-1b` + `P1-7` + `P2-7` queued next.
 
-1. **[2 units | `lead-engineer`]** **M0 Final Blocker Hotfix (`P0-1b` + `P1-7` + `P2-7`)**: Fix Phaser 3 `(boss, arrow)` overlap arg swap in `CombatSystem.ts:86-95`, call `scene.bringToTop('HudScene')` + fix `DungeonScene` `darknessTexture` origin/zoom coverage, and add `keydown` latches for `E`/`SPACE`/`Q`/`TAB`/`M` in `InputManager.ts` — with Vitest regression tests.
-2. **[1 unit | `qa-playtest-lead`]** Targeted live-browser M0 spot re-verify (Strain Heart arrow hit + dungeon darkness/HUD screenshot) to flip M0 to `PASS WITH WARNINGS` and clear `D9` gate.
-3. **[3 units | `lead-engineer` + `qa-playtest-lead`]** Implement `src/systems/TerritorySystem.ts` + `TerritorySystem.test.ts` (pack-clear reclamation, 90s Unravelling, capped offline drift 6–10 cells per D12, Heart-Beacon radius-3 shielding + forward supply/free Tracking Arrow recharge per D11) and reconcile Phase 4.1/4.2/4.4 checkboxes in `VERTICAL_SLICE_PLAN.md`.
-4. **[2 units | `art-ux-director`]** **ART-01: The Weaver (4-dir S/N/E + mirrored W)** with a longer, **more flowy crimson scarf** (CEO `2026-12-12` note) + 8-angle `bow_overlay` + game-feel juice tuning spec for `lead-engineer` (`D4-rev`, `D18–D21`).
-5. **[3 units | `lead-engineer` + `qa-playtest-lead`]** Wire Phase 4.5 Map Table real-cell heat zones + Sparky 300px/fog pulse (D11), plus CEO gameplay-cohesion updates (D10 Predator Burst, D12 10–15m active Panic Stun & remove Friday UTC/offline Heart-Stone damage, D13 return-to-Hollow-Haven 3–5m Blight Night prep timer, D14 scarf mending + permanent Neural Skills + `blightSurge()`, D15 telegraphed adaptive resistance).
-6. **[2 units | `marketing-storefront`]** Finalize GitHub Pages + itch.io vertical-slice storefront copy and 5-shot GIF capture brief in `docs/company/MARKETING.md` (locked per D7/INBOX-002).
+1. **[3 units | `lead-engineer` + `qa-playtest-lead`]** Implement `src/systems/TerritorySystem.ts` + `TerritorySystem.test.ts` (pack-clear radius-4 reclamation, 90s Unravelling, capped offline drift 6–10 cells per D12, Heart-Beacon radius-3 shielding + forward supply/free Tracking Arrow recharge per D11), reconcile Phase 4.1/4.2/4.4 checkboxes in `VERTICAL_SLICE_PLAN.md`, and fix `P2-8` piercing-arrow per-target dedupe.
+2. **[2 units | `art-ux-director`]** **ART-01: The Weaver (4-dir S/N/E + mirrored W)** with a longer, **more flowy crimson scarf** (CEO `2026-12-12` note) + 8-angle `bow_overlay` + game-feel juice tuning spec for `lead-engineer` (`D4-rev`, `D18–D21`).
+3. **[3 units | `lead-engineer` + `qa-playtest-lead`]** Wire Phase 4.5 Map Table real-cell heat zones + Sparky 300px/fog pulse (D11), plus CEO gameplay-cohesion updates (D10 Predator Burst, D12 10–15m active Panic Stun & remove Friday UTC/offline Heart-Stone damage, D13 return-to-Hollow-Haven 3–5m Blight Night prep timer, D14 scarf mending + permanent Neural Skills + `blightSurge()`, D15 telegraphed adaptive resistance).
+4. **[2 units | `marketing-storefront`]** Finalize GitHub Pages + itch.io vertical-slice storefront copy and 5-shot GIF capture brief in `docs/company/MARKETING.md` (locked per D7/INBOX-002).

@@ -31,9 +31,16 @@ export class InputManager {
     private wheelSwitched: boolean = false;
     private queuedSelectTrap: 1 | 2 | 3 | null = null;
     private queuedPlaceTrap: boolean = false;
+    private queuedDodge: boolean = false;
+    private queuedInteract: boolean = false;
+    private queuedWatch: boolean = false;
+    private queuedMap: boolean = false;
+    private queuedSwitchArrow: boolean = false;
     private wasPadPlaceTrapDown: boolean = false;
     private lastPolledFrame: number = -1;
     private cachedState: InputState | null = null;
+    private keyHandlers: Array<{ event: string; handler: (event?: KeyboardEvent) => void }> = [];
+    private wheelHandler: (() => void) | null = null;
 
     constructor(scene: Phaser.Scene, touchInput?: TouchInput) {
         this.scene = scene;
@@ -61,19 +68,57 @@ export class InputManager {
             placeTrap:   Phaser.Input.Keyboard.KeyCodes.T
         }) as any;
 
-        // Latch single-tap trap selection and placement so sub-frame taps are never dropped
+        // Latch single-tap edge-triggered keys so sub-frame taps (keydown+keyup before poll) are never dropped
         if (typeof (this.scene.input.keyboard as any).on === 'function') {
-            this.scene.input.keyboard.on('keydown-ONE', () => { this.queuedSelectTrap = 1; });
-            this.scene.input.keyboard.on('keydown-TWO', () => { this.queuedSelectTrap = 2; });
-            this.scene.input.keyboard.on('keydown-THREE', () => { this.queuedSelectTrap = 3; });
-            this.scene.input.keyboard.on('keydown-T', () => { this.queuedPlaceTrap = true; });
+            const bindLatch = (event: string, onTrigger: () => void) => {
+                const handler = (ev?: KeyboardEvent) => {
+                    if (ev?.repeat) return;
+                    onTrigger();
+                };
+                this.keyHandlers.push({ event, handler });
+                this.scene.input.keyboard!.on(event, handler);
+            };
+
+            bindLatch('keydown-ONE', () => { this.queuedSelectTrap = 1; });
+            bindLatch('keydown-TWO', () => { this.queuedSelectTrap = 2; });
+            bindLatch('keydown-THREE', () => { this.queuedSelectTrap = 3; });
+            bindLatch('keydown-T', () => { this.queuedPlaceTrap = true; });
+            bindLatch('keydown-E', () => { this.queuedInteract = true; });
+            bindLatch('keydown-SPACE', () => { this.queuedDodge = true; });
+            bindLatch('keydown-Q', () => { this.queuedSwitchArrow = true; });
+            bindLatch('keydown-TAB', () => { this.queuedWatch = true; });
+            bindLatch('keydown-M', () => { this.queuedMap = true; });
         }
 
         if (this.scene.input && typeof (this.scene.input as any).on === 'function') {
-            this.scene.input.on('wheel', () => {
+            this.wheelHandler = () => {
                 this.wheelSwitched = true;
-            });
+            };
+            this.scene.input.on('wheel', this.wheelHandler);
         }
+    }
+
+    public destroy(): void {
+        if (this.scene.input?.keyboard && typeof (this.scene.input.keyboard as any).off === 'function') {
+            for (const { event, handler } of this.keyHandlers) {
+                this.scene.input.keyboard.off(event, handler);
+            }
+        }
+        this.keyHandlers = [];
+
+        if (this.wheelHandler && this.scene.input && typeof (this.scene.input as any).off === 'function') {
+            this.scene.input.off('wheel', this.wheelHandler);
+        }
+        this.wheelHandler = null;
+
+        this.queuedSelectTrap = null;
+        this.queuedPlaceTrap = false;
+        this.queuedDodge = false;
+        this.queuedInteract = false;
+        this.queuedWatch = false;
+        this.queuedMap = false;
+        this.queuedSwitchArrow = false;
+        this.wheelSwitched = false;
     }
 
     public poll(): InputState {
@@ -113,12 +158,17 @@ export class InputManager {
             state.drawHeld    = drawIsDown;
             state.drawRelease = !drawIsDown && this.wasDrawHeld;
 
-            // Single-frame actions (edge-triggered)
-            state.dodge       = Phaser.Input.Keyboard.JustDown(this.wasd.dodge);
-            state.interact    = Phaser.Input.Keyboard.JustDown(this.wasd.interact);
-            state.watch       = Phaser.Input.Keyboard.JustDown(this.wasd.watch);
-            state.map         = Phaser.Input.Keyboard.JustDown(this.wasd.map);
-            state.switchArrow = Phaser.Input.Keyboard.JustDown(this.wasd.switchArrow) || this.wheelSwitched;
+            // Single-frame actions (edge-triggered + sub-frame keydown latches)
+            state.dodge       = Boolean(this.wasd.dodge && Phaser.Input.Keyboard.JustDown(this.wasd.dodge)) || this.queuedDodge;
+            state.interact    = Boolean(this.wasd.interact && Phaser.Input.Keyboard.JustDown(this.wasd.interact)) || this.queuedInteract;
+            state.watch       = Boolean(this.wasd.watch && Phaser.Input.Keyboard.JustDown(this.wasd.watch)) || this.queuedWatch;
+            state.map         = Boolean(this.wasd.map && Phaser.Input.Keyboard.JustDown(this.wasd.map)) || this.queuedMap;
+            state.switchArrow = Boolean(this.wasd.switchArrow && Phaser.Input.Keyboard.JustDown(this.wasd.switchArrow)) || this.queuedSwitchArrow || this.wheelSwitched;
+            this.queuedDodge = false;
+            this.queuedInteract = false;
+            this.queuedWatch = false;
+            this.queuedMap = false;
+            this.queuedSwitchArrow = false;
             this.wheelSwitched = false;
 
             const trap1Down = Boolean(this.wasd.trap1 && Phaser.Input.Keyboard.JustDown(this.wasd.trap1));

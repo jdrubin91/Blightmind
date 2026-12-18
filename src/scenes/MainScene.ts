@@ -260,6 +260,7 @@ export class MainScene extends Phaser.Scene {
             this.lootSystem?.destroy();
             this.trapSystem?.destroy();
             this.blightNightSystem?.destroy();
+            this.inputManager?.destroy?.();
             this.heartStoneEntity?.destroy();
             this.fortificationEntities.forEach(f => f.destroy());
             this.fortificationEntities.clear();
@@ -1137,6 +1138,9 @@ export class MainScene extends Phaser.Scene {
              this.player.setActive(false);
              this.scene.pause();
              this.scene.launch('DungeonScene', { cell, artery: { r: row, c: col }, tunnel: { r: row, c: col } });
+             if (typeof this.scene.bringToTop === 'function') {
+                 this.scene.bringToTop('HudScene');
+             }
              return;
         }
 
@@ -1162,6 +1166,9 @@ export class MainScene extends Phaser.Scene {
                     tunnel: { r: row, c: col },
                     isBaseReclaim: true
                 });
+                if (typeof this.scene.bringToTop === 'function') {
+                    this.scene.bringToTop('HudScene');
+                }
             }
         }
     }

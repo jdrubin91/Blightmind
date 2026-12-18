@@ -63,18 +63,18 @@ export class CombatSystem {
             this.scene.physics.add.overlap(
                 this.projectiles.damageArrows,
                 group as any,
-                (arrow, enemy) => this.handleArrowHitEnemy(arrow as ProjectileSprite, enemy as CombatTarget)
+                (objA, objB) => this.resolveProjectileOverlap(objA, objB)
             );
             this.scene.physics.add.overlap(
                 this.projectiles.trackingArrows,
                 group as any,
-                (arrow, enemy) => this.handleArrowHitEnemy(arrow as ProjectileSprite, enemy as CombatTarget)
+                (objA, objB) => this.resolveProjectileOverlap(objA, objB)
             );
             if (this.projectiles.turretBolts) {
                 this.scene.physics.add.overlap(
                     this.projectiles.turretBolts,
                     group as any,
-                    (bolt, enemy) => this.handleArrowHitEnemy(bolt as ProjectileSprite, enemy as CombatTarget)
+                    (objA, objB) => this.resolveProjectileOverlap(objA, objB)
                 );
             }
         }
@@ -83,21 +83,41 @@ export class CombatSystem {
     public registerBossTarget(target: CombatTarget): void {
         this.bossTargets.push(target);
         if (this.scene.physics && typeof this.scene.physics.add?.overlap === 'function') {
+            // Pass (target, group) to match Phaser 3 Arcade World.collideSpriteVsGroup(sprite, group)
+            // callback order (target, projectile), and normalize in resolveProjectileOverlap.
             this.scene.physics.add.overlap(
+                target as any,
                 this.projectiles.damageArrows,
-                target as any,
-                (arrow, boss) => this.handleArrowHitEnemy(arrow as ProjectileSprite, boss as CombatTarget)
+                (objA, objB) => this.resolveProjectileOverlap(objA, objB)
             );
             this.scene.physics.add.overlap(
-                this.projectiles.trackingArrows,
                 target as any,
-                (arrow, boss) => this.handleArrowHitEnemy(arrow as ProjectileSprite, boss as CombatTarget)
+                this.projectiles.trackingArrows,
+                (objA, objB) => this.resolveProjectileOverlap(objA, objB)
             );
+            if (this.projectiles.turretBolts) {
+                this.scene.physics.add.overlap(
+                    target as any,
+                    this.projectiles.turretBolts,
+                    (objA, objB) => this.resolveProjectileOverlap(objA, objB)
+                );
+            }
+        }
+    }
+
+    private resolveProjectileOverlap(objA: unknown, objB: unknown): void {
+        const aIsTarget = Boolean(objA && typeof (objA as CombatTarget).takeDamage === 'function');
+        const bIsTarget = Boolean(objB && typeof (objB as CombatTarget).takeDamage === 'function');
+
+        if (bIsTarget && !aIsTarget) {
+            this.handleArrowHitEnemy(objA as ProjectileSprite, objB as CombatTarget);
+        } else if (aIsTarget && !bIsTarget) {
+            this.handleArrowHitEnemy(objB as ProjectileSprite, objA as CombatTarget);
         }
     }
 
     public handleArrowHitEnemy(arrow: ProjectileSprite, enemy: CombatTarget): void {
-        if (!arrow.active || !enemy.active) return;
+        if (!arrow || !enemy || !arrow.active || !enemy.active) return;
 
         let finalDamage = arrow.damage;
         if (enemy.isTagged) {

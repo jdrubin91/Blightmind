@@ -50,6 +50,7 @@ describe('DungeonEncounter Integration (Phase 6.2 - 6.8)', () => {
                 destroy: vi.fn()
             })),
             renderTexture: vi.fn().mockReturnValue({
+                setOrigin: vi.fn().mockReturnThis(),
                 setScrollFactor: vi.fn().mockReturnThis(),
                 setDepth: vi.fn().mockReturnThis(),
                 clear: vi.fn(),
@@ -57,6 +58,7 @@ describe('DungeonEncounter Integration (Phase 6.2 - 6.8)', () => {
                 erase: vi.fn()
             }),
             tileSprite: vi.fn().mockReturnValue({
+                setOrigin: vi.fn().mockReturnThis(),
                 setScrollFactor: vi.fn().mockReturnThis(),
                 setDepth: vi.fn().mockReturnThis(),
                 setAlpha: vi.fn().mockReturnThis(),
@@ -102,6 +104,7 @@ describe('DungeonEncounter Integration (Phase 6.2 - 6.8)', () => {
         scene.cameras = {
             main: {
                 startFollow: vi.fn(),
+                centerOn: vi.fn(),
                 setZoom: vi.fn(),
                 flash: vi.fn(),
                 shake: vi.fn(),
@@ -117,6 +120,7 @@ describe('DungeonEncounter Integration (Phase 6.2 - 6.8)', () => {
             pause: vi.fn(),
             launch: vi.fn(),
             start: vi.fn(),
+            bringToTop: vi.fn(),
             get: vi.fn(() => ({ syncPlayer: vi.fn() }))
         };
         scene.tweens = { add: vi.fn() };
@@ -362,15 +366,54 @@ describe('DungeonEncounter Integration (Phase 6.2 - 6.8)', () => {
         expect(scene.add.circle).toHaveBeenCalledTimes(1);
         expect(scene.darknessTexture.erase).toHaveBeenCalledTimes(120);
 
-        // Trigger Blight-Fog radius shrink -> updates existing stamp radius without creating a new circle
+        // Trigger Blight-Fog radius shrink -> updates existing stamp radius in 1:1 world-pixel RT space
         scene.events.emit(Events.BLIGHT_FOG_ACTIVE);
         scene['renderDarknessLayer']();
         expect(scene.add.circle).toHaveBeenCalledTimes(1);
-        expect(stamp.setRadius).toHaveBeenCalledWith(90 * 2);
+        expect(stamp.setRadius).toHaveBeenCalledWith(90);
 
         // Shutdown destroys stamp cleanly
         scene.events.emit('shutdown');
         expect(stamp.destroy).toHaveBeenCalledTimes(1);
+    });
+
+    it('P1-7: brings HudScene to top and sizes/aligns darkness RenderTexture & light cutout 1:1 under camera zoom 2', () => {
+        const stamp = {
+            setVisible: vi.fn().mockReturnThis(),
+            setRadius: vi.fn().mockReturnThis(),
+            setScale: vi.fn().mockReturnThis(),
+            destroy: vi.fn()
+        };
+        scene.add.circle = vi.fn().mockReturnValue(stamp);
+
+        scene.init({ artery: { r: 55, c: 55 } });
+        scene.create();
+
+        // HudScene must always sit above DungeonScene
+        expect(scene.scene.bringToTop).toHaveBeenCalledWith('HudScene');
+
+        // Darkness RenderTexture & fogSprite cover full 1280x720 viewport under zoom=2 via 640x360 centered at (640, 360)
+        expect(scene.add.renderTexture).toHaveBeenCalledWith(640, 360, 640, 360);
+        expect(scene.darknessTexture.setOrigin).toHaveBeenCalledWith(0.5, 0.5);
+        expect(scene.darknessTexture.setScrollFactor).toHaveBeenCalledWith(0);
+        expect(scene.darknessTexture.setDepth).toHaveBeenCalledWith(40);
+        expect(scene.add.tileSprite).toHaveBeenCalledWith(640, 360, 640, 360, 'blight_fog');
+
+        // Place Weaver at arbitrary dungeon world position and align camera worldView around it
+        scene.player.x = 512;
+        scene.player.y = 384;
+        scene.cameras.main.worldView = { x: 192, y: 204 }; // 512 - 320, 384 - 180
+
+        scene['renderDarknessLayer']();
+
+        // Cutout erases at exact 1:1 world-pixel offset inside the 640x360 RT (center = 320, 180)
+        expect(scene.darknessTexture.erase).toHaveBeenCalledWith(stamp, 320, 180);
+
+        // When Weaver moves off-center relative to camera worldView, cutout tracks exact offset
+        scene.player.x = 542;
+        scene.player.y = 399;
+        scene['renderDarknessLayer']();
+        expect(scene.darknessTexture.erase).toHaveBeenLastCalledWith(stamp, 350, 195);
     });
 
     it('P0-1: registers StrainHeartBoss vessels in CombatSystem so arrows break all 3 vessels and trigger EndingScene on 3rd artery', () => {
@@ -409,16 +452,16 @@ describe('DungeonEncounter Integration (Phase 6.2 - 6.8)', () => {
         const vesselTargets = scene['bossInstance'].getVesselCombatTargets();
         expect(vesselTargets).toHaveLength(3);
 
-        // CombatSystem registered physics overlaps for all 3 vessels
+        // CombatSystem registered physics overlaps in Phaser (sprite, group) order for all 3 vessels
         for (const v of vesselTargets) {
             expect(scene.physics.add.overlap).toHaveBeenCalledWith(
-                scene.projectileSystem.damageArrows,
                 v,
+                scene.projectileSystem.damageArrows,
                 expect.any(Function)
             );
         }
 
-        // Fire arrows through CombatSystem to break all 3 vessels sequentially
+        // Fire arrows through the registered Phaser collideSpriteVsGroup (vessel, arrow) overlap callbacks
         for (let i = 0; i < 3; i++) {
             const arrow: any = {
                 active: true,
@@ -430,7 +473,11 @@ describe('DungeonEncounter Integration (Phase 6.2 - 6.8)', () => {
                 setVisible: vi.fn(),
                 body: { stop: vi.fn(), enable: true }
             };
-            scene.combatSystem.handleArrowHitEnemy(arrow, vesselTargets[i]);
+            const overlapCall = scene.physics.add.overlap.mock.calls.find(
+                (call: any[]) => call[0] === vesselTargets[i] && call[1] === scene.projectileSystem.damageArrows
+            );
+            expect(overlapCall).toBeDefined();
+            overlapCall[2](vesselTargets[i], arrow);
         }
 
         expect(scene['bossInstance'].getIsDefeated()).toBe(true);
