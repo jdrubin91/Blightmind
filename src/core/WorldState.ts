@@ -436,7 +436,7 @@ export class WorldState {
         if (this.grid[row] && this.grid[row][col]) {
             this.grid[row][col].owner = owner;
             this.grid[row][col].capturedAt = Date.now();
-            if (awardThreads && owner === Owner.HUMAN) this.inventory.threads += 10;
+            if (awardThreads && owner === Owner.HUMAN) this.inventory.threads += GameConfig.territory.packClearThreadRewardPerCell;
         }
     }
 
@@ -531,6 +531,63 @@ export class WorldState {
 
     public isPurified(r: number, c: number): boolean {
         return this.purifiedZones.some(z => Math.abs(z.r - r) <= 2 && Math.abs(z.c - c) <= 2);
+    }
+
+    /**
+     * Authoritative protection check shared across TerritorySystem (90s Unravelling)
+     * and HostManager (D12 capped offline drift):
+     * skips Hollow Haven base core, purifiedZones (radius 2), and Heart-Beacons (radius 3).
+     */
+    public isCellProtected(r: number, c: number): boolean {
+        const baseCenter = GameConfig.world.baseCenterCell;
+        const baseRadius = GameConfig.world.baseSafeRadius;
+        if (Math.abs(r - baseCenter) <= baseRadius && Math.abs(c - baseCenter) <= baseRadius) {
+            return true;
+        }
+
+        if (this.isPurified(r, c)) {
+            return true;
+        }
+
+        const beaconRadius = GameConfig.territory.beaconProtectionRadius;
+        return this.beacons.some(
+            b => Math.abs(b.r - r) <= beaconRadius && Math.abs(b.c - c) <= beaconRadius
+        );
+    }
+
+    public hasBlightNeighbor(r: number, c: number): boolean {
+        const neighbors = [
+            [r - 1, c],
+            [r + 1, c],
+            [r, c - 1],
+            [r, c + 1]
+        ];
+        for (const [nr, nc] of neighbors) {
+            if (nr >= 0 && nr < WorldState.GRID_SIZE && nc >= 0 && nc < WorldState.GRID_SIZE) {
+                if (this.grid[nr]?.[nc]?.owner === Owner.BLIGHT) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    public getUnprotectedHumanFrontier(): TerritoryCell[] {
+        const frontier: TerritoryCell[] = [];
+        for (let r = 0; r < WorldState.GRID_SIZE; r++) {
+            for (let c = 0; c < WorldState.GRID_SIZE; c++) {
+                const cell = this.grid[r]?.[c];
+                if (
+                    cell &&
+                    cell.owner === Owner.HUMAN &&
+                    this.hasBlightNeighbor(r, c) &&
+                    !this.isCellProtected(r, c)
+                ) {
+                    frontier.push(cell);
+                }
+            }
+        }
+        return frontier;
     }
 
     // ─── Blight Surge ────────────────────────────────────────────────────────

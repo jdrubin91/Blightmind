@@ -119,6 +119,15 @@ export class CombatSystem {
     public handleArrowHitEnemy(arrow: ProjectileSprite, enemy: CombatTarget): void {
         if (!arrow || !enemy || !arrow.active || !enemy.active) return;
 
+        if (arrow.hitTargets) {
+            if (arrow.hitTargets.has(enemy)) {
+                return;
+            }
+            arrow.hitTargets.add(enemy);
+        } else {
+            arrow.hitTargets = new Set<unknown>([enemy]);
+        }
+
         let finalDamage = arrow.damage;
         if (enemy.isTagged) {
             finalDamage = Math.round(finalDamage * GameConfig.bow.taggedDamageMultiplier);

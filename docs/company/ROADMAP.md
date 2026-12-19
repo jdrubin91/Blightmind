@@ -31,11 +31,11 @@
 
 ### M1: Overworld Completion & Audit (Phase 4 Reconciliation)
 - **Owner**: `lead-engineer` + `art-ux-director` | **Gate**: `qa-playtest-lead`
-- **Status**: `IN PROGRESS` (AwarenessSystem, SpawnSystem, LootSystem implemented & unit-tested; checkboxes & TerritorySystem remain)
+- **Status**: `IN PROGRESS` (`TerritorySystem`, `AwarenessSystem`, `SpawnSystem`, `LootSystem`, `D11` outpost, `D12` offline drift cap & `P2-8` implemented & verified in Chrome `2026-12-18`; Phase 4.5 Map Table, `D10/D12–D15` tuning & `ART-01+` remain)
 - **Key Deliverables**:
-  - [ ] Audit Phases 4.1, 4.2, 4.4 (`AwarenessSystem`, `SpawnSystem`, `LootSystem`) wiring in `MainScene.ts` and reconcile `VERTICAL_SLICE_PLAN.md` checkboxes.
-  - [ ] Implement `src/systems/TerritorySystem.ts` (true HUMAN vs BLIGHT creep overlay rendering, pack-clear radius-4 reclamation, 90s Unravelling ticks, Heart-Beacon protection up to 8 beacons + forward supply/free Tracking Arrow recharge per D11, capped offline drift 6–10 cells per D12) + unit tests.
-  - [ ] Complete 4.5 Map Table real-cell heat zones + Sparky 300px tagged-enemy pulse + fog/on-screen tag pulse (D11).
+  - [x] Audit Phases 4.1, 4.2, 4.4 (`AwarenessSystem`, `SpawnSystem`, `LootSystem`) wiring in `MainScene.ts` and reconcile `VERTICAL_SLICE_PLAN.md` checkboxes (`2026-12-18`).
+  - [x] Implement `src/systems/TerritorySystem.ts` (pack-clear radius-4 reclamation, 90s Unravelling ticks + `1s` alpha pulse, Heart-Beacon protection up to 8 beacons + `D11` forward supply/free Tracking Arrow recharge, `D12` capped offline drift `<= 8` unprotected cells + zero offline Heart-Stone damage) + `TerritorySystem.test.ts` + `P2-8` piercing-arrow dedupe (`2026-12-18`, Chrome `PASS`).
+  - [ ] Complete 4.5 Map Table real-cell heat zones + Sparky 300px tagged-enemy pulse + fog/on-screen tag pulse (D11) + Watch node-type auto-loot filter toggle.
   - [ ] Implement Predator Burst wild enemy pacing (D10), session-friendly 10–15m Panic Stun & return-to-Hollow-Haven 3–5m Blight Night prep trigger (D12/D13), and Heart-Stone scarf mending + permanent Neural Skills (D14).
   - [ ] Remaining P2 overworld art (`blight_creep`, `fog`, `beacon`, `tunnel_mouth`, `resource_nodes`, `horde`, `signal_alpha`, `alert_icons`) + slow-drip placeholder art replacement per `D18–D21` (`ART-00` Master Palette v2 + Style Board v2 **`[APPROVED]`** `2026-12-12` with *"more flowy scarf"* note; `ART-01` Weaver 4-dir unlocked at ~25–30% of `weekly_budget_pct`).
   - [ ] `qa-playtest-lead` 15-minute overworld browser playtest.
@@ -74,12 +74,11 @@
 
 ---
 
-## Next Autopilot Safe-Lane Queue (Active — `2026-W51`)
+## Next Autopilot Safe-Lane Queue (Queued for `2026-W52` — `2026-W51` Budget Complete)
 
-> *M0 Gate CLEARED (`2026-12-17`):* Live Chrome **`PASS`** (`5/4/5/4/4`, `239/239` tests) — M1 Overworld (`TerritorySystem`) and slow-drip art (`ART-01`) are unlocked!
-> *ART-00 (`28065d4`):* CEO **`[APPROVED]`** `2026-12-12` (*"I want the scarf to be more flowy"* -> applied to `ART-01`).
+> *Shipped `2026-12-18`:* **M1 `TerritorySystem.ts` (`D11` forward outpost + `D12` offline drift cap + `90s` Unravelling + `PACK_CLEARED`) & `P2-8` piercing-arrow dedupe**, plus Phase 4.1–4.4 audit (`246/246` tests, live Chrome `PASS`).
 
-1. **[3 units | `lead-engineer` + `qa-playtest-lead`]** Implement `src/systems/TerritorySystem.ts` + `TerritorySystem.test.ts` (pack-clear radius-4 reclamation, 90s Unravelling, capped offline drift 6–10 cells per D12, Heart-Beacon radius-3 shielding + forward supply/free Tracking Arrow recharge per D11), reconcile Phase 4.1/4.2/4.4 checkboxes in `VERTICAL_SLICE_PLAN.md`, and fix `P2-8` piercing-arrow per-target dedupe.
-2. **[2 units | `art-ux-director`]** **ART-01: The Weaver (4-dir S/N/E + mirrored W)** with a longer, **more flowy crimson scarf** (CEO `2026-12-12` note) + 8-angle `bow_overlay` + game-feel juice tuning spec for `lead-engineer` (`D4-rev`, `D18–D21`).
-3. **[3 units | `lead-engineer` + `qa-playtest-lead`]** Wire Phase 4.5 Map Table real-cell heat zones + Sparky 300px/fog pulse (D11), plus CEO gameplay-cohesion updates (D10 Predator Burst, D12 10–15m active Panic Stun & remove Friday UTC/offline Heart-Stone damage, D13 return-to-Hollow-Haven 3–5m Blight Night prep timer, D14 scarf mending + permanent Neural Skills + `blightSurge()`, D15 telegraphed adaptive resistance).
-4. **[2 units | `marketing-storefront`]** Finalize GitHub Pages + itch.io vertical-slice storefront copy and 5-shot GIF capture brief in `docs/company/MARKETING.md` (locked per D7/INBOX-002).
+1. **[2 units | `art-ux-director`]** **ART-01: The Weaver (4-dir S/N/E + mirrored W)** with a longer, **more flowy crimson scarf** (CEO `2026-12-12` note) + 8-angle `bow_overlay` + game-feel juice tuning spec for `lead-engineer` (`D4-rev`, `D18–D21`).
+2. **[3 units | `lead-engineer` + `qa-playtest-lead`]** Wire Phase 4.5 Map Table real-cell heat zones + Sparky 300px/fog pulse (D11) + Watch auto-loot filter, plus CEO gameplay-cohesion updates (D10 Predator Burst, D12 10–15m active Panic Stun & remove Friday UTC clock, D13 return-to-Hollow-Haven 3–5m Blight Night prep timer, D14 scarf mending + permanent Neural Skills + `blightSurge()`, D15 telegraphed adaptive resistance).
+3. **[2 units | `marketing-storefront`]** Finalize GitHub Pages + itch.io vertical-slice storefront copy and 5-shot GIF capture brief in `docs/company/MARKETING.md` (locked per D7/INBOX-002).
+4. **[2 units | `art-ux-director`]** **ART-02: Sparky & Companion FX (4-dir)** (`idle`, `scuttle`, `zap`, `loot`, `perched-on-back`, `panic_ring`) with `[AWAITING FEEDBACK]` Visual Proof Card (`D18–D21`).

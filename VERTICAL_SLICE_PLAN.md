@@ -272,29 +272,29 @@ tools/art/   (python pipeline scripts — see ART_ASSET_PLAN.md)
 > **Goal:** the overworld is a game: stealth, packs, finite enemies, territory, economy.
 
 ### 4.1 Awareness & stealth (`AwarenessSystem`)
-- [ ] Enemy states: `roam` (wander within home zone) → `suspicious` (heard noise; walks to the noise point) → `hunt` (sees the Weaver; current predictive AI) → `return` (lost target for 5s).
-- [ ] Detection: sight radius 220px (×0.6 if the Weaver is standing still, ×0.5 with **Silent Thread**), noise events: firing a full-draw arrow (radius 260), dodge (120), trap trigger (200), Noisemaker (its lure radius). Alpha shares `hunt` with its pack.
-- [ ] Replace the camera-frustum freeze in `Stalker.update` with a **distance LOD**: > 900px from the Weaver → tick every 500ms with cheap roam; never fully frozen.
-- [ ] Show a small "!" / "?" icon above enemies on state change (art: `ui_alert` sheet).
+- [x] Enemy states: `roam` (wander within home zone) → `suspicious` (heard noise; walks to the noise point) → `hunt` (sees the Weaver; current predictive AI) → `return` (lost target for 5s). *(Verified wired in `MainScene.ts` + `Stalker.ts`, `2026-12-18`.)*
+- [x] Detection: sight radius 220px (×0.6 if the Weaver is standing still, ×0.5 with **Silent Thread**), noise events: firing a full-draw arrow (radius 260), dodge (120), trap trigger (200), Noisemaker (its lure radius). Alpha shares `hunt` with its pack. *(Verified `AwarenessSystem.ts` + `GameConfig.ts`, `2026-12-18`.)*
+- [x] Replace the camera-frustum freeze in `Stalker.update` with a **distance LOD**: > 900px from the Weaver → tick every 500ms with cheap roam; never fully frozen. *(Verified `Stalker.ts:120-128`, `2026-12-18`.)*
+- [ ] Show a small "!" / "?" icon above enemies on state change (art: `ui_alert` sheet). *(Text placeholder functional in `Stalker.ts:356-377`; `ui_alert` spritesheet art pending `ART-03`.)*
 
 ### 4.2 Packs & finite population (`SpawnSystem` + `PackManager`)
-- [ ] At new game, generate **pack homes**: for each BLIGHT cluster (flood-fill over BLIGHT cells), place 1 pack per ~120 blight cells, min 10 cells from the base, deterministic by a world seed stored in `WorldState`. Persist packs as records `{ id, homeR, homeC, alive: number, alphaAlive: boolean, crippled: {speedMul}[] }`.
-- [ ] Spawn packs only when the Weaver is within 25 cells of the home (stream in/out); despawned packs keep their persisted state (attrition persists — GDD §4).
-- [ ] `WorldState.totalBlightPopulation` = sum of pack members; decrement on kill (`decrementBlightPopulation`); never spawn beyond it. Glass-Spikes speed penalties persist on the pack record.
-- [ ] Wire `PackManager` into `MainScene`: Alpha death → members lose tactics; Feral Alpha evolution uses **world age** (2–3 in-game days = configurable real time, default 2h for the slice).
-- [ ] Mutators by **world age tier** (not player count in single-player): tier 2 → hardenedBark, tier 3 → shadowStep.
+- [x] At new game, generate **pack homes**: for each BLIGHT cluster (flood-fill over BLIGHT cells), place 1 pack per ~120 blight cells, min 10 cells from the base, deterministic by a world seed stored in `WorldState`. Persist packs as records `{ id, homeR, homeC, alive: number, alphaAlive: boolean, crippled: {speedMul}[] }`. *(Bounded to 30 packs / 120 pop on `map_grid.json` via `P1-4`.)*
+- [x] Spawn packs only when the Weaver is within 25 cells of the home (stream in/out); despawned packs keep their persisted state (attrition persists — GDD §4).
+- [x] `WorldState.totalBlightPopulation` = sum of pack members; decrement on kill (`decrementBlightPopulation`); never spawn beyond it. Glass-Spikes speed penalties persist on the pack record.
+- [x] Wire `PackManager` into `MainScene`: Alpha death → members lose tactics; Feral Alpha evolution uses **world age** (2–3 in-game days = configurable real time, default 2h for the slice). *(Note: `MainScene` instantiates `PackManager` without `recruitFactory`/`alphaFactory` callbacks for lone-survivor evolution.)*
+- [x] Mutators by **world age tier** (not player count in single-player): tier 2 → hardenedBark, tier 3 → shadowStep.
 
 ### 4.3 Territory (`TerritorySystem`) (B13)
-- [ ] Render true ownership: HUMAN cells show the map.png untouched (no decor scatter); BLIGHT cells get the **blight creep overlay** tiles + blight decor from existing `tiles/blight*.png`; edges use the creep edge tiles (art plan). Undiscovered cells keep the fog texture (soft edge, art plan).
-- [ ] Clearing a pack (all members + alpha dead) flips BLIGHT cells within radius 4 of its home to HUMAN, +10 threads per cell (existing `updateCell` behaviour), camera flash, "The Steady Breath falters here." toast.
-- [ ] Unravelling: every 90s pick a HUMAN frontier cell; skip if within a beacon's radius 3, purified zone, or base. Visual: creep spreads with a 1s alpha tween.
-- [ ] Heart-Beacon placement costs 50 threads, needs a HUMAN cell, max 8. Beacons are physical entities (art) with a light radius.
+- [ ] Render true ownership: HUMAN cells show the map.png untouched (no decor scatter); BLIGHT cells get the **blight creep overlay** tiles + blight decor from existing `tiles/blight*.png`; edges use the creep edge tiles (art plan). Undiscovered cells keep the fog texture (soft edge, art plan). *(Code rendering + `tiles/blight*.png` decor active in `MainScene.ts`; `blight_creep` & `fog` spritesheet tiles pending `ART-04`.)*
+- [x] Clearing a pack (all members + alpha dead) flips BLIGHT cells within radius 4 of its home to HUMAN, +10 threads per cell (existing `updateCell` behaviour), camera flash, "The Steady Breath falters here." toast. *(Extracted into `src/systems/TerritorySystem.ts`, verified live in Chrome `2026-12-18`.)*
+- [x] Unravelling: every 90s pick a HUMAN frontier cell; skip if within a beacon's radius 3, purified zone, or base. Visual: creep spreads with a 1s alpha tween. *(Plus `D12` offline drift capped at `<= 8` unprotected frontier cells in `HostManager.ts`.)*
+- [ ] Heart-Beacon placement costs 50 threads, needs a HUMAN cell, max 8. Beacons are physical entities (art) with a light radius. *(Logic + `D11` forward outpost free Tracking Arrow recharge & `15T` trap restock complete in `TerritorySystem.ts` and verified live in Chrome `2026-12-18`; `'beacon'` sprite art pending `ART-04`.)*
 
 ### 4.4 Economy & looting (`LootSystem`)
-- [ ] Enemy drops: 3–6 threads (Alpha 15) as magnetized pickups (only within 40px — no long-range magnet, per GDD "no passive magnet looting").
-- [ ] **Resource nodes** (scrap pile, dead tree, rubble) spawned deterministically on HUMAN cells near ruins (use map_grid + seed), 3 charges each, respawn after 30 min real time.
-- [ ] **Sparky looting**: interact near a node (or Watch command) → Sparky detaches (`startLooting`), walks to the node, plays loot anim 3s per charge, returns; threads awarded on return. While detached, the Panic Stun proximity rule applies (already implemented). Watch filter toggles which node types Sparky auto-loots when idle within 150px.
-- [ ] Trap restock at the Heart-Stone: 15 threads per trap (restricted in dungeons — existing `restock(isDungeonMode)`).
+- [x] Enemy drops: 3–6 threads (Alpha 15) as magnetized pickups (only within 40px — no long-range magnet, per GDD "no passive magnet looting").
+- [ ] **Resource nodes** (scrap pile, dead tree, rubble) spawned deterministically on HUMAN cells near ruins (use map_grid + seed), 3 charges each, respawn after 30 min real time. *(Logic & `LootSystem.ts` wiring complete; sprite art pending `ART-04` & respawn timer reload persistence.)*
+- [ ] **Sparky looting**: interact near a node (or Watch command) → Sparky detaches (`startLooting`), walks to the node, plays loot anim 3s per charge, returns; threads awarded on return. While detached, the Panic Stun proximity rule applies (already implemented). Watch filter toggles which node types Sparky auto-loots when idle within 150px. *(Detach/loot/return wired in `LootSystem.ts` & `MainScene.ts`; Weaver's Watch node-type filter toggle remains.)*
+- [x] Trap restock at the Heart-Stone: 15 threads per trap (restricted in dungeons — existing `restock(isDungeonMode)`). *(Also enabled at `D11` forward Heart-Beacons via `TerritorySystem.ts`.)*
 
 ### 4.5 Map Table & tagging (B15)
 - [ ] `WorldState.tagEnemy(id, r, c)` stores last-known cell; tagged enemies update their cell each second. Watch Map Table renders blurred heat zones at real cells, fading over 10 min. Sparky pulses red (tint pulse + chirp SFX) when a tagged enemy is within 300px.
@@ -414,7 +414,7 @@ Only after the slice ships. Use `IMPLEMENTATION_PLAN.md` Phases 7–10 and `MULT
 - [x] [Phase 7] **P2-5: Missing `/favicon.ico` causes 1 console 404 per boot** — Fixed `2026-12-11` (`art-ux-director`): generated `public/favicon.ico` (16×16 + 32×32 Weaver red-scarf/brass emblem).
 - [ ] [Phase 2] **P2-6: Art QA cleanup (`assets/_raw/sparky/frames/preview/contact.png` stray file + `--allow-fx` flag in `qa_sheet.py`) & overworld visual clutter** — Partial `2026-12-11` (`art-ux-director`): added `--allow-fx` to `tools/art/qa_sheet.py` and verified `assets/_raw/sparky/frames/preview/contact.png` is absent; overworld visual clutter (`MainScene.ts:982-1007`, `LootSystem.ts:278`, `BlightNightHorde.ts:19`) remains. (`art-ux-director` / `lead-engineer`)
 - [x] [Phase 1] **P2-7: Sub-frame `JustDown` tap drops remain for `E`, `SPACE`, `Q`, `TAB`, `M`** — Fixed `2026-12-17` (`lead-engineer`): extended drop-proof `keydown-*` latches + `destroy()` cleanup in `InputManager.ts` (`InputManager.test.ts`); **VERIFIED FIXED in live Chrome `2026-12-17`** (12ms taps verified for `Q`/`SPACE`/`TAB`/`E`/`T`).
-- [ ] [Phase 1/6] **P2-8: Full-draw piercing arrow (`pierceCount = 1`) can double-hit wide `48×48` Strain Heart vessels across consecutive physics frames** — `CombatSystem.ts:155-160`, `ProjectileSystem.ts:75-78`: track per-projectile `hitTargets: Set<CombatTarget>` (cleared on recycle) so piercing hits a second distinct target rather than the same hitbox twice. (`lead-engineer`)
+- [x] [Phase 1/6] **P2-8: Full-draw piercing arrow (`pierceCount = 1`) can double-hit wide `48×48` Strain Heart vessels across consecutive physics frames** — Fixed `2026-12-18` (`lead-engineer`): added per-projectile `hitTargets: Set<unknown>` cleared on `fire()`/`recycle()` (`ProjectileSystem.ts`, `CombatSystem.ts`, `CombatSystem.test.ts`, `ProjectileSystem.test.ts`); **VERIFIED FIXED in live Chrome `2026-12-18`** (`30` dmg single-hit steps across full 3-vessel boss clear).
 - [x] [Lore] **Polish-1: Minor lore copy slips** — Fixed `2026-12-14` (`lead-engineer`): updated `Player.ts` (`"The Weaver has fallen"`), `DungeonScene.ts` (`"White-Root sanctuary node"`), and `WeaversWatch.ts` (`"Threads: ..."` / `"Insufficient Threads."`) with `LoreCompliance.test.ts`.
 
 ---

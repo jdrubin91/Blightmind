@@ -287,4 +287,61 @@ describe('CombatSystem (V2.0)', () => {
         expect(vessel.takeDamage).toHaveBeenCalledWith(expectedHolyDmg, DamageType.HOLY);
         expect(dmgArrow2.active).toBe(false);
     });
+
+    it('P2-8: piercing arrow (pierceCount=1) hits each target at most once across consecutive overlap frames and still hits a second target', () => {
+        const { combat, telemetry } = buildMockContext();
+
+        let vessel1Hp = 100;
+        const vessel1: any = {
+            id: 'vessel-1',
+            x: 400,
+            y: 200,
+            active: true,
+            takeDamage: vi.fn((amount: number) => {
+                vessel1Hp -= amount;
+            })
+        };
+
+        let vessel2Hp = 100;
+        const vessel2: any = {
+            id: 'vessel-2',
+            x: 460,
+            y: 200,
+            active: true,
+            takeDamage: vi.fn((amount: number) => {
+                vessel2Hp -= amount;
+            })
+        };
+
+        const whiteRootArrow: any = {
+            active: true,
+            arrowType: 'damage',
+            damage: GameConfig.bow.damageMax, // 30
+            damageType: DamageType.HOLY,
+            pierceCount: 1,
+            hitTargets: new Set<unknown>(),
+            setActive: vi.fn(function (this: any, v: boolean) { this.active = v; }),
+            setVisible: vi.fn(),
+            body: { stop: vi.fn(), enable: true }
+        };
+
+        // Frame 1: overlaps vessel1 -> deals 30, decrements pierceCount to 0, stays active
+        combat.handleArrowHitEnemy(whiteRootArrow, vessel1);
+        expect(vessel1.takeDamage).toHaveBeenCalledTimes(1);
+        expect(vessel1Hp).toBe(70);
+        expect(whiteRootArrow.pierceCount).toBe(0);
+        expect(whiteRootArrow.active).toBe(true);
+
+        // Frame 2: still overlapping vessel1 -> deduped, ZERO additional damage!
+        combat.handleArrowHitEnemy(whiteRootArrow, vessel1);
+        expect(vessel1.takeDamage).toHaveBeenCalledTimes(1);
+        expect(vessel1Hp).toBe(70);
+
+        // Frame 3: reaches distinct vessel2 behind vessel1 -> deals 30 and recycles
+        combat.handleArrowHitEnemy(whiteRootArrow, vessel2);
+        expect(vessel2.takeDamage).toHaveBeenCalledTimes(1);
+        expect(vessel2Hp).toBe(70);
+        expect(whiteRootArrow.active).toBe(false);
+        expect(telemetry.getTelemetryData().holy).toBe(60);
+    });
 });

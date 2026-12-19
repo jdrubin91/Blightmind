@@ -18,9 +18,9 @@ import { SaveSystem } from '../systems/SaveSystem';
 import { AwarenessSystem } from '../systems/AwarenessSystem';
 import { SpawnSystem } from '../systems/SpawnSystem';
 import { LootSystem } from '../systems/LootSystem';
+import { TerritorySystem } from '../systems/TerritorySystem';
 import { PackManager } from '../core/PackManager';
 import { Stalker } from '../entities/Stalker';
-import { PackRecord } from '../types';
 import { HeartStone } from '../entities/HeartStone';
 import { FortificationEntity } from '../entities/FortificationEntity';
 import { BlightNightSystem } from '../systems/BlightNightSystem';
@@ -46,6 +46,7 @@ export class MainScene extends Phaser.Scene {
     private packManager!: PackManager;
     private spawnSystem!: SpawnSystem;
     private lootSystem!: LootSystem;
+    private territorySystem!: TerritorySystem;
     private heartStoneEntity!: HeartStone;
     private fortificationEntities = new Map<string, FortificationEntity>();
     private blightNightSystem!: BlightNightSystem;
@@ -63,7 +64,6 @@ export class MainScene extends Phaser.Scene {
     public territoryDirty: boolean = true;
     private fragment: Phaser.GameObjects.Sprite | Phaser.GameObjects.Arc | null = null;
     private fragmentPos: { x: number, y: number } | null = null;
-    private beaconVisuals = new Map<string, { aura: Phaser.GameObjects.Arc; core: Phaser.GameObjects.Arc; label?: Phaser.GameObjects.Text }>();
     private lastInteractPrompt: string = '';
     private projectileSystem!: ProjectileSystem;
     private combatSystem!: CombatSystem;
@@ -152,8 +152,16 @@ export class MainScene extends Phaser.Scene {
 
         this.setupCombatListeners();
 
-        // 3c. Loot System
+        // 3c. Loot & Territory Systems
         this.lootSystem = new LootSystem(this, this.worldState, this.player, this.spiderBot, this.cellSize, this.margin);
+        this.territorySystem = new TerritorySystem(this, this.worldState, {
+            cellSize: this.cellSize,
+            margin: this.margin,
+            onGridChanged: () => {
+                this.territoryDirty = true;
+                this.renderGrid();
+            }
+        });
 
         // 4. Camera Follow (world/entities stay at cameraZoom = 2; fixed HUD lives in HudScene at zoom 1.0)
         this.cameras.main.setZoom(GameConfig.world.cameraZoom); 
@@ -168,9 +176,7 @@ export class MainScene extends Phaser.Scene {
         });
 
         // Restore active beacons
-        this.worldState.getBeacons().forEach(b => {
-            this.createBeaconEntity(b.r, b.c);
-        });
+        this.territorySystem.restoreBeacons();
 
         const hostManager = this.registry.get('hostManager') as HostManager;
         if (hostManager && this.worldState) {
@@ -207,11 +213,11 @@ export class MainScene extends Phaser.Scene {
         this.setupPerimeterBuildKeys();
         this.installDebugHotkeys();
 
-        // 6. The Unravelling (90s Real-time siege)
-        this.time.addEvent({
-            delay: 90000,
-            callback: () => this.executeUnravelling(),
-            loop: true
+        // 6. The Unravelling (90s Real-time siege via TerritorySystem)
+        this.territorySystem.startUnravellingTimer(() => {
+            if (!this.blightNightSystem.getIsActive() && !this.blightNightSystem.getIsWarning() && hostManager?.shouldTriggerBlightNight()) {
+                this.blightNightSystem.triggerBlightNight();
+            }
         });
 
         this.renderGrid();
@@ -231,6 +237,7 @@ export class MainScene extends Phaser.Scene {
             if (resumedProfile?.sparky && this.spiderBot) {
                 this.spiderBot.deserialize(resumedProfile.sparky);
             }
+            this.territoryDirty = true;
             if (this.gridGraphics) this.renderGrid();
             this.game?.events?.emit?.(Events.TERRITORY_UPDATED);
         };
@@ -258,6 +265,7 @@ export class MainScene extends Phaser.Scene {
             this.awarenessSystem?.destroy();
             this.spawnSystem?.destroy();
             this.lootSystem?.destroy();
+            this.territorySystem?.destroy();
             this.trapSystem?.destroy();
             this.blightNightSystem?.destroy();
             this.inputManager?.destroy?.();
@@ -325,33 +333,27 @@ export class MainScene extends Phaser.Scene {
                 };
             }
         } else if (distToBase < 60) {
-            // 3. Heart-Stone interact menu: tracking arrows, traps, Watch upgrades
+            // 3. Heart-Stone interact menu (D11): free Tracking Arrows, traps (15T/trap), Watch upgrades
             const maxTracking = GameConfig.bow.trackingCharges;
             const currentTracking = this.player.getTrackingArrows();
             const inv = this.worldState.getInventory();
-            const trackingCost = GameConfig.bow.trackingRestockCost;
-            const trapCost = GameConfig.traps.restockCostPerTrap;
+            const trapCost = GameConfig.traps.restockCost;
             const trapInv = this.trapSystem?.getInventory() ?? TrapInventory.forPlayer(NetworkManager.me(), this.worldState);
-            const trapsNeeded = trapInv.needsRestock();
+            const missingTraps = trapInv.getMissingTrapCount();
+            const affordableTraps = Math.min(missingTraps, Math.floor(inv.threads / trapCost));
 
-            if (currentTracking < maxTracking && inv.threads >= trackingCost) {
+            if (currentTracking < maxTracking) {
                 return {
-                    prompt: `[E] Restock Tracking Arrows (${trackingCost} T) | [R] Traps (${trapCost} T) | [U] Upgrades`,
+                    prompt: `[E] Recharge Tracking Arrows (Free) | [R] Traps (${trapCost}T/trap) | [U] Upgrades`,
                     execute: () => {
-                        inv.threads -= trackingCost;
-                        this.player.restockTrackingArrows();
-                        this.cameras.main.flash(200, 180, 240, 255);
-                        console.log('[MainScene] Tracking arrows replenished with White-Root threads.');
+                        this.territorySystem.restockAtOutpost(this.player, trapInv, 'Heart-Stone');
                     }
                 };
-            } else if (trapsNeeded && inv.threads >= trapCost) {
+            } else if (affordableTraps > 0) {
                 return {
-                    prompt: `[E] Restock Traps (${trapCost} T) | [U] Watch Upgrades`,
+                    prompt: `[E] Restock Traps (${affordableTraps * trapCost}T) | [U] Watch Upgrades`,
                     execute: () => {
-                        inv.threads -= trapCost;
-                        trapInv.restock(false);
-                        this.cameras.main.flash(200, 180, 240, 255);
-                        console.log('[MainScene] Traps replenished at Heart-Stone.');
+                        this.territorySystem.restockAtOutpost(this.player, trapInv, 'Heart-Stone');
                     }
                 };
             } else {
@@ -401,21 +403,24 @@ export class MainScene extends Phaser.Scene {
             }
         }
 
-        // 6. Heart-Beacon placement
-        const cell = this.worldState.getCell(py, px);
-        const beacons = this.worldState.getBeacons();
-        const hasBeacon = beacons.some(b => b.r === py && b.c === px);
-        if (cell && cell.owner === Owner.HUMAN && !hasBeacon) {
-            const inv = this.worldState.getInventory();
-            if (inv.threads >= 50) {
-                return {
-                    prompt: '[E] Place Heart-Beacon (50 Threads)',
-                    execute: () => this.tryBuildBeacon()
-                };
+        // 6. Active Heart-Beacon Forward Outpost (D11)
+        if (this.territorySystem) {
+            const trapInv = this.trapSystem?.getInventory() ?? TrapInventory.forPlayer(NetworkManager.me(), this.worldState);
+            const outpostInteract = this.territorySystem.resolveForwardOutpostInteract(this.player, trapInv);
+            if (outpostInteract) {
+                return outpostInteract;
             }
         }
 
-        // 7. Resource node salvage
+        // 7. Heart-Beacon placement
+        if (this.territorySystem?.canPlaceBeacon(py, px).ok) {
+            return {
+                prompt: `[E] Place Heart-Beacon (${GameConfig.territory.beaconThreadCost} Threads)`,
+                execute: () => this.tryBuildBeacon()
+            };
+        }
+
+        // 8. Resource node salvage
         if (this.lootSystem) {
             const nearbyNode = this.lootSystem.findNearbyAvailableNode(playerX, playerY, 60);
             if (nearbyNode && nearbyNode.charges > 0) {
@@ -431,55 +436,8 @@ export class MainScene extends Phaser.Scene {
         return null;
     }
 
-    private createBeaconEntity(r: number, c: number) {
-        const key = `${r}_${c}`;
-        if (this.beaconVisuals.has(key)) return;
-
-        const bx = this.margin + c * this.cellSize + (this.cellSize / 2);
-        const by = this.margin + r * this.cellSize + (this.cellSize / 2);
-
-        if (typeof this.add?.circle === 'function') {
-            const aura = this.add.circle(bx, by, 120, 0x66eeff, 0.12).setDepth(2);
-            const core = this.add.circle(bx, by, 10, 0xd0f8ff, 0.95).setDepth(4);
-            let label: Phaser.GameObjects.Text | undefined;
-            if (typeof this.add?.text === 'function') {
-                label = this.add.text(bx, by + 16, 'BEACON', {
-                    fontSize: '10px',
-                    color: '#b0f0ff',
-                    fontStyle: 'bold'
-                }).setOrigin(0.5).setDepth(4);
-            }
-            this.beaconVisuals.set(key, { aura, core, label });
-        }
-    }
-
     private tryBuildBeacon() {
-        const px = Math.floor((this.player.x - this.margin) / this.cellSize);
-        const py = Math.floor((this.player.y - this.margin) / this.cellSize);
-        const cell = this.worldState.getCell(py, px);
-        const inv = this.worldState.getInventory();
-
-        if (this.worldState.getBeacons().length >= 8) {
-            console.log('[MainScene] Maximum 8 Heart-Beacons deployed.');
-            this.game?.events?.emit(Events.HUD_PROMPT, 'Maximum 8 Beacons deployed.');
-            return;
-        }
-
-        if (cell && cell.owner === Owner.HUMAN && inv.threads >= 50) {
-            (this.worldState as any).inventory.threads -= 50;
-            this.worldState.addBeacon(py, px);
-            this.createBeaconEntity(py, px);
-            console.log(`[MainScene] Heart-Beacon deployed at [${py}:${px}]`);
-            if (this.cameras?.main?.flash) {
-                this.cameras.main.flash(500, 255, 255, 200);
-            }
-            this.game?.events?.emit(Events.HUD_PROMPT, 'Heart-Beacon anchored.');
-            this.territoryDirty = true;
-            this.renderGrid();
-        } else {
-            console.log('[MainScene] Insufficient threads or invalid location for Beacon.');
-            this.game?.events?.emit(Events.HUD_PROMPT, 'Requires 50 threads on Human ground.');
-        }
+        this.territorySystem.placeBeaconAtWorldPos(this.player.x, this.player.y);
     }
 
     private installDebugHotkeys() {
@@ -552,16 +510,15 @@ export class MainScene extends Phaser.Scene {
         const baseCenterX = this.margin + 50 * this.cellSize + (this.cellSize / 2);
         const baseCenterY = this.margin + 50 * this.cellSize + (this.cellSize / 2);
         const distToBase = Phaser.Math.Distance.Between(this.player.x, this.player.y, baseCenterX, baseCenterY);
-        if (distToBase < 60 && !this.worldState.getIsHeartStoneFallen()) {
-            const trapCost = GameConfig.traps.restockCostPerTrap;
-            const inv = this.worldState.getInventory();
+        const nearbyBeacon = this.territorySystem?.findNearbyBeacon(this.player.x, this.player.y);
+
+        if ((distToBase < 60 && !this.worldState.getIsHeartStoneFallen()) || nearbyBeacon) {
             const trapInv = this.trapSystem?.getInventory() ?? TrapInventory.forPlayer(NetworkManager.me(), this.worldState);
-            if (trapInv.needsRestock() && inv.threads >= trapCost) {
-                inv.threads -= trapCost;
-                trapInv.restock(false);
-                this.cameras.main.flash(200, 180, 240, 255);
-                console.log('[MainScene] Traps replenished at Heart-Stone.');
-            }
+            this.territorySystem.restockAtOutpost(
+                this.player,
+                trapInv,
+                nearbyBeacon ? 'Heart-Beacon' : 'Heart-Stone'
+            );
         }
     }
 
@@ -605,6 +562,7 @@ export class MainScene extends Phaser.Scene {
 
         console.log(`[MainScene] ${fortification.type} raised at Hollow Haven [${row}:${col}].`);
         this.cameras.main.flash(250, 180, 220, 255);
+        this.territoryDirty = true;
         this.renderGrid();
         return true;
     }
@@ -659,6 +617,7 @@ export class MainScene extends Phaser.Scene {
 
         console.log(`[MainScene] ${structure.type} repaired under pressure at Hollow Haven.`);
         this.cameras.main.flash(180, 120, 255, 180);
+        this.territoryDirty = true;
         this.renderGrid();
         return true;
     }
@@ -684,55 +643,6 @@ export class MainScene extends Phaser.Scene {
         } else {
             this.cameras.main.setBackgroundColor('#1a1a1a');
         }
-    }
-
-    private executeUnravelling() {
-        const hostManager = this.registry.get('hostManager') as HostManager;
-        if (!this.blightNightSystem.getIsActive() && !this.blightNightSystem.getIsWarning() && hostManager?.shouldTriggerBlightNight()) {
-            this.blightNightSystem.triggerBlightNight();
-        }
-
-        const grid = this.worldState.getGrid();
-        const beacons = this.worldState.getBeacons();
-        const candidates: { r: number, c: number }[] = [];
-
-        // Find boundary human cells
-        for (let r = 0; r < WorldState.GRID_SIZE; r++) {
-            for (let c = 0; c < WorldState.GRID_SIZE; c++) {
-                if (grid[r][c].owner === Owner.HUMAN && this.isAdjacentToBlight(r, c)) {
-                    candidates.push({ r, c });
-                }
-            }
-        }
-
-        if (candidates.length > 0) {
-            const target = candidates[Math.floor(Math.random() * candidates.length)];
-            
-            // Check Protection: Base (Radius 2), Beacon (Radius 3), or Nexus Purification (Radius 2)
-            const isBase = Math.abs(target.r - 50) <= 2 && Math.abs(target.c - 50) <= 2;
-            const isProtected = isBase || beacons.some(b => 
-                Math.abs(b.r - target.r) <= 3 && Math.abs(b.c - target.c) <= 3
-            ) || this.worldState.isPurified(target.r, target.c);
-
-            if (isProtected) {
-                console.log(`[MainScene] Safe sector [${target.r}:${target.c}] held against the Unravelling.`);
-                if (this.cameras?.main?.flash) this.cameras.main.flash(200, 255, 255, 255);
-            } else {
-                this.worldState.updateCell(target.r, target.c, Owner.BLIGHT);
-                console.log(`[MainScene] The Unravelling has consumed sector [${target.r}:${target.c}]!`);
-                if (this.cameras?.main?.shake) this.cameras.main.shake(300, 0.005);
-            }
-            this.renderGrid();
-            this.game?.events?.emit?.(Events.TERRITORY_UPDATED);
-        }
-    }
-
-    private isAdjacentToBlight(r: number, c: number): boolean {
-        const neighbors = [[r-1, c], [r+1, c], [r, c-1], [r, c+1]];
-        for (const [nr, nc] of neighbors) {
-            if (this.worldState.getCell(nr, nc)?.owner === Owner.BLIGHT) return true;
-        }
-        return false;
     }
 
     public update(time: number, delta: number) {
@@ -879,45 +789,6 @@ export class MainScene extends Phaser.Scene {
             if (this.cameras?.main?.flash) {
                 this.cameras.main.flash(300, 255, 200, 100);
             }
-        });
-
-        this.events.on(Events.PACK_CLEARED, (packRecord: PackRecord) => {
-            this.handlePackCleared(packRecord);
-        });
-    }
-
-    private handlePackCleared(packRecord: PackRecord) {
-        console.log(`[MainScene] Pack cleared at [${packRecord.homeR}, ${packRecord.homeC}]. Reclaiming territory.`);
-        const flipRadius = 4;
-        let flippedCount = 0;
-
-        for (let r = packRecord.homeR - flipRadius; r <= packRecord.homeR + flipRadius; r++) {
-            for (let c = packRecord.homeC - flipRadius; c <= packRecord.homeC + flipRadius; c++) {
-                if (r >= 0 && r < WorldState.GRID_SIZE && c >= 0 && c < WorldState.GRID_SIZE) {
-                    const dist = Math.hypot(r - packRecord.homeR, c - packRecord.homeC);
-                    if (dist <= flipRadius) {
-                        const cell = this.worldState.getCell(r, c);
-                        if (cell && cell.owner === Owner.BLIGHT) {
-                            this.worldState.updateCell(r, c, Owner.HUMAN);
-                            flippedCount++;
-                        }
-                    }
-                }
-            }
-        }
-
-        if (flippedCount > 0) {
-            this.territoryDirty = true;
-            this.renderGrid();
-            this.game?.events?.emit?.(Events.TERRITORY_UPDATED);
-        }
-
-        if (this.cameras?.main?.flash) {
-            this.cameras.main.flash(400, 200, 240, 255);
-        }
-        this.game?.events?.emit(Events.HUD_PROMPT, {
-            message: 'The Steady Breath falters here.',
-            durationMs: 4000
         });
     }
 
@@ -1248,6 +1119,10 @@ export class MainScene extends Phaser.Scene {
 
     public getTrapSystem(): TrapSystem | undefined {
         return this.trapSystem;
+    }
+
+    public getTerritorySystem(): TerritorySystem | undefined {
+        return this.territorySystem;
     }
 
     private syncProfileToWorldState(): void {

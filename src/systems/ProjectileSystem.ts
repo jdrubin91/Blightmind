@@ -7,8 +7,11 @@ export interface ProjectileSprite extends Phaser.Physics.Arcade.Sprite {
     damage: number;
     damageType: DamageType;
     pierceCount: number;
+    hitTargets?: Set<unknown>;
     decayTimer?: Phaser.Time.TimerEvent;
 }
+
+export type ArrowProjectile = ProjectileSprite;
 
 /**
  * ProjectileSystem (Pooled Arrow & Bolt Management)
@@ -61,6 +64,11 @@ export class ProjectileSystem {
         const dirY = aimY / len;
 
         arrow.arrowType = type;
+        if (arrow.hitTargets) {
+            arrow.hitTargets.clear();
+        } else {
+            arrow.hitTargets = new Set<unknown>();
+        }
         arrow.setActive(true);
         arrow.setVisible(true);
         arrow.setPosition(x, y);
@@ -134,6 +142,11 @@ export class ProjectileSystem {
         const dirY = aimY / len;
 
         bolt.arrowType = 'turret_bolt';
+        if (bolt.hitTargets) {
+            bolt.hitTargets.clear();
+        } else {
+            bolt.hitTargets = new Set<unknown>();
+        }
         bolt.damage = damage;
         bolt.damageType = DamageType.FIRE;
         bolt.pierceCount = 0;
@@ -174,6 +187,7 @@ export class ProjectileSystem {
 
     public recycle(arrow: ProjectileSprite): void {
         if (!arrow) return;
+        arrow.hitTargets?.clear();
         if (arrow.decayTimer) {
             arrow.decayTimer.remove();
             arrow.decayTimer = undefined;

@@ -81,13 +81,36 @@ export class TrapInventory {
     }
 
     public needsRestock(): boolean {
+        return this.getMissingTrapCount() > 0;
+    }
+
+    public getMissingTrapCount(): number {
         const current = this.getBackingCounts();
         const defaults = GameConfig.traps.startingCounts;
         return (
-            current.vineSnare < defaults.vineSnare ||
-            current.glassSpikes < defaults.glassSpikes ||
-            current.noisemaker < defaults.noisemaker
+            Math.max(0, defaults.vineSnare - current.vineSnare) +
+            Math.max(0, defaults.glassSpikes - current.glassSpikes) +
+            Math.max(0, defaults.noisemaker - current.noisemaker)
         );
+    }
+
+    public restockUpTo(maxCount: number, isDungeonMode: boolean): number {
+        if (isDungeonMode || maxCount <= 0) {
+            return 0;
+        }
+
+        const backing = this.getBackingCounts();
+        const defaults = GameConfig.traps.startingCounts;
+        let restocked = 0;
+        const types: TrapType[] = ['vineSnare', 'glassSpikes', 'noisemaker'];
+
+        for (const type of types) {
+            while (backing[type] < defaults[type] && restocked < maxCount) {
+                backing[type]++;
+                restocked++;
+            }
+        }
+        return restocked;
     }
 
     public placeTrap(type: TrapType, x: number, y: number): PlacedTrapRecord | null {

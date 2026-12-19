@@ -1,5 +1,5 @@
 import { WorldState } from './WorldState';
-import { Owner, TerritoryCell, WorldStateData } from '../types';
+import { Owner, WorldStateData } from '../types';
 import { FortificationType } from '../entities/Fortification';
 import { GameConfig } from '../config/GameConfig';
 
@@ -35,9 +35,12 @@ export class HostManager {
         const elapsedHours = elapsedMs / (1000 * 60 * 60);
         this.worldState.advanceWorldAge(Math.max(0, elapsedMs));
 
-        // Simulation Rate: 1 cell reclaimed per 6 hours (offline)
+        // Simulation Rate: 1 cell reclaimed per 6 hours offline, capped per D12 (zero Heart-Stone damage)
         if (elapsedHours >= 6) {
-            const cellsToReclaim = Math.floor(elapsedHours / 6);
+            const cellsToReclaim = Math.min(
+                GameConfig.territory.offlineDriftMaxCells,
+                Math.floor(elapsedHours / 6)
+            );
             console.log(`[HostManager] Simulating ${cellsToReclaim} cells reclaimed.`);
             await this.simulateBlightSpreadAsync(cellsToReclaim);
         }
@@ -64,42 +67,13 @@ export class HostManager {
     }
 
     private oneStepSpread() {
-        const frontier = this.findBlightFrontier();
+        const frontier = this.worldState.getUnprotectedHumanFrontier();
         if (frontier.length === 0) return;
 
         const target = frontier[Math.floor(Math.random() * frontier.length)];
-        const center = Math.floor(WorldState.GRID_SIZE / 2);
-        const isCore = target.row >= center - 2 && target.row <= center + 1 && target.col >= center - 2 && target.col <= center + 1;
-
-        if (!isCore) {
-            this.worldState.updateCell(target.row, target.col, Owner.BLIGHT);
+        if (!this.worldState.isCellProtected(target.row, target.col)) {
+            this.worldState.updateCell(target.row, target.col, Owner.BLIGHT, false);
         }
-    }
-
-    private findBlightFrontier(): TerritoryCell[] {
-        const frontier: TerritoryCell[] = [];
-        const grid = this.worldState.getGrid();
-
-        for (let r = 0; r < WorldState.GRID_SIZE; r++) {
-            for (let c = 0; c < WorldState.GRID_SIZE; c++) {
-                if (grid[r][c].owner === Owner.HUMAN) {
-                    if (this.hasBlightNeighbor(r, c)) {
-                        frontier.push(grid[r][c]);
-                    }
-                }
-            }
-        }
-        return frontier;
-    }
-
-    private hasBlightNeighbor(r: number, c: number): boolean {
-        const neighbors = [[r-1, c], [r+1, c], [r, c-1], [r, c+1]];
-        for (const [nr, nc] of neighbors) {
-            if (nr >= 0 && nr < WorldState.GRID_SIZE && nc >= 0 && nc < WorldState.GRID_SIZE) {
-                if (this.worldState.getCell(nr, nc)?.owner === Owner.BLIGHT) return true;
-            }
-        }
-        return false;
     }
 
     private loadState(): boolean {

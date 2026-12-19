@@ -9,7 +9,7 @@ export const GameConfig = Object.freeze({
         gridSize: 100,
         cellSize: 40,
         margin: 80,
-        unravellingIntervalMs: 60000,
+        unravellingIntervalMs: 90000,
         spawnIntervalMs: 10000,
         baseCenterCell: 50,
         baseSafeRadius: 2,
@@ -93,7 +93,17 @@ export const GameConfig = Object.freeze({
         noisemakerRadius: 250,
         noisemakerPingIntervalMs: 1500,
         triggerRadius: 28,
+        restockCost: 15,
         restockCostPerTrap: 15
+    }),
+    territory: Object.freeze({
+        packClearReclaimRadius: 4,
+        packClearThreadRewardPerCell: 10,
+        maxBeacons: 8,
+        beaconThreadCost: 50,
+        beaconProtectionRadius: 3,
+        offlineDriftMaxCells: 8,
+        beaconForwardOutpostRadiusPx: 90
     }),
     structures: Object.freeze({
         beaconThreadCost: 50,

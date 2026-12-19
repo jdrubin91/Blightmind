@@ -100,4 +100,20 @@ describe('ProjectileSystem (V2.0)', () => {
         expect((arrow!.body as any).stop).toHaveBeenCalled();
         expect((arrow!.body as any).enable).toBe(false);
     });
+
+    it('P2-8: initializes and clears hitTargets Set across fire() and recycle()', () => {
+        const scene = buildMockScene();
+        const sys = new ProjectileSystem(scene);
+
+        const arrow = sys.fire('damage', 0, 0, 1, 0, 1.0)!;
+        expect(arrow.hitTargets).toBeInstanceOf(Set);
+        expect(arrow.hitTargets?.size).toBe(0);
+
+        const target = { id: 'v1' };
+        arrow.hitTargets?.add(target);
+        expect(arrow.hitTargets?.has(target)).toBe(true);
+
+        sys.recycle(arrow);
+        expect(arrow.hitTargets?.size).toBe(0);
+    });
 });
