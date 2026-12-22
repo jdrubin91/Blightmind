@@ -2,65 +2,70 @@
   "schema_version": 1,
   "project_id": "blightmind",
   "project_name": "Blightmind",
-  "updated_at": "2026-12-19T05:00:15+00:00",
+  "updated_at": "2026-12-22T04:48:42+00:00",
   "headline": "ART-00 Master Palette v2 (64 colors harmonized with map.png) + Style Board v2 (style_board_v2.png + 4\u00d7 contact/GIF/map.png \u00d72 proofs in UX_ART_LOG.md [AWAITING FEEDBACK]) + qa_sheet.py --allow-fx + public/favicon.ico (P2-5)",
-  "overall_progress_pct": 59,
+  "overall_progress_pct": 62,
   "completion_estimate": {
-    "estimated_date": "2027-01-14",
-    "earliest_date": "2027-01-10",
-    "latest_date": "2027-01-21",
-    "remaining_weeks": 3.8,
-    "remaining_units": 38.2,
-    "units_per_week": 10.0,
+    "estimated_date": "2026-12-27",
+    "earliest_date": "2026-12-26",
+    "latest_date": "2026-12-29",
+    "remaining_weeks": 0.8,
+    "remaining_units": 32.5,
+    "units_per_week": 40.0,
     "calibration_units_per_10pct": 10.0,
     "target_label": "Vertical Slice (M0\u2013M4)",
     "source": "auto",
     "pinned_date": false,
     "is_paused": false,
-    "basis": "~38.2 u across 17 open deliverables (~2.25 u/item) at 10 u/wk (10% budget)"
+    "basis": "~32.5 u across 15 open deliverables (~2.17 u/item) at 40 u/wk (40% budget)"
   },
   "autopilot": {
     "status": "active",
-    "weekly_budget_pct": 10,
-    "iso_week": "2026-W51",
-    "units_spent_week": 10.0,
-    "units_cap_week": 10.0,
+    "weekly_budget_pct": 40,
+    "iso_week": "2026-W52",
+    "units_spent_week": 8.0,
+    "units_cap_week": 40.0,
     "target_branch": "main"
   },
   "build_health": {
     "passing": true,
-    "summary": "PASS (37 files, 246 tests) + npm run build + Chrome PASS",
-    "tests_passed": 246,
-    "tests_total": 246
+    "summary": "PASS (37 files, 263 tests) + npm run build + qa_sheet.py (7/7) + Chrome PASS",
+    "tests_passed": 263,
+    "tests_total": 263
   },
-  "attention_count": 0,
+  "attention_count": 1,
   "open_inbox_count": 0,
-  "awaiting_art_count": 0,
+  "awaiting_art_count": 1,
   "latest_commit": {
-    "sha": "477a94d",
-    "date": "2026-12-18",
-    "relative_time": "1 second ago",
-    "subject": "feat(auto): add TerritorySystem (Phase 4.3, D11 outpost, D12 drift cap) & fix P2-8 piercing dedupe",
+    "sha": "0c267ee",
+    "date": "2026-12-21",
+    "relative_time": "0 seconds ago",
+    "subject": "feat(auto): ship ART-01 flowy Weaver 4-dir, Phase 4.5 + D10-D15 cohesion, & MARKETING.md",
     "author": "Jonathan D. Rubin"
   },
   "next_queue": [
     {
-      "title": "ART-01: The Weaver (4-dir S/N/E + mirrored W) with a longer, more flowy crimson scarf (CEO 2026-12-12 note) + 8-angle bow_overlay + game-feel juice tuning spec for lead-engineer (D4-rev, D18\u2013D21).",
+      "title": "ART-02: Sparky & Companion FX (4-dir) (idle, scuttle, zap, loot, perched-on-back, panic_ring clean zero-fringe glass dome) with [AWAITING FEEDBACK] Visual Proof Card (D18\u2013D21), plus any CEO ART-01 revisions.",
       "units": "2 units",
       "owner": "art-ux-director"
     },
     {
-      "title": "Wire Phase 4.5 Map Table real-cell heat zones + Sparky 300px/fog pulse (D11) + Watch auto-loot filter, plus CEO gameplay-cohesion updates (D10 Predator Burst, D12 10\u201315m active Panic Stun & remove Friday UTC clock, D13 return-to-Hollow-Haven 3\u20135m Blight Night prep timer, D14 scarf mending + permanent Neural Skills + blightSurge(), D15 telegraphed adaptive resistance).",
-      "units": "3 units",
-      "owner": "lead-engineer + qa-playtest-lead"
-    },
-    {
-      "title": "Finalize GitHub Pages + itch.io vertical-slice storefront copy and 5-shot GIF capture brief in docs/company/MARKETING.md (locked per D7/INBOX-002).",
+      "title": "M1 Game-Feel Juice & Polish (UX_ART_LOG.md \u00a74 + P2-9/P2-1): implement 30\u201350ms hit-stop, 60ms white hit-flash across all enemies/boss, directional knockback, dodge/bow squash & stretch, 8-node spring-ribbon flowy healthScarf, and fix WeaversWatch button overlaps (P2-9) + LootSystem/Stalker event literals.",
       "units": "2 units",
-      "owner": "marketing-storefront"
+      "owner": "lead-engineer"
     },
     {
-      "title": "ART-02: Sparky & Companion FX (4-dir) (idle, scuttle, zap, loot, perched-on-back, panic_ring) with [AWAITING FEEDBACK] Visual Proof Card (D18\u2013D21).",
+      "title": "M1 15-Minute Overworld Browser Playtest (stealth, Predator Burst, Noisemaker + Glass-Spikes lure, pack clear, Sparky looting, Heart-Beacon vs 90s Unravelling, Dusk Threat -> Blight Night prep).",
+      "units": "2 units",
+      "owner": "qa-playtest-lead"
+    },
+    {
+      "title": "ART-03: Core Overworld Enemies (4-dir) (sootwalker, distinct-crown alpha, alert_icons, arrows, impacts, tag_marker, particles, shadow) (D4-rev, D18\u2013D21).",
+      "units": "2 units",
+      "owner": "art-ux-director"
+    },
+    {
+      "title": "ART-04: Overworld Territory & Props (Phase 4) (blight_creep 40\u00d740 autotile, fog 40\u00d740 soft edges, beacon, tunnel_mouth, resource_nodes, traps, pickups, scarf_fragment).",
       "units": "2 units",
       "owner": "art-ux-director"
     }
