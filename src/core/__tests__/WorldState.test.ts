@@ -192,6 +192,57 @@ describe('WorldState — Enemy Tagging (V1.2)', () => {
         ws.pruneExpiredTags();
         expect(ws.isEnemyTagged('stalker-fresh')).toBe(true);
     });
+
+    it('Phase 4.5: tagEnemy(id, r, c) stores real cell coordinates & timestamp and updates via updateTaggedEnemyLocation', () => {
+        ws.tagEnemy('stalker-real', 12, 34);
+        const locs1 = ws.getTaggedLocations();
+        expect(locs1).toHaveLength(1);
+        expect(locs1[0]).toMatchObject({ id: 'stalker-real', r: 12, c: 34 });
+        const initialTs = locs1[0].timestamp;
+
+        ws.updateTaggedEnemyLocation('stalker-real', 15, 36);
+        const locs2 = ws.getTaggedLocations();
+        expect(locs2[0]).toMatchObject({ id: 'stalker-real', r: 15, c: 36, timestamp: initialTs });
+    });
+
+    it('D14: blightSurge(3) prefers unprotected HUMAN frontier cells and protects Hollow Haven core', () => {
+        const grid = ws.getGrid();
+        for (let r = 0; r < 100; r++) {
+            for (let c = 0; c < 100; c++) {
+                grid[r][c].owner = Owner.BLIGHT;
+            }
+        }
+        ws.initializeBaseZone(); // [48..52, 48..52] protected
+        ws.updateCell(10, 10, Owner.HUMAN, false);
+        ws.updateCell(10, 11, Owner.HUMAN, false);
+        ws.updateCell(10, 12, Owner.HUMAN, false);
+
+        ws.blightSurge(3);
+
+        expect(ws.getCell(10, 10)?.owner).toBe(Owner.BLIGHT);
+        expect(ws.getCell(10, 11)?.owner).toBe(Owner.BLIGHT);
+        expect(ws.getCell(10, 12)?.owner).toBe(Owner.BLIGHT);
+        expect(ws.getCell(50, 50)?.owner).toBe(Owner.HUMAN);
+    });
+
+    it('D13 & Phase 4.4: purifyArtery sets pendingBlightNight and autoLootFilter toggles persist through serialize/deserialize', () => {
+        expect(ws.isBlightNightPending()).toBe(false);
+        const { allPurified } = ws.purifyArtery(55, 55, 6);
+        expect(allPurified).toBe(false);
+        expect(ws.isBlightNightPending()).toBe(true);
+
+        expect(ws.getAutoLootFilter()).toEqual({ scrap: true, wood: true, rubble: true });
+        expect(ws.toggleAutoLootFilter('wood')).toBe(false);
+        ws.tagEnemy('stalker-99', 42, 43);
+
+        const data = ws.serialize();
+        const ws2 = new WorldState();
+        ws2.deserialize(data);
+
+        expect(ws2.isBlightNightPending()).toBe(true);
+        expect(ws2.getAutoLootFilter()).toEqual({ scrap: true, wood: false, rubble: true });
+        expect(ws2.getTaggedLocations()[0]).toMatchObject({ id: 'stalker-99', r: 42, c: 43 });
+    });
 });
 
 // ─── V1.2: World Age ──────────────────────────────────────────────────────────

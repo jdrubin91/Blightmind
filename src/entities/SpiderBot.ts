@@ -1,10 +1,12 @@
 import Phaser from 'phaser';
+import { GameConfig } from '../config/GameConfig';
+import { Events } from '../config/Events';
 
 /** Sparky's permanent upgrades. Inherited across deaths, bought via Weaver's Watch. */
 export interface SpiderBotUpgrades {
     /** Increases scuttling/gathering speed. Each level adds +20 to speed. */
     legServos: number;
-    /** Each level reduces the 4-hour cooldown by 30 minutes. Max 3 levels. */
+    /** Reduces active Panic Stun cooldown from 12 min down toward 5 min. Max 3 levels. */
     capacitorTweak: number;
     /** Unlocks detection of Blight Arteries and hidden vents on the Map Table. */
     deepScan: boolean;
@@ -57,7 +59,8 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
     public lootProgressMs: number = 0;
     public heldLootThreads: number = 0;
     private lastTaggedPulseCheckTime: number = 0;
-    private isRedPulsing: boolean = false;
+    private isTagPulsing: boolean = false;
+    private pulseColorPhase: boolean = false;
     private shadow?: Phaser.GameObjects.Image;
 
     public upgrades: SpiderBotUpgrades = {
@@ -65,14 +68,6 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
         capacitorTweak:  0,
         deepScan:        false
     };
-
-    // ─── Constants ────────────────────────────────────────────────────────────
-    private static readonly BASE_SPEED             = 112;  // 0.7× player speed
-    private static readonly BASE_COOLDOWN_MS       = 4 * 60 * 60 * 1000; // 4 hours
-    private static readonly COOLDOWN_PER_UPGRADE_MS = 30 * 60 * 1000;    // 30 min per level
-    private static readonly PANIC_STUN_RADIUS      = 200;
-    /** Max distance (px) for detached-Sparky to still trigger the stun. */
-    private static readonly PANIC_STUN_PROXIMITY_RADIUS = 150;
 
     constructor(
         scene: Phaser.Scene,
@@ -117,7 +112,7 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
         }
 
         // Request the scene to find us a nearby attack target
-        this.scene.events?.emit?.('spider_bot_request_target', this);
+        this.scene.events?.emit?.(Events.SPIDER_BOT_REQUEST_TARGET, this);
     }
 
     private syncShadow(visible: boolean) {
@@ -130,7 +125,7 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
     }
 
     private followTarget() {
-        const speed = SpiderBot.BASE_SPEED + this.upgrades.legServos * 20;
+        const speed = GameConfig.sparky.baseSpeed + this.upgrades.legServos * GameConfig.sparky.legServoSpeedBonus;
         const dx = this.target.x - this.x;
         const dy = this.target.y - this.y;
         const distance = Math.hypot(dx, dy);
@@ -222,7 +217,7 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
 
     public performAttack(enemy: any, time: number) {
         if (time - this.lastAttackTime > 1000) {
-            this.scene.events.emit('spider_bot_attack', enemy);
+            this.scene.events.emit(Events.SPIDER_BOT_ATTACK, enemy);
             this.lastAttackTime = time;
             if (this.anims && typeof this.anims.play === 'function' && this.scene?.anims?.exists('sparky_zap')) {
                 this.anims.play('sparky_zap', true);
@@ -265,19 +260,21 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
             const dist = Phaser.Math.Distance.Between(
                 this.x, this.y, this.target.x, this.target.y
             );
-            if (dist > SpiderBot.PANIC_STUN_PROXIMITY_RADIUS) return false;
+            if (dist > GameConfig.sparky.panicStunProximityRadius) return false;
         }
 
         // ── Fire the stun ──
         this.lastStunTriggeredAt = Date.now();
 
-        this.scene.events.emit('panic_stun', {
+        this.scene.events.emit(Events.PANIC_STUN, {
             x:      this.x,
             y:      this.y,
-            radius: SpiderBot.PANIC_STUN_RADIUS
+            radius: GameConfig.sparky.panicStunRadius
         });
 
-        this.scene.events.emit('panic_stun_speed_buff', { multiplier: 1.5 });
+        this.scene.events.emit(Events.PANIC_STUN_SPEED_BUFF, {
+            multiplier: GameConfig.sparky.panicStunSpeedBuffMultiplier
+        });
 
         // Visual burst: use panic_ring sprite if available, fallback to circle
         if (this.scene.textures?.exists('panic_ring') && typeof this.scene.add?.sprite === 'function') {
@@ -297,7 +294,7 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
             }
         } else if (this.scene.add && typeof this.scene.add.circle === 'function') {
             const circle = this.scene.add.circle(
-                this.x, this.y, SpiderBot.PANIC_STUN_RADIUS, 0x00ffff, 0.3
+                this.x, this.y, GameConfig.sparky.panicStunRadius, 0x00ffff, 0.3
             );
             if (this.scene.tweens?.add) {
                 this.scene.tweens.add({
@@ -333,11 +330,14 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
         return Date.now() - this.lastStunTriggeredAt >= this.getCooldownDurationMs();
     }
 
-    /** Effective cooldown in ms, reduced by Capacitor Tweak upgrades. */
+    /** Effective cooldown in ms (12 min base -> 5 min max upgraded via Capacitor Tweak). */
     public getCooldownDurationMs(): number {
         const reduction = Math.min(this.upgrades.capacitorTweak, 3) *
-            SpiderBot.COOLDOWN_PER_UPGRADE_MS;
-        return SpiderBot.BASE_COOLDOWN_MS - reduction;
+            GameConfig.sparky.panicStunCooldownPerUpgradeMs;
+        return Math.max(
+            GameConfig.sparky.panicStunMinCooldownMs,
+            GameConfig.sparky.panicStunCooldownMs - reduction
+        );
     }
 
     /** Milliseconds until the Panic Stun is ready again. 0 = ready now. */
@@ -371,7 +371,7 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
         if (!this.lootingTarget) return;
 
         this.isPerched = false;
-        const speed = SpiderBot.BASE_SPEED + this.upgrades.legServos * 20;
+        const speed = GameConfig.sparky.baseSpeed + this.upgrades.legServos * GameConfig.sparky.legServoSpeedBonus;
         const dx = this.lootingTarget.x - this.x;
         const dy = this.lootingTarget.y - this.y;
         const dist = Math.hypot(dx, dy);
@@ -403,7 +403,7 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
 
     private handleReturningUpdate() {
         this.isPerched = false;
-        const speed = SpiderBot.BASE_SPEED + this.upgrades.legServos * 20;
+        const speed = GameConfig.sparky.baseSpeed + this.upgrades.legServos * GameConfig.sparky.legServoSpeedBonus;
         const dx = this.target.x - this.x;
         const dy = this.target.y - this.y;
         const dist = Math.hypot(dx, dy);
@@ -441,27 +441,69 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
         }
     }
 
+    public getIsTagPulsing(): boolean {
+        return this.isTagPulsing;
+    }
+
     public checkTaggedProximity(taggedPositions: { x: number; y: number }[], time: number): void {
-        if (time - this.lastTaggedPulseCheckTime < 500) return;
+        if (time - this.lastTaggedPulseCheckTime < GameConfig.sparky.tagPulseCheckIntervalMs) return;
         this.lastTaggedPulseCheckTime = time;
 
-        const hasNearby = taggedPositions.some(
-            p => Math.hypot(p.x - this.x, p.y - this.y) <= 300
-        );
+        const radius = GameConfig.sparky.tagPulseRadius;
+        let nearestDist = Infinity;
+        let nearbyCount = 0;
+        for (const p of taggedPositions) {
+            const dist = Math.hypot(p.x - this.x, p.y - this.y);
+            if (dist <= radius) {
+                nearbyCount++;
+                if (dist < nearestDist) nearestDist = dist;
+            }
+        }
 
-        if (hasNearby && !this.isRedPulsing) {
-            this.isRedPulsing = true;
+        const hasNearby = nearbyCount > 0;
+        const wasPulsing = this.isTagPulsing;
+        this.isTagPulsing = hasNearby;
+
+        if (hasNearby) {
+            this.pulseColorPhase = !this.pulseColorPhase;
+            // Alternate teal (Old Engineer sensor) and crimson (tagged threat)
+            const pulseTint = this.pulseColorPhase ? 0x3fb6b0 : 0xff3355;
             if (typeof this.setTint === 'function') {
-                this.setTint(0xff4444);
+                this.setTint(pulseTint);
             }
+
+            if (this.scene?.add && typeof this.scene.add.circle === 'function') {
+                const ring = this.scene.add.circle(this.x, this.y, 16, pulseTint, 0.35);
+                if (typeof (ring as any).setDepth === 'function') {
+                    (ring as any).setDepth(this.depth + 2);
+                }
+                if (this.scene.tweens?.add) {
+                    this.scene.tweens.add({
+                        targets: ring,
+                        scale: 2.2,
+                        alpha: 0,
+                        duration: GameConfig.sparky.tagPulseDurationMs,
+                        onComplete: () => ring.destroy()
+                    });
+                } else {
+                    ring.destroy?.();
+                }
+            }
+
             if (this.scene?.time?.delayedCall) {
-                this.scene.time.delayedCall(300, () => {
-                    if (typeof this.clearTint === 'function') this.clearTint();
-                    this.isRedPulsing = false;
+                this.scene.time.delayedCall(GameConfig.sparky.tagPulseDurationMs, () => {
+                    if (this.active && typeof this.clearTint === 'function') this.clearTint();
                 });
-            } else {
-                this.isRedPulsing = false;
             }
+
+            const pulsePayload = { active: true, count: nearbyCount, nearestDist };
+            this.scene?.game?.events?.emit?.(Events.TAGGED_ENEMY_PULSE, pulsePayload);
+            this.scene?.events?.emit?.(Events.TAGGED_ENEMY_PULSE, pulsePayload);
+        } else if (wasPulsing) {
+            if (typeof this.clearTint === 'function') this.clearTint();
+            const pulsePayload = { active: false, count: 0, nearestDist: null };
+            this.scene?.game?.events?.emit?.(Events.TAGGED_ENEMY_PULSE, pulsePayload);
+            this.scene?.events?.emit?.(Events.TAGGED_ENEMY_PULSE, pulsePayload);
         }
     }
 

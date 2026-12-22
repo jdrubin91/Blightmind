@@ -48,4 +48,38 @@ export class TelemetryBuffer {
     public getTelemetryData(): DamageTelemetry {
         return this.telemetry;
     }
+
+    public getDominantAdaptation(minThreshold: number = GameConfig.telemetry.adaptationDisplayThreshold): {
+        type: string;
+        resistance: number;
+        percent: number;
+    } | null {
+        return TelemetryBuffer.getDominantAdaptationFrom(this.telemetry, minThreshold);
+    }
+
+    public static getDominantAdaptationFrom(
+        telemetry: DamageTelemetry,
+        minThreshold: number = GameConfig.telemetry.adaptationDisplayThreshold
+    ): { type: string; resistance: number; percent: number } | null {
+        const profile = new TelemetryBuffer(telemetry).getResistanceProfile();
+        let bestType: string | null = null;
+        let bestRes = 0;
+
+        for (const [type, res] of Object.entries(profile)) {
+            if (res > bestRes) {
+                bestRes = res;
+                bestType = type;
+            }
+        }
+
+        if (!bestType || bestRes < minThreshold) {
+            return null;
+        }
+
+        return {
+            type: bestType,
+            resistance: bestRes,
+            percent: Math.round(bestRes * 100)
+        };
+    }
 }

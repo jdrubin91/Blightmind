@@ -41,4 +41,18 @@ describe('TelemetryBuffer', () => {
         const profile = tb.getResistanceProfile();
         expect(Object.keys(profile).length).toBe(0);
     });
+
+    it('D15: getDominantAdaptation surfaces dominant resistance >= 10% capped at 35%', () => {
+        expect(tb.getDominantAdaptation()).toBeNull();
+
+        tb.logDamage(DamageType.PIERCE, 90);
+        tb.logDamage(DamageType.BLUNT, 10);
+
+        const dominant = tb.getDominantAdaptation();
+        expect(dominant).toEqual({
+            type: DamageType.PIERCE,
+            resistance: 0.35,
+            percent: 35
+        });
+    });
 });

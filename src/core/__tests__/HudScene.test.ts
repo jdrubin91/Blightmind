@@ -191,4 +191,41 @@ describe('HudScene Regression Tests (P1-1, P1-2, P1-3)', () => {
         expect(hud.debugText.text).toContain('POS: [50:50]');
         expect(hud.debugText.text).not.toContain('[52:52]');
     });
+
+    it('D15 & D11 & D13: renders Echo-Mind adaptation chip, Sparky 300px tracking ping, and Dusk Threat countdown', () => {
+        const worldState = new WorldState(42);
+        const { hud } = buildHudHarness(worldState);
+        hud.scene = { get: () => null };
+        hud.create();
+
+        // Unadapted initially -> chip hidden
+        hud.update();
+        expect(hud.echoMindText.visible).toBe(false);
+
+        // Record dominant PIERCE damage (28% resistance >= 10% threshold)
+        worldState.recordDamage('pierce', 28);
+        worldState.recordDamage('blunt', 25);
+        worldState.recordDamage('slash', 25);
+        worldState.recordDamage('fire', 22);
+        hud.update();
+        expect(hud.echoMindText.visible).toBe(true);
+        expect(hud.echoMindText.text).toBe('ECHO-MIND: ADAPTING TO PIERCE (28%)');
+
+        // D11: Sparky 300px pulse indicator
+        hud.game.events.emit(Events.TAGGED_ENEMY_PULSE, { active: true, count: 2, nearestDist: 180 });
+        expect(hud.trackingPulseText.visible).toBe(true);
+        expect(hud.trackingPulseText.text).toContain('TAGGED PREY (2)');
+        expect(hud.trackingPulseText.text).toContain('180px');
+
+        hud.game.events.emit(Events.TAGGED_ENEMY_PULSE, { active: false, count: 0, nearestDist: null });
+        expect(hud.trackingPulseText.visible).toBe(false);
+
+        // D13: Dusk Threat pending -> active countdown
+        hud.game.events.emit(Events.BLIGHT_NIGHT_WARNING, { pending: true, active: false, remainingMs: 0 });
+        expect(hud.duskThreatText.visible).toBe(true);
+        expect(hud.duskThreatText.text).toContain('RETURN TO HOLLOW HAVEN');
+
+        hud.game.events.emit(Events.BLIGHT_NIGHT_WARNING, { pending: false, active: true, remainingMs: 240_000 });
+        expect(hud.duskThreatText.text).toContain('4m 00s');
+    });
 });

@@ -129,8 +129,10 @@ export class HostManager {
             isHeartStoneFallen: oldData.isHeartStoneFallen ?? false,
             totalBlightPopulation: oldData.totalBlightPopulation ?? newGrid.flat().filter(cell => cell.owner === Owner.BLIGHT).length,
             taggedEnemyIds: oldData.taggedEnemyIds || [],
+            taggedLocations: oldData.taggedLocations || [],
             worldAgeMs: oldData.worldAgeMs ?? 0,
-            playerProfile: oldData.playerProfile ?? undefined
+            playerProfile: oldData.playerProfile ?? undefined,
+            pendingBlightNight: oldData.pendingBlightNight ?? false
         };
     }
 
@@ -164,9 +166,12 @@ export class HostManager {
         return hour >= 18 && hour <= 23;
     }
 
-    public shouldTriggerBlightNight(now: number = Date.now()): boolean {
-        const date = new Date(now);
-        return this.isFridayUtc(date) && this.isUTCEvening(date);
+    /**
+     * D12: Blight Night is purely gameplay-driven (Artery purification -> Dusk Threat ->
+     * Hollow Haven prep countdown, plus debug F1). Friday UTC calendar triggers are removed.
+     */
+    public shouldTriggerBlightNight(_now: number = Date.now()): boolean {
+        return false;
     }
 
     public calculateFortificationMitigation(incomingDamage: number): number {

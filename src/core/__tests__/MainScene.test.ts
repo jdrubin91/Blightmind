@@ -441,4 +441,63 @@ describe('MainScene Regression Tests', () => {
             DebugFlags.isGodMode = false;
         }
     });
+
+    it('D14 & Phase 4.5: handlePlayerDeath triggers blightSurge(3), mendScarfAtHeartStone restores lost Scarf, and ENEMY_TAGGED/MOVED store real cells', () => {
+        const ws = new WorldState(77);
+        ws.getInventory().threads = 100;
+        const listeners = new Map<string, Function>();
+        const scene = new MainScene() as any;
+        scene.margin = 80;
+        scene.cellSize = 40;
+        scene.worldState = ws;
+        scene.telemetryBuffer = { getResistanceProfile: () => ({}) };
+        scene.enemies = { updateResistanceProfile: vi.fn() };
+        scene.game = { events: { emit: vi.fn() } };
+        scene.events = {
+            on: vi.fn((ev: string, fn: Function) => listeners.set(ev, fn)),
+            emit: vi.fn()
+        };
+        scene.time = { delayedCall: vi.fn() };
+        scene.cameras = { main: { shake: vi.fn(), fade: vi.fn(), flash: vi.fn() } };
+        scene.add = {
+            circle: vi.fn(() => ({ setDepth: vi.fn().mockReturnThis(), destroy: vi.fn() })),
+            tween: vi.fn()
+        };
+        scene.renderGrid = vi.fn();
+
+        let currentMax = 60;
+        let baseMax = 100;
+        scene.player = {
+            x: 80 + 25 * 40 + 20,
+            y: 80 + 30 * 40 + 20,
+            neuralSkills: new Set(['momentum']),
+            getBaseMaxHealth: () => baseMax,
+            getMaxHealth: () => currentMax,
+            getHealth: () => 50,
+            getTrackingArrows: () => 3,
+            mendMaxScarf: vi.fn((amt: number) => {
+                const mended = Math.min(baseMax - currentMax, amt);
+                currentMax += mended;
+                return mended;
+            })
+        };
+
+        // 1. Real-cell enemy tagging & movement updates
+        scene['setupCombatListeners']();
+        listeners.get(Events.ENEMY_TAGGED)!({ enemyId: 'stalker-real', x: 80 + 20 * 40 + 10, y: 80 + 15 * 40 + 10 });
+        expect(ws.getTaggedLocations()[0]).toMatchObject({ id: 'stalker-real', r: 15, c: 20 });
+
+        listeners.get(Events.TAGGED_ENEMY_MOVED)!({ enemyId: 'stalker-real', x: 80 + 22 * 40 + 10, y: 80 + 18 * 40 + 10 });
+        expect(ws.getTaggedLocations()[0]).toMatchObject({ id: 'stalker-real', r: 18, c: 22 });
+
+        // 2. handlePlayerDeath invokes worldState.blightSurge(3)
+        const surgeSpy = vi.spyOn(ws, 'blightSurge');
+        scene.handlePlayerDeath(1200, 1400);
+        expect(surgeSpy).toHaveBeenCalledWith(3);
+
+        // 3. Heart-Stone Scarf Mending deducts 40 Threads and restores +20 max Scarf
+        expect(scene.mendScarfAtHeartStone()).toBe(true);
+        expect(currentMax).toBe(80);
+        expect(ws.getInventory().threads).toBe(60);
+    });
 });

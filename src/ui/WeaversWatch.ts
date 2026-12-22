@@ -1,12 +1,16 @@
 import Phaser from 'phaser';
 import { WorldState } from '../core/WorldState';
+import { TelemetryBuffer } from '../core/TelemetryBuffer';
 import { SpiderBot } from '../entities/SpiderBot';
 import { TrapCounts, TrapInventory } from '../traps/TrapInventory';
 import { NetworkManager } from '../network/NetworkManager';
 import { Events } from '../config/Events';
+import { GameConfig } from '../config/GameConfig';
+import { ResourceNodeType } from '../systems/LootSystem';
 
 interface WeaversWatchInitData {
     spiderBot?: SpiderBot;
+    nearHeartStone?: boolean;
 }
 
 /**
@@ -21,15 +25,20 @@ interface WeaversWatchInitData {
 export class WeaversWatch extends Phaser.Scene {
     private worldState!: WorldState;
     private spiderBot: SpiderBot | null = null;
+    private nearHeartStone: boolean = false;
     private trapInventory!: TrapInventory;
 
     // Persistent UI elements that update each frame
     private cooldownText: Phaser.GameObjects.Text | null = null;
     private modeText: Phaser.GameObjects.Text | null = null;
+    private threadsText: Phaser.GameObjects.Text | null = null;
     private heatZoneGraphics: Phaser.GameObjects.Graphics | null = null;
     private heatZoneCountText: Phaser.GameObjects.Text | null = null;
+    private echoMindStatusText: Phaser.GameObjects.Text | null = null;
+    private scarfMendStatusText: Phaser.GameObjects.Text | null = null;
     private trapItemTexts: Phaser.GameObjects.Text[] = [];
     private upgradeStatusTexts: Phaser.GameObjects.Text[] = [];
+    private filterToggleTexts = new Map<ResourceNodeType, Phaser.GameObjects.Text>();
 
     constructor() {
         super('WeaversWatch');
@@ -38,6 +47,7 @@ export class WeaversWatch extends Phaser.Scene {
     public init(data: WeaversWatchInitData = {}) {
         this.worldState = this.registry.get('worldState');
         this.spiderBot = data.spiderBot ?? null;
+        this.nearHeartStone = Boolean(data.nearHeartStone);
         this.trapInventory = TrapInventory.forPlayer(NetworkManager.me(), this.worldState);
     }
 
@@ -60,12 +70,16 @@ export class WeaversWatch extends Phaser.Scene {
         this.renderPanel(264, 70, 220, 170, 'Trap Inventory');
         this.renderPanel(504, 70, 272, 280, 'Map Table');
         this.renderPanel(24, 260, 460, 140, 'Upgrades');
+        this.renderPanel(24, 414, 460, 162, 'Echo-Mind & Heart-Stone');
+        this.renderPanel(504, 366, 272, 210, 'Auto-Loot Filter');
 
         // Build interactive panels
         this.buildSparkyPanel(36, 104);
         this.buildTrapPanel(276, 104);
         this.buildMapPanel(516, 104);
         this.buildUpgradePanel(36, 294);
+        this.buildTelemetryAndHeartStonePanel(36, 446);
+        this.buildAutoLootFilterPanel(516, 400);
 
         // Close button in top-right
         const closeBtn = this.add.text(width - 48, 24, '[ X ]', {
@@ -209,7 +223,7 @@ export class WeaversWatch extends Phaser.Scene {
         const style = { fontSize: '13px', color: '#eef7fb' };
         const threads = this.worldState.getInventory().threads;
 
-        this.add.text(x, y, `Threads: ${threads}`, {
+        this.threadsText = this.add.text(x, y, `Threads: ${threads}`, {
             fontSize: '14px',
             color: '#ffcc88',
             fontStyle: 'bold'
@@ -251,6 +265,7 @@ export class WeaversWatch extends Phaser.Scene {
                 if (inv.threads >= upg.cost) {
                     inv.threads -= upg.cost;
                     upg.action();
+                    this.threadsText?.setText(`Threads: ${inv.threads}`);
                     console.log(`[WeaversWatch] Upgrade purchased: ${upg.label}`);
                     this.cameras.main.flash(200, 100, 200, 255);
                 } else {
@@ -268,6 +283,125 @@ export class WeaversWatch extends Phaser.Scene {
         });
     }
 
+    // ─── D14 & D15: Echo-Mind Telemetry + Heart-Stone Scarf Mending ───────────
+
+    private buildTelemetryAndHeartStonePanel(x: number, y: number) {
+        const dominant = TelemetryBuffer.getDominantAdaptationFrom(this.worldState.getTelemetry());
+        const statusMsg = dominant
+            ? `ECHO-MIND: ADAPTING TO ${dominant.type.toUpperCase()} (${dominant.percent}%)`
+            : 'ECHO-MIND: NO ADAPTATION ACTIVE (<10%)';
+
+        this.echoMindStatusText = this.add.text(x, y, statusMsg, {
+            fontSize: '13px',
+            color: dominant ? '#e08cff' : '#9ab0bf',
+            fontStyle: 'bold'
+        }).setScrollFactor(0);
+
+        this.add.text(x, y + 20, 'Counters: Tracking (+25%), White-Root (HOLY), Sparky, Traps', {
+            fontSize: '11px',
+            color: '#93d5b2'
+        }).setScrollFactor(0);
+
+        const profile = this.worldState.getPlayerProfile();
+        const mendCost = GameConfig.player.scarfMendCostThreads;
+        const mendAmt = GameConfig.player.scarfMendAmount;
+
+        this.scarfMendStatusText = this.add.text(
+            x,
+            y + 46,
+            `Heart-Stone Scarf: ${profile.currentMaxScarf}/${profile.maxScarf}`,
+            { fontSize: '12px', color: '#eef7fb' }
+        ).setScrollFactor(0);
+
+        const mendBtn = this.add.text(x, y + 70, `[ Mend Lost Scarf (+${mendAmt} Max) — ${mendCost} Threads ]`, {
+            fontSize: '12px',
+            color: '#ffdd88',
+            backgroundColor: '#1a2433',
+            padding: { x: 6, y: 4 }
+        }).setScrollFactor(0).setInteractive({ useHandCursor: true });
+
+        mendBtn.on('pointerdown', () => {
+            this.tryMendScarfFromWatch();
+        });
+        mendBtn.on('pointerover', () => mendBtn.setColor('#ffffff'));
+        mendBtn.on('pointerout', () => mendBtn.setColor('#ffdd88'));
+    }
+
+    public tryMendScarfFromWatch(): boolean {
+        if (!this.nearHeartStone) {
+            console.log('[WeaversWatch] Return near Hollow Haven Heart-Stone to mend lost Scarf.');
+            return false;
+        }
+        const profile = this.worldState.getPlayerProfile();
+        const missing = Math.max(0, profile.maxScarf - profile.currentMaxScarf);
+        const cost = GameConfig.player.scarfMendCostThreads;
+        const inv = this.worldState.getInventory();
+        if (missing <= 0 || inv.threads < cost) {
+            return false;
+        }
+        inv.threads -= cost;
+        const mended = Math.min(missing, GameConfig.player.scarfMendAmount);
+        profile.currentMaxScarf += mended;
+        profile.scarf = Math.min(profile.currentMaxScarf, profile.scarf + mended);
+        this.worldState.setPlayerProfile(profile);
+        this.threadsText?.setText(`Threads: ${inv.threads}`);
+        this.scarfMendStatusText?.setText(`Heart-Stone Scarf: ${profile.currentMaxScarf}/${profile.maxScarf}`);
+        this.game?.events?.emit?.(Events.SCARF_MENDED, {
+            currentMaxScarf: profile.currentMaxScarf,
+            scarf: profile.scarf
+        });
+        this.cameras?.main?.flash?.(200, 180, 220, 255);
+        return true;
+    }
+
+    // ─── Phase 4.4: Sparky Idle Auto-Loot Filter Toggles ──────────────────────
+
+    private buildAutoLootFilterPanel(x: number, y: number) {
+        this.filterToggleTexts.clear();
+        this.add.text(x, y, 'Idle Auto-Loot (<=150px):', {
+            fontSize: '12px',
+            color: '#b0cde0'
+        }).setScrollFactor(0);
+
+        const entries: Array<{ type: ResourceNodeType; label: string }> = [
+            { type: 'scrap', label: 'Scrap' },
+            { type: 'wood', label: 'Wood' },
+            { type: 'rubble', label: 'Rubble' }
+        ];
+        const filter = this.worldState.getAutoLootFilter();
+
+        entries.forEach((entry, idx) => {
+            const enabled = filter[entry.type];
+            const btn = this.add.text(
+                x,
+                y + 24 + idx * 28,
+                this.formatFilterLabel(entry.label, enabled),
+                {
+                    fontSize: '13px',
+                    color: enabled ? '#66ffaa' : '#ff6666',
+                    backgroundColor: '#111d28',
+                    padding: { x: 8, y: 4 }
+                }
+            ).setScrollFactor(0).setInteractive({ useHandCursor: true });
+
+            btn.on('pointerdown', () => {
+                const next = this.worldState.toggleAutoLootFilter(entry.type);
+                btn.setText(this.formatFilterLabel(entry.label, next));
+                btn.setColor(next ? '#66ffaa' : '#ff6666');
+            });
+            btn.on('pointerover', () => btn.setColor('#ffffff'));
+            btn.on('pointerout', () => {
+                const curr = this.worldState.getAutoLootFilter()[entry.type];
+                btn.setColor(curr ? '#66ffaa' : '#ff6666');
+            });
+            this.filterToggleTexts.set(entry.type, btn);
+        });
+    }
+
+    private formatFilterLabel(label: string, enabled: boolean): string {
+        return `[${enabled ? 'ON ' : 'OFF'}] ${label}`;
+    }
+
     // ─── Per-frame update ─────────────────────────────────────────────────────
 
     public update(time: number) {
@@ -279,7 +413,10 @@ export class WeaversWatch extends Phaser.Scene {
                 const h = Math.floor(totalSec / 3600);
                 const m = Math.floor((totalSec % 3600) / 60);
                 const s = totalSec % 60;
-                this.cooldownText.setText(`Cooldown: ${h}h ${m.toString().padStart(2, '0')}m ${s.toString().padStart(2, '0')}s`);
+                const label = h > 0
+                    ? `${h}h ${m.toString().padStart(2, '0')}m ${s.toString().padStart(2, '0')}s`
+                    : `${m}m ${s.toString().padStart(2, '0')}s`;
+                this.cooldownText.setText(`Cooldown: ${label}`);
                 this.cooldownText.setColor('#ff8888');
             } else {
                 this.cooldownText.setText('Cooldown: READY');
@@ -298,7 +435,7 @@ export class WeaversWatch extends Phaser.Scene {
             recallBtn.setVisible(this.spiderBot?.isDetached ?? false);
         }
 
-        // Heat zone pulsing overlay
+        // Heat zone pulsing overlay (Phase 4.5: real-cell blurred heat zones fading over 10 min)
         if (this.heatZoneGraphics) {
             this.heatZoneGraphics.clear();
             const mapX = (this as any)._mapPanelX ?? 516;
@@ -311,45 +448,44 @@ export class WeaversWatch extends Phaser.Scene {
             const pulse = (Math.sin(time / 400) + 1) / 2; // 0..1 oscillation
 
             let zoneCount = 0;
-            const grid = this.worldState.getGrid();
+            for (const loc of taggedLocations) {
+                const hx = mapX + loc.c * cellSize + cellSize / 2;
+                const hy = mapY + loc.r * cellSize + cellSize / 2;
+                const fade = Math.max(0.08, 1 - (loc.ageMs / GameConfig.world.tagDurationMs));
+                const alpha = fade * (0.3 + pulse * 0.4);
 
-            if (taggedLocations.length > 0) {
-                for (const loc of taggedLocations) {
-                    const hx = mapX + loc.c * cellSize;
-                    const hy = mapY + loc.r * cellSize;
-                    // Fades over 10 min (600,000 ms)
-                    const fade = Math.max(0.1, 1 - (loc.ageMs / (10 * 60 * 1000)));
-                    const alpha = fade * (0.3 + pulse * 0.4);
-
-                    this.heatZoneGraphics!.fillStyle(0xff3355, alpha);
-                    this.heatZoneGraphics!.fillCircle(hx, hy, 5);
-                    this.heatZoneGraphics!.fillStyle(0xff1144, alpha * 0.45);
-                    this.heatZoneGraphics!.fillCircle(hx, hy, 9);
-                    zoneCount++;
-                }
-            } else {
-                const taggedIds = this.worldState.getTaggedEnemyIds();
-                taggedIds.forEach((_id: string) => {
-                    const hash = this.simpleHash(_id);
-                    const r = hash % WorldState.GRID_SIZE;
-                    const c = (hash * 7 + 13) % WorldState.GRID_SIZE;
-                    if (grid[r]?.[c]?.discovered) {
-                        const hx = mapX + c * cellSize;
-                        const hy = mapY + r * cellSize;
-                        const alpha = 0.3 + pulse * 0.4;
-
-                        this.heatZoneGraphics!.fillStyle(0xff4488, alpha);
-                        this.heatZoneGraphics!.fillCircle(hx, hy, 6);
-                        this.heatZoneGraphics!.fillStyle(0xff2266, alpha * 0.5);
-                        this.heatZoneGraphics!.fillCircle(hx, hy, 10);
-                        zoneCount++;
-                    }
-                });
+                // Layered soft circles create a blurred heat-zone read
+                this.heatZoneGraphics.fillStyle(0xff1144, alpha * 0.25);
+                this.heatZoneGraphics.fillCircle(hx, hy, 12);
+                this.heatZoneGraphics.fillStyle(0xff3355, alpha * 0.55);
+                this.heatZoneGraphics.fillCircle(hx, hy, 7);
+                this.heatZoneGraphics.fillStyle(0x3fb6b0, alpha * 0.85);
+                this.heatZoneGraphics.fillCircle(hx, hy, 3);
+                zoneCount++;
             }
 
             if (this.heatZoneCountText) {
                 this.heatZoneCountText.setText(`Tagged Heat Zones: ${zoneCount}`);
             }
+        }
+
+        // Live Echo-Mind telemetry
+        if (this.echoMindStatusText) {
+            const dominant = TelemetryBuffer.getDominantAdaptationFrom(this.worldState.getTelemetry());
+            if (dominant) {
+                this.echoMindStatusText.setText(`ECHO-MIND: ADAPTING TO ${dominant.type.toUpperCase()} (${dominant.percent}%)`);
+                this.echoMindStatusText.setColor('#e08cff');
+            } else {
+                this.echoMindStatusText.setText('ECHO-MIND: NO ADAPTATION ACTIVE (<10%)');
+                this.echoMindStatusText.setColor('#9ab0bf');
+            }
+        }
+
+        // Live threads & Scarf mend status
+        this.threadsText?.setText(`Threads: ${this.worldState.getInventory().threads}`);
+        if (this.scarfMendStatusText) {
+            const prof = this.worldState.getPlayerProfile();
+            this.scarfMendStatusText.setText(`Heart-Stone Scarf: ${prof.currentMaxScarf}/${prof.maxScarf}`);
         }
 
         // Live trap counts
@@ -360,14 +496,5 @@ export class WeaversWatch extends Phaser.Scene {
             const fn = (text as any)._statusFn;
             if (fn) text.setText(fn());
         });
-    }
-
-    private simpleHash(str: string): number {
-        let hash = 0;
-        for (let i = 0; i < str.length; i++) {
-            hash = ((hash << 5) - hash) + str.charCodeAt(i);
-            hash |= 0;
-        }
-        return Math.abs(hash);
     }
 }

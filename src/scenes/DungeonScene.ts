@@ -173,12 +173,12 @@ export class DungeonScene extends Phaser.Scene {
             }
         }
 
-        // 4. Artery / Boss encounter state
+        // 4. Artery / Boss encounter state (D14: Panic Stun stays active in pack rooms; disabled ONLY inside boss_arena)
         if (!this.isBaseReclaim) {
             const arteryObj = new BlightArtery(this.worldState, this.artery.r, this.artery.c);
             this.activeStrainHeart = new StrainHeart(arteryObj);
             this.activeStrainHeart.bindSpiderBot(this.spiderBot);
-            this.activeStrainHeart.onEncounterEnter();
+            this.activeStrainHeart.stopRegen();
         }
 
         // 5. Camera (Zoom 2 per VERTICAL_SLICE_PLAN.md 6.2)
@@ -532,6 +532,8 @@ export class DungeonScene extends Phaser.Scene {
                 this.onRoomCleared(room.id);
             }
         } else if (room.type === 'boss_arena' && !this.bossInstance && !this.clearedRoomIds.has(room.id)) {
+            // D14: Disable Sparky Panic Stun strictly inside StrainHeartBoss arena
+            this.activeStrainHeart?.onEncounterEnter();
             // Seal boss arena door
             this.setDoorsSealed(room.id, true);
 
@@ -759,8 +761,11 @@ export class DungeonScene extends Phaser.Scene {
         this.setDoorsSealed('room_boss', false);
         this.activeStrainHeart?.onEncounterExit();
 
-        // 1. Purify Artery (Radius 6)
+        // 1. Purify Artery (Radius 6) — sets pendingBlightNight in WorldState when !allPurified
         const { allPurified } = this.worldState.purifyArtery(this.artery.r, this.artery.c, 6);
+        if (!allPurified) {
+            this.game?.events?.emit?.(Events.BLIGHT_NIGHT_WARNING, { pending: true, active: false, remainingMs: 0 });
+        }
 
         // 2. Grant +20 Permanent Max Scarf
         this.player.expandScarf(20);

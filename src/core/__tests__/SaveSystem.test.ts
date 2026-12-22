@@ -294,6 +294,22 @@ describe('SaveSystem & Persistence (Phase 1.1 / B3)', () => {
         expect(freshProfile.fragment).toBeNull();
         expect(freshProfile.lastPos).toBeNull();
         expect(freshProfile.stats).toEqual({ kills: 0, deaths: 0, tunnelsPurified: 0, playTimeMs: 0 });
+        expect(freshProfile.autoLootFilter).toEqual({ scrap: true, wood: true, rubble: true });
         expect(hostManager.hasSave()).toBe(true);
+    });
+
+    it('migrates legacy saves without autoLootFilter or pendingBlightNight cleanly', async () => {
+        const ws = new WorldState(9);
+        const raw = ws.serialize() as any;
+        delete raw.pendingBlightNight;
+        delete raw.taggedLocations;
+        delete raw.playerProfile.autoLootFilter;
+        mockStorage[GameConfig.save.storageKey] = JSON.stringify(raw);
+
+        const restored = new WorldState(9);
+        await new HostManager(restored).initialize();
+
+        expect(restored.isBlightNightPending()).toBe(false);
+        expect(restored.getAutoLootFilter()).toEqual({ scrap: true, wood: true, rubble: true });
     });
 });

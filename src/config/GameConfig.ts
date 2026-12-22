@@ -14,7 +14,9 @@ export const GameConfig = Object.freeze({
         baseCenterCell: 50,
         baseSafeRadius: 2,
         baseOuterPerimeterRadius: 3,
-        cameraZoom: 2
+        cameraZoom: 2,
+        tagDurationMs: 10 * 60 * 1000,
+        tagReportIntervalMs: 1000
     }),
     player: Object.freeze({
         baseSpeed: 160,
@@ -22,6 +24,9 @@ export const GameConfig = Object.freeze({
         baseMaxHealth: 100,
         deathMaxHealthPenalty: 20,
         minMaxHealth: 30,
+        deathBlightSurgeCells: 3,
+        scarfMendAmount: 20,
+        scarfMendCostThreads: 40,
         dodgeImpulse: 320,
         dodgeOveruseWindowMs: 2000,
         dodgeOveruseThreshold: 3,
@@ -58,14 +63,22 @@ export const GameConfig = Object.freeze({
         zapRange: 140,
         panicStunRadius: 200,
         panicStunProximityRadius: 150,
-        panicStunCooldownMs: 4 * 60 * 60 * 1000, // 4 hours
-        panicStunCooldownPerUpgradeMs: 30 * 60 * 1000,
+        panicStunCooldownMs: 12 * 60 * 1000, // 12 min active play (D12)
+        panicStunCooldownPerUpgradeMs: 140 * 1000, // 3 upgrades -> 5 min (300_000ms)
+        panicStunMinCooldownMs: 5 * 60 * 1000, // 5 min floor
         panicStunSpeedBuffMultiplier: 1.5,
-        panicStunSpeedBuffDurationMs: 3000
+        panicStunSpeedBuffDurationMs: 3000,
+        tagPulseRadius: 300,
+        tagPulseCheckIntervalMs: 500,
+        tagPulseDurationMs: 300,
+        autoLootRadius: 150
     }),
     enemies: Object.freeze({
         stalkerBaseHealth: 30,
-        stalkerBaseSpeed: 80,
+        stalkerBaseSpeed: 90,
+        stalkerBurstSpeed: 180,
+        burstDurationMs: 1800,
+        burstCooldownMs: 4200,
         stalkerAttackCooldownMs: 1500,
         stalkerAttackDamage: 10,
         signalAlphaHealth: 80,
@@ -79,7 +92,9 @@ export const GameConfig = Object.freeze({
     telemetry: Object.freeze({
         maxResistance: 0.35,
         resistanceThresholdShare: 0.5,
-        resistanceMultiplier: 0.7
+        resistanceMultiplier: 0.7,
+        adaptationDisplayThreshold: 0.1,
+        resistanceSheenThreshold: 0.1
     }),
     traps: Object.freeze({
         startingCounts: Object.freeze({
@@ -125,7 +140,10 @@ export const GameConfig = Object.freeze({
         accelerated: true,
         waveCount: 3,
         waveIntervalMs: 30000,
-        baseWaveSize: 4
+        baseWaveSize: 4,
+        prepCountdownMs: 4 * 60 * 1000, // 4 min generous prep once back near Hollow Haven (D13)
+        debugWarningMs: 30000,
+        havenTriggerRadiusPx: 240
     }),
     boss: Object.freeze({
         vesselMaxHp: 100,

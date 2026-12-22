@@ -33,7 +33,7 @@ function buildMockScene() {
         physics: {
             add: {
                 existing: (obj: any) => {
-                    if (!obj.body) obj.body = { setAllowGravity: vi.fn(), setEnable: vi.fn(), velocity: { x: 0, y: 0 } };
+                    if (!obj.body) obj.body = { setAllowGravity: vi.fn(), setEnable: vi.fn(), velocity: { x: 0, y: 0, set: vi.fn() } };
                 },
                 group: () => ({
                     get: vi.fn(() => ({
@@ -114,7 +114,7 @@ describe('Player — Neural Skills', () => {
         expect(player.hasSkill('momentum')).toBe(true);
     });
 
-    it('clears ALL Neural Skills on death', () => {
+    it('D14: preserves permanent Neural Skills across death, respawn, and fragment recovery', () => {
         const scene = buildMockScene();
         const player = new Player(scene, 0, 0, mockCombatEngine, neutralInput() as any);
 
@@ -123,22 +123,35 @@ describe('Player — Neural Skills', () => {
         expect(player.neuralSkills.size).toBe(2);
 
         player.takeDamage(9999); // fatal
+        expect(player.neuralSkills.size).toBe(2);
+        expect(player.hasSkill('momentum')).toBe(true);
+        expect(player.hasSkill('silentThread')).toBe(true);
 
-        expect(player.neuralSkills.size).toBe(0);
-        expect(player.hasSkill('momentum')).toBe(false);
-        expect(player.hasSkill('silentThread')).toBe(false);
+        player.respawn(100, 100);
+        expect(player.hasSkill('momentum')).toBe(true);
+        expect(player.hasSkill('silentThread')).toBe(true);
+
+        player.recoverFragment();
+        expect(player.hasSkill('momentum')).toBe(true);
+        expect(player.hasSkill('silentThread')).toBe(true);
     });
 
-    it('skills do NOT carry over after recoverFragment (cleared on death, not restore)', () => {
+    it('D14: mendMaxScarf restores lost currentMaxScarf up to permanent maxHealth', () => {
         const scene = buildMockScene();
         const player = new Player(scene, 0, 0, mockCombatEngine, neutralInput() as any);
 
-        player.learnSkill('momentum');
         player.takeDamage(9999);
-        player.recoverFragment();
+        expect(player.getMaxHealth()).toBe(80);
+        player.respawn(100, 100);
 
-        // Skills were cleared on death — recovery does not re-grant them
-        expect(player.hasSkill('momentum')).toBe(false);
+        const mended = player.mendMaxScarf(20);
+        expect(mended).toBe(20);
+        expect(player.getMaxHealth()).toBe(100);
+        expect(player.getHealth()).toBe(100);
+
+        // Cannot exceed permanent baseMaxHealth
+        expect(player.mendMaxScarf(20)).toBe(0);
+        expect(player.getMaxHealth()).toBe(100);
     });
 });
 

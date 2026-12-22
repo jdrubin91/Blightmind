@@ -193,25 +193,32 @@ export class LootSystem {
             }
         }
 
-        // 3. Sparky Idle Auto-loot within 150px
+        // 3. Sparky Idle Auto-loot within 150px (respects Watch auto-loot filter)
         if (
             !this.spiderBot.isDetached &&
             !this.spiderBot.isLooting &&
             !this.activeTargetNode
         ) {
-            const nearbyNode = this.findNearbyAvailableNode(px, py, 150);
+            const filter = this.worldState.getAutoLootFilter();
+            const nearbyNode = this.findNearbyAvailableNode(px, py, GameConfig.sparky.autoLootRadius, filter);
             if (nearbyNode) {
                 this.commandSparkyToNode(nearbyNode);
             }
         }
     }
 
-    public findNearbyAvailableNode(x: number, y: number, radius: number): ResourceNode | null {
+    public findNearbyAvailableNode(
+        x: number,
+        y: number,
+        radius: number,
+        filter?: Partial<Record<ResourceNodeType, boolean>>
+    ): ResourceNode | null {
         let best: ResourceNode | null = null;
         let bestDist = radius;
 
         for (const node of this.resourceNodes) {
             if (node.charges <= 0) continue;
+            if (filter && filter[node.type] === false) continue;
             const dist = Math.hypot(node.x - x, node.y - y);
             if (dist < bestDist) {
                 bestDist = dist;

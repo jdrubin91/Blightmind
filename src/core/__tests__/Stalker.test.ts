@@ -1,10 +1,24 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Stalker } from '../../entities/Stalker';
+import { Alpha } from '../../entities/Alpha';
+import { GlassSpikes } from '../../traps/GlassSpikes';
+import { GameConfig } from '../../config/GameConfig';
+import { Events } from '../../config/Events';
 
 describe('Stalker Regression Tests', () => {
     const mockTarget: any = { x: 100, y: 100, active: true };
     const mockScene: any = {
-        add: { existing: vi.fn() },
+        add: {
+            existing: vi.fn(),
+            circle: vi.fn(() => ({
+                setDepth: vi.fn().mockReturnThis(),
+                setStrokeStyle: vi.fn().mockReturnThis(),
+                setPosition: vi.fn().mockReturnThis(),
+                setScale: vi.fn().mockReturnThis(),
+                setAlpha: vi.fn().mockReturnThis(),
+                destroy: vi.fn()
+            }))
+        },
         physics: { add: { existing: vi.fn() } },
         events: { emit: vi.fn() },
         time: { delayedCall: vi.fn() }
@@ -41,5 +55,93 @@ describe('Stalker Regression Tests', () => {
 
         expect(stalker.getHitBuffer()).toBe(0);
         expect(stalker.active).toBe(true);
+    });
+
+    it('D10: wild Soot-Walkers roam at ~90, sprint at ~180 in Predator Burst windows, and drop back during cooldown', () => {
+        const stalker = new Stalker(mockScene, 10, 10, mockTarget, {});
+
+        // Roam speed is base (~90)
+        expect(stalker.getRoamSpeed()).toBe(GameConfig.enemies.stalkerBaseSpeed);
+        expect(stalker.getEffectiveSpeed(1000)).toBe(GameConfig.enemies.stalkerBaseSpeed);
+
+        // Hunt enters Predator Burst window (180 px/s > Weaver 160 px/s)
+        stalker.setAwarenessState('hunt');
+        const burstSpeed = stalker.getEffectiveSpeed(1000);
+        expect(burstSpeed).toBe(GameConfig.enemies.stalkerBurstSpeed);
+        expect(burstSpeed).toBeGreaterThan(GameConfig.player.baseSpeed);
+        expect(stalker.isBursting(1500)).toBe(true);
+
+        // After burstDurationMs expires -> drops to cautious stalk speed (90) during cooldown
+        const postBurstTime = 1000 + GameConfig.enemies.burstDurationMs + 100;
+        expect(stalker.getEffectiveSpeed(postBurstTime)).toBe(GameConfig.enemies.stalkerBaseSpeed);
+        expect(stalker.isBursting(postBurstTime)).toBe(false);
+
+        // After burstCooldownMs expires -> bursts again
+        const nextBurstTime = 1000 + GameConfig.enemies.burstDurationMs + GameConfig.enemies.burstCooldownMs + 50;
+        expect(stalker.getEffectiveSpeed(nextBurstTime)).toBe(GameConfig.enemies.stalkerBurstSpeed);
+    });
+
+    it('D10: Alpha-led pack sprints at ~180; killing Alpha or crippling with GlassSpikes breaks speed advantage', () => {
+        const alpha = new Alpha(mockScene, 0, 0, mockTarget, {});
+        const member = new Stalker(mockScene, 20, 20, mockTarget, {});
+        alpha.setPack([member]);
+        alpha.assignEngagementSlots();
+
+        member.setAwarenessState('hunt');
+        expect(member.isAlphaLed).toBe(true);
+        expect(member.getEffectiveSpeed(1000)).toBe(GameConfig.enemies.stalkerBurstSpeed);
+
+        // Killing the Alpha strips Alpha leadership & breaks tactical speed
+        alpha.takeDamage(999, 'holy');
+        expect(member.isAlphaLed).toBe(false);
+        expect(member.isTactical).toBe(false);
+        expect(member.getEffectiveSpeed(1000)).toBe(GameConfig.enemies.stalkerBaseSpeed);
+
+        // GlassSpikes permanently cripples speed & disables Predator Burst
+        const fresh = new Stalker(mockScene, 10, 10, mockTarget, {});
+        fresh.setAwarenessState('hunt');
+        fresh.isAlphaLed = true;
+        const spikes = new GlassSpikes(mockScene, 10, 10);
+        spikes.trigger(fresh);
+
+        expect(fresh.isCrippled()).toBe(true);
+        expect(fresh.isBursting(1000)).toBe(false);
+        expect(fresh.getEffectiveSpeed(1000)).toBeCloseTo(GameConfig.enemies.stalkerBaseSpeed * 0.6);
+    });
+
+    it('Phase 4.5: tagged Stalker emits TAGGED_ENEMY_MOVED on 1s throttle', () => {
+        const scene = {
+            ...mockScene,
+            events: { emit: vi.fn() }
+        };
+        const stalker = new Stalker(scene, 120, 240, mockTarget, {});
+        stalker.tag();
+
+        stalker.update(1000);
+        stalker.update(1500); // throttled (< 1000ms)
+        stalker.update(2050); // >= 1000ms -> emits again
+
+        const movedCalls = scene.events.emit.mock.calls.filter((c: any[]) => c[0] === Events.TAGGED_ENEMY_MOVED);
+        expect(movedCalls.length).toBe(2);
+        expect(movedCalls[0][1]).toEqual({ enemyId: stalker.id, x: 120, y: 240 });
+    });
+
+    it('D15: triggers violet/magenta resistance sheen when hit by adapted damage type', () => {
+        const syncTimeScene = {
+            ...mockScene,
+            time: { delayedCall: vi.fn((_ms: number, cb: () => void) => cb()) }
+        };
+        const stalker = new Stalker(syncTimeScene, 10, 10, mockTarget, { pierce: 0.35, holy: 0 });
+        const setTintSpy = vi.spyOn(stalker, 'setTint');
+
+        // Hit by resisted type (pierce 35%) -> applies 0xc95ad6 sheen
+        stalker.takeDamage(10, 'pierce');
+        expect(setTintSpy).toHaveBeenCalledWith(0xc95ad6);
+        expect(stalker.getLastResistedHit()?.type).toBe('pierce');
+
+        // Hit by counter (holy 0%) -> no resistance sheen
+        setTintSpy.mockClear();
+        stalker.takeDamage(10, 'holy');
+        expect(setTintSpy).not.toHaveBeenCalledWith(0xc95ad6);
     });
 });

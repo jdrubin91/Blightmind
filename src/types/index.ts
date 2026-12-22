@@ -62,6 +62,11 @@ export interface PlayerProfile {
         tunnelsPurified: number;
         playTimeMs: number;
     };
+    autoLootFilter?: {
+        scrap: boolean;
+        wood: boolean;
+        rubble: boolean;
+    };
 }
 
 export interface PackRecord {
@@ -87,12 +92,14 @@ export interface WorldStateData {
     isHeartStoneFallen: boolean;
     totalBlightPopulation: number;
     taggedEnemyIds: string[];
+    taggedLocations?: Array<{ id: string; r: number; c: number; timestamp: number }>;
     worldAgeMs: number;
     playerProfile?: PlayerProfile;
     // V1.3 Pack & World Seed additions
     worldSeed?: number;
     packs?: PackRecord[];
     arteryProgress?: Record<string, any>;
+    pendingBlightNight?: boolean;
 }
 
 export interface InputState {

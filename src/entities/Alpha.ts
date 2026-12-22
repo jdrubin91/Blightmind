@@ -15,6 +15,7 @@ export class Alpha extends Stalker {
     ) {
         super(scene, x, y, target, resistanceProfile);
         this.isAlpha = true;
+        this.isAlphaLed = true;
         if (scene.textures?.exists && scene.textures.exists('alpha')) {
             if (typeof this.setTexture === 'function') this.setTexture('alpha');
             if (typeof this.clearTint === 'function') this.clearTint();
@@ -25,12 +26,16 @@ export class Alpha extends Stalker {
 
     public setPack(pack: Stalker[]) {
         this.pack = pack;
+        this.pack.forEach(member => {
+            member.isAlphaLed = true;
+        });
     }
 
     public assignEngagementSlots() {
         this.pack.forEach((member, index) => {
             member.engagementSlot = index % 8;
             member.setTactical(true);
+            member.isAlphaLed = true;
         });
     }
 

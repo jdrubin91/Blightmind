@@ -3,6 +3,7 @@ import { WorldState } from '../core/WorldState';
 import { DebugFlags } from '../config/DebugFlags';
 import { Events } from '../config/Events';
 import { GameConfig } from '../config/GameConfig';
+import { TelemetryBuffer } from '../core/TelemetryBuffer';
 import { Minimap } from '../ui/Minimap';
 
 export type HudToastPayload = string | { message: string; durationMs?: number };
@@ -27,6 +28,9 @@ export class HudScene extends Phaser.Scene {
     private threadText!: Phaser.GameObjects.Text;
     private trapText!: Phaser.GameObjects.Text;
     private sparkyText!: Phaser.GameObjects.Text;
+    private echoMindText!: Phaser.GameObjects.Text;
+    private trackingPulseText!: Phaser.GameObjects.Text;
+    private duskThreatText!: Phaser.GameObjects.Text;
     private promptText!: Phaser.GameObjects.Text;
     private toastText!: Phaser.GameObjects.Text;
     private minimap?: Minimap;
@@ -35,6 +39,10 @@ export class HudScene extends Phaser.Scene {
     private onInteractPromptHandler?: (prompt: string) => void;
     private onHudToastHandler?: (payload: HudToastPayload) => void;
     private onTerritoryUpdatedHandler?: () => void;
+    private onTaggedPulseHandler?: (payload: { active: boolean; count: number; nearestDist: number | null }) => void;
+    private onBlightNightWarningHandler?: (payload: { pending?: boolean; active?: boolean; remainingMs?: number }) => void;
+    private onBlightNightStartedHandler?: () => void;
+    private onBlightNightEndedHandler?: () => void;
 
     constructor() {
         super('HudScene');
@@ -69,6 +77,33 @@ export class HudScene extends Phaser.Scene {
             backgroundColor: '#13101bcc',
             padding: { x: 8, y: 4 }
         });
+
+        // D15: Telegraphed Echo-Mind Adaptive Resistance Chip
+        this.echoMindText = this.add.text(20, 114, '', {
+            fontFamily: 'monospace',
+            fontSize: '12px',
+            color: '#e08cff',
+            backgroundColor: '#1d1029dd',
+            padding: { x: 8, y: 4 }
+        }).setVisible(false);
+
+        // D11: Sparky 300px Tracking Proximity Indicator
+        this.trackingPulseText = this.add.text(20, 140, '', {
+            fontFamily: 'monospace',
+            fontSize: '12px',
+            color: '#3fb6b0',
+            backgroundColor: '#101d22dd',
+            padding: { x: 8, y: 4 }
+        }).setVisible(false);
+
+        // D13: Dusk Threat / Blight Night Countdown Banner
+        this.duskThreatText = this.add.text(width / 2, 10, '', {
+            fontFamily: 'monospace',
+            fontSize: '13px',
+            color: '#ff9a3c',
+            backgroundColor: '#1c1020e6',
+            padding: { x: 10, y: 4 }
+        }).setOrigin(0.5, 0).setDepth(28).setVisible(false);
 
         // Top Right: Economy, Companion & Minimap
         this.threadText = this.add.text(width - 20, 20, 'THREADS: 0', {
@@ -149,10 +184,54 @@ export class HudScene extends Phaser.Scene {
         this.onTerritoryUpdatedHandler = () => {
             this.minimap?.updateMap();
         };
+        this.onTaggedPulseHandler = (payload) => {
+            if (!this.trackingPulseText) return;
+            if (payload?.active) {
+                const distLabel = payload.nearestDist !== null && Number.isFinite(payload.nearestDist)
+                    ? `${Math.round(payload.nearestDist)}px`
+                    : '<=300px';
+                this.trackingPulseText.setText(`SPARKY PING: TAGGED PREY (${payload.count}) [${distLabel}]`);
+                this.trackingPulseText.setColor(payload.count > 0 ? '#ff6677' : '#3fb6b0');
+                this.trackingPulseText.setVisible(true);
+            } else {
+                this.trackingPulseText.setVisible(false);
+            }
+        };
+        this.onBlightNightWarningHandler = (payload) => {
+            if (!this.duskThreatText) return;
+            if (payload?.active && typeof payload.remainingMs === 'number' && payload.remainingMs > 0) {
+                const totalSec = Math.ceil(payload.remainingMs / 1000);
+                const mins = Math.floor(totalSec / 60);
+                const secs = totalSec % 60;
+                const timeStr = mins > 0 ? `${mins}m ${secs.toString().padStart(2, '0')}s` : `${secs}s`;
+                this.duskThreatText.setText(`DUSK THREAT: BLIGHT NIGHT IN ${timeStr}`);
+                this.duskThreatText.setColor('#ff9a3c');
+                this.duskThreatText.setVisible(true);
+            } else if (payload?.pending) {
+                this.duskThreatText.setText('DUSK THREAT: RETURN TO HOLLOW HAVEN TO PREPARE');
+                this.duskThreatText.setColor('#e08cff');
+                this.duskThreatText.setVisible(true);
+            } else {
+                this.duskThreatText.setVisible(false);
+            }
+        };
+        this.onBlightNightStartedHandler = () => {
+            if (!this.duskThreatText) return;
+            this.duskThreatText.setText('BLIGHT NIGHT: DEFEND THE HEART-STONE');
+            this.duskThreatText.setColor('#ff3355');
+            this.duskThreatText.setVisible(true);
+        };
+        this.onBlightNightEndedHandler = () => {
+            this.duskThreatText?.setVisible(false);
+        };
 
         this.game.events.on(Events.HUD_INTERACT_PROMPT, this.onInteractPromptHandler);
         this.game.events.on(Events.HUD_PROMPT, this.onHudToastHandler);
         this.game.events.on(Events.TERRITORY_UPDATED, this.onTerritoryUpdatedHandler);
+        this.game.events.on(Events.TAGGED_ENEMY_PULSE, this.onTaggedPulseHandler);
+        this.game.events.on(Events.BLIGHT_NIGHT_WARNING, this.onBlightNightWarningHandler);
+        this.game.events.on(Events.BLIGHT_NIGHT_STARTED, this.onBlightNightStartedHandler);
+        this.game.events.on(Events.BLIGHT_NIGHT_ENDED, this.onBlightNightEndedHandler);
 
         this.events?.on?.('shutdown', () => {
             if (this.onInteractPromptHandler) {
@@ -163,6 +242,18 @@ export class HudScene extends Phaser.Scene {
             }
             if (this.onTerritoryUpdatedHandler) {
                 this.game?.events?.off?.(Events.TERRITORY_UPDATED, this.onTerritoryUpdatedHandler);
+            }
+            if (this.onTaggedPulseHandler) {
+                this.game?.events?.off?.(Events.TAGGED_ENEMY_PULSE, this.onTaggedPulseHandler);
+            }
+            if (this.onBlightNightWarningHandler) {
+                this.game?.events?.off?.(Events.BLIGHT_NIGHT_WARNING, this.onBlightNightWarningHandler);
+            }
+            if (this.onBlightNightStartedHandler) {
+                this.game?.events?.off?.(Events.BLIGHT_NIGHT_STARTED, this.onBlightNightStartedHandler);
+            }
+            if (this.onBlightNightEndedHandler) {
+                this.game?.events?.off?.(Events.BLIGHT_NIGHT_ENDED, this.onBlightNightEndedHandler);
             }
             this.toastTimer?.remove?.(false);
             this.toastTimer = undefined;
@@ -265,9 +356,29 @@ export class HudScene extends Phaser.Scene {
                 const remainingSec = Math.ceil(spiderBot.getCooldownRemainingMs() / 1000);
                 const hours = Math.floor(remainingSec / 3600);
                 const mins = Math.floor((remainingSec % 3600) / 60);
-                this.sparkyText.setText(`SPARKY: RECHARGING (${hours}h ${mins}m)`);
+                const secs = remainingSec % 60;
+                const label = hours > 0
+                    ? `${hours}h ${mins}m`
+                    : `${mins}m ${secs.toString().padStart(2, '0')}s`;
+                this.sparkyText.setText(`SPARKY: RECHARGING (${label})`);
                 this.sparkyText.setColor('#887d99');
             }
+        }
+
+        // D15: Echo-Mind adaptive resistance chip
+        if (this.echoMindText) {
+            const dominant = TelemetryBuffer.getDominantAdaptationFrom(worldState.getTelemetry());
+            if (dominant) {
+                this.echoMindText.setText(`ECHO-MIND: ADAPTING TO ${dominant.type.toUpperCase()} (${dominant.percent}%)`);
+                this.echoMindText.setVisible(true);
+            } else {
+                this.echoMindText.setVisible(false);
+            }
+        }
+
+        // D11: Pulse tagged prey blips on minimap through fog
+        if (!inDungeon && this.minimap) {
+            this.minimap.updateTaggedOverlay?.(Date.now());
         }
 
         if (this.debugText && activeScene && activeScene.player) {

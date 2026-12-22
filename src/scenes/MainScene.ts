@@ -52,6 +52,7 @@ export class MainScene extends Phaser.Scene {
     private blightNightSystem!: BlightNightSystem;
     private trapSystem!: TrapSystem;
     private watchClosedHandler?: () => void;
+    private scarfMendedHandler?: () => void;
     
     private gridGraphics: Phaser.GameObjects.Graphics | null = null;
     private structureGraphics: Phaser.GameObjects.Graphics | null = null;
@@ -213,12 +214,8 @@ export class MainScene extends Phaser.Scene {
         this.setupPerimeterBuildKeys();
         this.installDebugHotkeys();
 
-        // 6. The Unravelling (90s Real-time siege via TerritorySystem)
-        this.territorySystem.startUnravellingTimer(() => {
-            if (!this.blightNightSystem.getIsActive() && !this.blightNightSystem.getIsWarning() && hostManager?.shouldTriggerBlightNight()) {
-                this.blightNightSystem.triggerBlightNight();
-            }
-        });
+        // 6. The Unravelling (90s Real-time siege via TerritorySystem; Blight Night is purely gameplay-driven per D12/D13)
+        this.territorySystem.startUnravellingTimer();
 
         this.renderGrid();
 
@@ -227,6 +224,14 @@ export class MainScene extends Phaser.Scene {
             this.physics.resume();
         };
         this.game.events.on(Events.WATCH_CLOSED, this.watchClosedHandler);
+
+        this.scarfMendedHandler = () => {
+            const prof = this.worldState?.getPlayerProfile();
+            if (prof && this.player) {
+                this.player.hydrateFromProfile(prof);
+            }
+        };
+        this.game.events.on(Events.SCARF_MENDED, this.scarfMendedHandler);
 
         const onOverworldResume = () => {
             if (this.cameras?.main) this.cameras.main.setVisible(true);
@@ -240,6 +245,13 @@ export class MainScene extends Phaser.Scene {
             this.territoryDirty = true;
             if (this.gridGraphics) this.renderGrid();
             this.game?.events?.emit?.(Events.TERRITORY_UPDATED);
+            if (this.worldState?.isBlightNightPending()) {
+                this.game?.events?.emit?.(Events.BLIGHT_NIGHT_WARNING, { pending: true, active: false, remainingMs: 0 });
+                this.game?.events?.emit?.(Events.HUD_PROMPT, {
+                    message: 'Dusk Threat gathers. Return near Hollow Haven to prepare for Blight Night.',
+                    durationMs: 4500
+                });
+            }
         };
 
         this.events.on('wake', onOverworldResume);
@@ -252,6 +264,10 @@ export class MainScene extends Phaser.Scene {
             if (this.watchClosedHandler) {
                 this.game?.events?.off?.(Events.WATCH_CLOSED, this.watchClosedHandler);
                 this.watchClosedHandler = undefined;
+            }
+            if (this.scarfMendedHandler) {
+                this.game?.events?.off?.(Events.SCARF_MENDED, this.scarfMendedHandler);
+                this.scarfMendedHandler = undefined;
             }
             if (this.input?.keyboard && typeof this.input.keyboard.off === 'function') {
                 this.input.keyboard.off('keydown-Z');
@@ -333,7 +349,7 @@ export class MainScene extends Phaser.Scene {
                 };
             }
         } else if (distToBase < 60) {
-            // 3. Heart-Stone interact menu (D11): free Tracking Arrows, traps (15T/trap), Watch upgrades
+            // 3. Heart-Stone interact menu (D11 + D14): Mend lost Scarf, free Tracking Arrows, traps (15T/trap), Watch upgrades
             const maxTracking = GameConfig.bow.trackingCharges;
             const currentTracking = this.player.getTrackingArrows();
             const inv = this.worldState.getInventory();
@@ -341,10 +357,25 @@ export class MainScene extends Phaser.Scene {
             const trapInv = this.trapSystem?.getInventory() ?? TrapInventory.forPlayer(NetworkManager.me(), this.worldState);
             const missingTraps = trapInv.getMissingTrapCount();
             const affordableTraps = Math.min(missingTraps, Math.floor(inv.threads / trapCost));
+            const missingScarf = Math.max(0, this.player.getBaseMaxHealth() - this.player.getMaxHealth());
+            const mendCost = GameConfig.player.scarfMendCostThreads;
+            const canMendScarf = missingScarf > 0 && inv.threads >= mendCost;
 
-            if (currentTracking < maxTracking) {
+            if (canMendScarf) {
+                const mendAmt = Math.min(missingScarf, GameConfig.player.scarfMendAmount);
                 return {
-                    prompt: `[E] Recharge Tracking Arrows (Free) | [R] Traps (${trapCost}T/trap) | [U] Upgrades`,
+                    prompt: `[E] Mend Lost Scarf (+${mendAmt} Max, ${mendCost}T) | [U] Watch`,
+                    execute: () => {
+                        this.mendScarfAtHeartStone();
+                        if (this.player.getTrackingArrows() < maxTracking) {
+                            this.player.restockTrackingArrows(maxTracking);
+                        }
+                    }
+                };
+            } else if (currentTracking < maxTracking) {
+                const mendHint = missingScarf > 0 ? ` | Mend Scarf (${mendCost}T)` : '';
+                return {
+                    prompt: `[E] Recharge Tracking Arrows (Free) | [R] Traps (${trapCost}T/trap) | [U] Upgrades${mendHint}`,
                     execute: () => {
                         this.territorySystem.restockAtOutpost(this.player, trapInv, 'Heart-Stone');
                     }
@@ -357,11 +388,11 @@ export class MainScene extends Phaser.Scene {
                     }
                 };
             } else {
+                const mendHint = missingScarf > 0 ? ` (Mend Scarf needs ${mendCost}T)` : '';
                 return {
-                    prompt: `[E] Open Weaver's Watch Upgrades`,
+                    prompt: `[E] Open Weaver's Watch Upgrades${mendHint}`,
                     execute: () => {
-                        this.physics.pause();
-                        this.scene.launch('WeaversWatch', { spiderBot: this.spiderBot });
+                        this.openWeaversWatch(true);
                     }
                 };
             }
@@ -528,9 +559,38 @@ export class MainScene extends Phaser.Scene {
         const baseCenterY = this.margin + 50 * this.cellSize + (this.cellSize / 2);
         const distToBase = Phaser.Math.Distance.Between(this.player.x, this.player.y, baseCenterX, baseCenterY);
         if (distToBase < 60 && !this.worldState.getIsHeartStoneFallen()) {
-            this.physics.pause();
-            this.scene.launch('WeaversWatch', { spiderBot: this.spiderBot });
+            this.openWeaversWatch(true);
         }
+    }
+
+    private openWeaversWatch(nearHeartStone?: boolean): void {
+        this.syncProfileToWorldState();
+        const isNearStone = nearHeartStone ?? this.isPlayerNearHeartStone();
+        this.physics.pause();
+        this.scene.launch('WeaversWatch', { spiderBot: this.spiderBot, nearHeartStone: isNearStone });
+    }
+
+    private isPlayerNearHeartStone(): boolean {
+        if (!this.player || !this.worldState || this.worldState.getIsHeartStoneFallen()) return false;
+        const baseCenterX = this.margin + GameConfig.world.baseCenterCell * this.cellSize + (this.cellSize / 2);
+        const baseCenterY = this.margin + GameConfig.world.baseCenterCell * this.cellSize + (this.cellSize / 2);
+        return Phaser.Math.Distance.Between(this.player.x, this.player.y, baseCenterX, baseCenterY) <= GameConfig.blightNight.havenTriggerRadiusPx;
+    }
+
+    public mendScarfAtHeartStone(): boolean {
+        if (!this.player || !this.worldState || this.worldState.getIsHeartStoneFallen()) return false;
+        const missing = this.player.getBaseMaxHealth() - this.player.getMaxHealth();
+        if (missing <= 0) return false;
+        const cost = GameConfig.player.scarfMendCostThreads;
+        const inv = this.worldState.getInventory();
+        if (inv.threads < cost) return false;
+
+        inv.threads -= cost;
+        const mended = this.player.mendMaxScarf(GameConfig.player.scarfMendAmount);
+        this.syncProfileToWorldState();
+        this.cameras?.main?.flash?.(200, 180, 220, 255);
+        this.game?.events?.emit?.(Events.HUD_PROMPT, `Heart-Stone mends your frayed Scarf (+${mended} Max Scarf).`);
+        return mended > 0;
     }
 
     public tryPlaceFortification(row: number, col: number, type: FortificationType = 'wall') {
@@ -656,8 +716,7 @@ export class MainScene extends Phaser.Scene {
                 this.scene.stop('WeaversWatch');
                 this.physics.resume();
             } else {
-                this.physics.pause();
-                this.scene.launch('WeaversWatch', { spiderBot: this.spiderBot });
+                this.openWeaversWatch();
             }
         }
 
@@ -684,11 +743,23 @@ export class MainScene extends Phaser.Scene {
         this.spiderBot.update(time, delta);
         this.lootSystem.update(time, delta);
 
-        const taggedPositions = this.worldState.getTaggedLocations().map(loc => ({
-            x: this.margin + loc.c * this.cellSize + this.cellSize / 2,
-            y: this.margin + loc.r * this.cellSize + this.cellSize / 2
-        }));
-        this.spiderBot.checkTaggedProximity(taggedPositions, time);
+        const liveTaggedPositions: { x: number; y: number }[] = [];
+        const liveTaggedIds = new Set<string>();
+        this.enemies.getChildren().forEach((enemy: any) => {
+            if (enemy?.active && enemy?.isTagged) {
+                liveTaggedIds.add(enemy.id);
+                liveTaggedPositions.push({ x: enemy.x, y: enemy.y });
+            }
+        });
+        for (const loc of this.worldState.getTaggedLocations()) {
+            if (!liveTaggedIds.has(loc.id)) {
+                liveTaggedPositions.push({
+                    x: this.margin + loc.c * this.cellSize + this.cellSize / 2,
+                    y: this.margin + loc.r * this.cellSize + this.cellSize / 2
+                });
+            }
+        }
+        this.spiderBot.checkTaggedProximity(liveTaggedPositions, time);
 
         this.combatSystem.update(time, delta);
         this.awarenessSystem.update(time);
@@ -761,6 +832,11 @@ export class MainScene extends Phaser.Scene {
         this.events.on(Events.STALKER_DEFEATED, (enemy: any) => {
             const r = Math.floor((enemy.y - this.margin) / this.cellSize);
             const c = Math.floor((enemy.x - this.margin) / this.cellSize);
+
+            if (enemy?.id) {
+                this.worldState.untagEnemy(enemy.id);
+            }
+            this.enemies?.updateResistanceProfile?.(this.telemetryBuffer.getResistanceProfile());
             
             // Dynamic Territory Capture & Thread Reward
             if (r >= 0 && r < WorldState.GRID_SIZE && c >= 0 && c < WorldState.GRID_SIZE) {
@@ -777,8 +853,22 @@ export class MainScene extends Phaser.Scene {
             this.handlePlayerDeath(data.x, data.y);
         });
 
-        this.events.on(Events.ENEMY_TAGGED, ({ enemyId }: { enemyId: string }) => {
-            this.worldState.tagEnemy(enemyId);
+        this.events.on(Events.ENEMY_TAGGED, ({ enemyId, x, y }: { enemyId: string; x?: number; y?: number }) => {
+            const worldX = x ?? this.player?.x;
+            const worldY = y ?? this.player?.y;
+            if (worldX !== undefined && worldY !== undefined) {
+                const r = Math.max(0, Math.min(WorldState.GRID_SIZE - 1, Math.floor((worldY - this.margin) / this.cellSize)));
+                const c = Math.max(0, Math.min(WorldState.GRID_SIZE - 1, Math.floor((worldX - this.margin) / this.cellSize)));
+                this.worldState.tagEnemy(enemyId, r, c);
+            } else {
+                this.worldState.tagEnemy(enemyId);
+            }
+        });
+
+        this.events.on(Events.TAGGED_ENEMY_MOVED, ({ enemyId, x, y }: { enemyId: string; x: number; y: number }) => {
+            const r = Math.max(0, Math.min(WorldState.GRID_SIZE - 1, Math.floor((y - this.margin) / this.cellSize)));
+            const c = Math.max(0, Math.min(WorldState.GRID_SIZE - 1, Math.floor((x - this.margin) / this.cellSize)));
+            this.worldState.updateTaggedEnemyLocation(enemyId, r, c);
         });
 
         this.events.on(Events.SIGNAL_ALPHA_DEFEATED, (enemy: any) => {
@@ -1045,8 +1135,24 @@ export class MainScene extends Phaser.Scene {
     }
 
     public handlePlayerDeath(deathX: number, deathY: number) {
+        // Double-death consumes the previously unrecovered Scarf-Fragment (D14: recoverable via Heart-Stone mending)
+        if (this.fragmentPos) {
+            console.log('[MainScene] The Echo-Mind consumes the adrift Scarf-Fragment. Mend lost Scarf at the Heart-Stone.');
+        }
+
         // 1. Record fragment position at exact death coordinates
         this.fragmentPos = { x: deathX, y: deathY };
+
+        // 2. D14: Blight Surge consumes 3 frontier cells on death
+        if (typeof this.worldState?.blightSurge === 'function') {
+            this.worldState.blightSurge(GameConfig.player.deathBlightSurgeCells);
+            this.territoryDirty = true;
+            this.renderGrid();
+            this.game?.events?.emit?.(Events.TERRITORY_UPDATED);
+        }
+        if (typeof this.worldState?.getPlayerProfile === 'function' && this.player) {
+            this.syncProfileToWorldState();
+        }
 
         // 2. Spawn red Scarf Fragment with pulsing aura ring
         if (this.fragment) this.fragment.destroy();

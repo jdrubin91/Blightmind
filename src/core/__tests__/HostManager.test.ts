@@ -14,12 +14,12 @@ describe('HostManager', () => {
         expect(manager.getBlightNightEpoch(weekMs)).toBe(1);
     });
 
-    it('detects Friday evening in UTC', () => {
+    it('D12: disables Friday UTC calendar clock trigger (Blight Night is purely gameplay-driven)', () => {
         const manager = new HostManager(new WorldState());
         const fridayEveningUtc = Date.UTC(2026, 4, 8, 19, 0, 0);
         const fridayMorningUtc = Date.UTC(2026, 4, 8, 10, 0, 0);
 
-        expect(manager.shouldTriggerBlightNight(fridayEveningUtc)).toBe(true);
+        expect(manager.shouldTriggerBlightNight(fridayEveningUtc)).toBe(false);
         expect(manager.shouldTriggerBlightNight(fridayMorningUtc)).toBe(false);
     });
 

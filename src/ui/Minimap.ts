@@ -11,6 +11,7 @@ import { Owner } from '../types';
  */
 export class Minimap extends Phaser.GameObjects.Container {
     private graphics: Phaser.GameObjects.Graphics;
+    private taggedGraphics?: Phaser.GameObjects.Graphics;
     private worldState: WorldState;
     private size: number = GameConfig.ui.minimapSize;
 
@@ -24,6 +25,11 @@ export class Minimap extends Phaser.GameObjects.Container {
 
         this.graphics = scene.add.graphics({ x: -this.size / 2, y: -this.size / 2 });
         this.add(this.graphics);
+
+        if (typeof scene.add.graphics === 'function') {
+            this.taggedGraphics = scene.add.graphics({ x: -this.size / 2, y: -this.size / 2 });
+            this.add(this.taggedGraphics);
+        }
 
         this.updateMap();
         this.setScrollFactor(0);
@@ -51,6 +57,31 @@ export class Minimap extends Phaser.GameObjects.Container {
                 this.graphics.fillStyle(color, 1.0);
                 this.graphics.fillRect(c * pixelSize, r * pixelSize, pixelSize, pixelSize);
             }
+        }
+    }
+
+    /**
+     * D11: Pulses tagged enemy heat blips visibly through fog on the minimap.
+     */
+    public updateTaggedOverlay(now: number = Date.now()) {
+        if (!this.taggedGraphics) return;
+        this.taggedGraphics.clear();
+
+        const tagged = typeof this.worldState.getTaggedLocations === 'function'
+            ? this.worldState.getTaggedLocations()
+            : [];
+        if (tagged.length === 0) return;
+
+        const pixelSize = this.size / WorldState.GRID_SIZE;
+        const pulse = (Math.sin(now / 300) + 1) / 2;
+
+        for (const loc of tagged) {
+            const fade = Math.max(0.2, 1 - loc.ageMs / GameConfig.world.tagDurationMs);
+            const px = loc.c * pixelSize + pixelSize / 2;
+            const py = loc.r * pixelSize + pixelSize / 2;
+            const color = pulse > 0.5 ? 0x3fb6b0 : 0xff3355;
+            this.taggedGraphics.fillStyle(color, fade * (0.5 + 0.5 * pulse));
+            this.taggedGraphics.fillRect(px - 2, py - 2, 4, 4);
         }
     }
 }

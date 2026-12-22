@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { Stalker } from './Stalker';
 import { Player } from './Player';
+import { GameConfig } from '../config/GameConfig';
 
 /**
  * EnemyPool (Performance Optimization)
@@ -29,6 +30,16 @@ export class EnemyPool extends Phaser.Physics.Arcade.Group {
         return this.resistanceProfile;
     }
 
+    public updateResistanceProfile(profile: { [key: string]: number }): void {
+        this.resistanceProfile = profile;
+        const children = this.getChildren() as Stalker[];
+        for (const enemy of children) {
+            if (typeof enemy.setResistances === 'function') {
+                enemy.setResistances(profile);
+            }
+        }
+    }
+
     public spawn(x: number, y: number, difficultyMultiplier: number) {
         const children = this.getChildren() as Stalker[];
         const stalker = children.find(e => !e.active && !e.isAlpha) ?? null;
@@ -36,9 +47,10 @@ export class EnemyPool extends Phaser.Physics.Arcade.Group {
         if (stalker) {
             stalker.rejuvenate();
             stalker.setPosition(x, y);
+            stalker.setResistances(this.resistanceProfile);
             
             // Adjust stats based on local difficulty
-            (stalker as any).speed = 100 * difficultyMultiplier;
+            stalker.setSpeed(GameConfig.enemies.stalkerBaseSpeed * difficultyMultiplier);
             return stalker;
         }
         return null; // Pool exhausted

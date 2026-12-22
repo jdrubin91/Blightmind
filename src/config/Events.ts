@@ -14,6 +14,8 @@ export const Events = Object.freeze({
     HORDE_DEFEATED: 'horde_defeated',
     NEXUS_MASS_DEFEATED: 'nexus_mass_defeated',
     ENEMY_TAGGED: 'enemy_tagged',
+    TAGGED_ENEMY_MOVED: 'tagged_enemy_moved',
+    TAGGED_ENEMY_PULSE: 'tagged_enemy_pulse',
     PACK_CLEARED: 'pack_cleared',
 
     // Boss & Dungeons
@@ -33,6 +35,10 @@ export const Events = Object.freeze({
     HUD_PROMPT: 'hud_prompt',
     HUD_INTERACT_PROMPT: 'hud_interact_prompt',
     TERRITORY_UPDATED: 'territory_updated',
+    BLIGHT_NIGHT_WARNING: 'blight_night_warning',
+    BLIGHT_NIGHT_STARTED: 'blight_night_started',
+    BLIGHT_NIGHT_ENDED: 'blight_night_ended',
+    SCARF_MENDED: 'scarf_mended',
 
     // Noise & Stealth
     PLAYER_DODGE: 'player_dodge',

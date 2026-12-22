@@ -65,12 +65,14 @@ function buildSpiderBot(overrides: { botX?: number; botY?: number; targetX?: num
             existing: vi.fn(),
             image: vi.fn(() => shadowMock),
             circle: vi.fn(() => ({
+                setDepth: vi.fn().mockReturnThis(),
                 destroy: vi.fn()
             }))
         },
         textures: { exists: vi.fn((key: string) => key === 'shadow' || key === 'sparky' || key === 'sparky_perched') },
         physics: { add: { existing: vi.fn() } },
         events:  { emit: emitSpy },
+        game:    { events: { emit: emitSpy } },
         tweens:  { add: vi.fn() },
         time:    { delayedCall: vi.fn() }
     };
@@ -133,9 +135,9 @@ describe('SpiderBot — Cooldown (UTC timestamp)', () => {
         expect(bot.isStunReady()).toBe(true);
     });
 
-    it('base cooldown duration is 4 hours (14,400,000 ms)', () => {
+    it('D12: base cooldown duration is 12 min active play (720,000 ms)', () => {
         const { bot } = buildSpiderBot();
-        expect(bot.getCooldownDurationMs()).toBe(4 * 60 * 60 * 1000);
+        expect(bot.getCooldownDurationMs()).toBe(12 * 60 * 1000);
     });
 
     it('getCooldownRemainingMs() returns ~0 when ready', () => {
@@ -158,22 +160,53 @@ describe('SpiderBot — Cooldown (UTC timestamp)', () => {
 
 // ── Capacitor Tweak upgrade ───────────────────────────────────────────────────
 
-describe('SpiderBot — Capacitor Tweak upgrade', () => {
+describe('SpiderBot — Capacitor Tweak upgrade (D12)', () => {
 
-    it('reduces cooldown by 30 min per level', () => {
+    it('reduces cooldown from 12 min by 140s per level', () => {
         const { bot } = buildSpiderBot();
         bot.upgrades.capacitorTweak = 2;
 
-        const expected = (4 * 60 * 60 * 1000) - (2 * 30 * 60 * 1000);
+        const expected = (12 * 60 * 1000) - (2 * 140 * 1000); // 440,000ms
         expect(bot.getCooldownDurationMs()).toBe(expected);
     });
 
-    it('caps reduction at 3 levels (max 90 min off)', () => {
+    it('caps reduction at 3 levels down to 5 min (300,000 ms)', () => {
         const { bot } = buildSpiderBot();
         bot.upgrades.capacitorTweak = 99; // beyond max
 
-        const expected = (4 * 60 * 60 * 1000) - (3 * 30 * 60 * 1000);
-        expect(bot.getCooldownDurationMs()).toBe(expected);
+        expect(bot.getCooldownDurationMs()).toBe(5 * 60 * 1000);
+    });
+});
+
+// ── D11 Tagged Proximity Pulse ────────────────────────────────────────────────
+
+describe('SpiderBot — D11 Tagged Proximity Pulse (300px)', () => {
+
+    it('pulses teal/crimson with visible indicator ring and emits TAGGED_ENEMY_PULSE within 300px', () => {
+        const { bot, emitSpy } = buildSpiderBot({ botX: 100, botY: 100 });
+        const setTintSpy = vi.spyOn(bot, 'setTint');
+
+        bot.checkTaggedProximity([{ x: 350, y: 100 }], 600); // 250px <= 300px
+        expect(bot.getIsTagPulsing()).toBe(true);
+        expect(setTintSpy).toHaveBeenCalledWith(0x3fb6b0); // teal first pulse
+        expect(emitSpy).toHaveBeenCalledWith('tagged_enemy_pulse', {
+            active: true,
+            count: 1,
+            nearestDist: 250
+        });
+
+        // Second pulse alternates to crimson
+        bot.checkTaggedProximity([{ x: 350, y: 100 }], 1200);
+        expect(setTintSpy).toHaveBeenCalledWith(0xff3355);
+
+        // Enemy moves outside 300px -> stops pulsing
+        bot.checkTaggedProximity([{ x: 500, y: 100 }], 1800);
+        expect(bot.getIsTagPulsing()).toBe(false);
+        expect(emitSpy).toHaveBeenCalledWith('tagged_enemy_pulse', {
+            active: false,
+            count: 0,
+            nearestDist: null
+        });
     });
 });
 

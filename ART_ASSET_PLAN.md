@@ -199,17 +199,19 @@ assets/audio/ sfx/*.ogg music/*.ogg CREDITS.md
 Priority: **P1** = Phase 3 (moment-to-moment combat), **P2** = Phases 4–6 (world, base, dungeon, boss), **P3** = Phase 7 (UI/polish).
 Frame counts are targets. Use the §2.4 fallbacks if needed and record what shipped.
 
-### 5.1 The Weaver (player)
+### 5.1 The Weaver (player) — Style Board v2 (`ART-01` built via `tools/art/build_weaver_v2.py`, `[AWAITING FEEDBACK]`)
+4-direction mapping (`D4-rev`): crisp drawn facings `south`, `north`, `east`, mirrored `west = mirror(east)`. Diagonals in the 8-row sheet map horizontal-primary (`south-east / north-east → east`, `south-west / north-west → west`) to align with `BowOverlay` front-facing hand offsets while keeping `north` as the sole behind-body bow facing.
+
 | ✓ | Key / file | Frame | Rows × Frames | FPS | Pri | Prompt notes / strategy |
 |---|---|---|---|---|---|---|
-| ✅ | `weaver_idle` (repack existing) | 64 | 8 × 4 | 4 | P1 | Existing Breathing_Idle. Repack only. |
-| ✅ | `weaver_walk` (repack existing) | 64 | 8 × 6 | 4–12 (velocity) | P1 | Existing Walk. Repack only. Use `playReverse` for backpedal. |
-| ✅ | `weaver_dodge` | 64 | 8 × 6 | 18 | P1 | `assets/sprites/weaver/weaver_dodge.png` (8 directions tuck-and-roll with trailing red scarf ribbons). QA passed. |
-| ✅ | `weaver_hurt` | 64 | 8 × 2 | 10 | P1 | `assets/sprites/weaver/weaver_hurt.png` (8 directions impact recoil and braced recovery). QA passed. |
-| ✅ | `weaver_stumble` | 64 | 8 × 4 | 8 | P1 | `assets/sprites/weaver/weaver_stumble.png` (8 directions off-balance trip, arm flail, and recovery). QA passed. |
-| ✅ | `weaver_death` | 64 | 8 × 6 | 8 | P1 | `assets/sprites/weaver/weaver_death.png` (8 directions collapse, body ash dissolution, leaving the fallen scarf). QA passed. |
-| ✅ | `bow_overlay` | 32 | 3 × 3 | – | P1 | `assets/sprites/weaver/bow_overlay.png` White-Root recurve bow with 3 draw states. |
-| ✅ | Scarf (procedural) | – | – | – | P1 | Implemented via `this.healthScarf` graphics strip, palette `#7a1f24/#c4343a/#ff5a4f`, low-health blend to slate. |
+| ✅ | `weaver_idle` | 64 | 8 × 4 | 4 | P1 | `assets/sprites/weaver/weaver_idle.png` (Style Board v2, Palette v2 64c, breathing + flowy scarf wave). `qa_sheet.py` PASS. |
+| ✅ | `weaver_walk` | 64 | 8 × 6 | 4–12 (velocity) | P1 | `assets/sprites/weaver/weaver_walk.png` (Style Board v2, 6-frame smooth cycle derived from 4 drawn S/N/E walk/billow poses + mirrored W). `qa_sheet.py` PASS. |
+| ✅ | `weaver_dodge` | 64 | 8 × 6 | 18 | P1 | `assets/sprites/weaver/weaver_dodge.png` (Style Board v2, directional dash-lunge with cyan/ash speed smear & whipping flowy scarf). `qa_sheet.py` PASS. |
+| ✅ | `weaver_hurt` | 64 | 8 × 2 | 10 | P1 | `assets/sprites/weaver/weaver_hurt.png` (Style Board v2, knockback recoil + warm impact spark + scarf snap). `qa_sheet.py` PASS. |
+| ✅ | `weaver_stumble` | 64 | 8 × 4 | 8 | P1 | `assets/sprites/weaver/weaver_stumble.png` (Style Board v2, off-balance stagger + swaying scarf). `qa_sheet.py` PASS. |
+| ✅ | `weaver_death` | 64 | 8 × 6 | 8 | P1 | `assets/sprites/weaver/weaver_death.png` (Style Board v2, collapse into ash dissolution leaving fallen flowy crimson scarf). `qa_sheet.py --allow-fx` PASS. |
+| ✅ | `bow_overlay` | 32 | 3 × 3 | – | P1 | `assets/sprites/weaver/bow_overlay.png` (Style Board v2, Row 0=E, Row 1=NE, Row 2=N; Rest/Half/Full with glowing teal arrow). `qa_sheet.py --allow-fx` PASS. |
+| ✅ | Scarf (procedural) | – | – | – | P1 | Implemented via `this.healthScarf` graphics strip, palette `#7a1f24/#c4343a/#ff5a4f`, low-health blend to slate; 8-node spring-ribbon upgrade spec logged in `UX_ART_LOG.md` §4. |
 
 ### 5.2 Sparky (Weaver-Bot)
 | ✓ | Key / file | Frame | Layout | FPS | Pri | Prompt notes / strategy |

@@ -31,13 +31,13 @@
 
 ### M1: Overworld Completion & Audit (Phase 4 Reconciliation)
 - **Owner**: `lead-engineer` + `art-ux-director` | **Gate**: `qa-playtest-lead`
-- **Status**: `IN PROGRESS` (`TerritorySystem`, `AwarenessSystem`, `SpawnSystem`, `LootSystem`, `D11` outpost, `D12` offline drift cap & `P2-8` implemented & verified in Chrome `2026-12-18`; Phase 4.5 Map Table, `D10/D12–D15` tuning & `ART-01+` remain)
+- **Status**: `IN PROGRESS` (Phase 4.1–4.5 systems & **`D10–D15` gameplay cohesion** implemented & verified in Chrome `2026-12-21`; `ART-01` Weaver 4-dir rebuilt `[AWAITING FEEDBACK]`; game-feel juice, `ART-02..04` art & 15m overworld QA remain)
 - **Key Deliverables**:
   - [x] Audit Phases 4.1, 4.2, 4.4 (`AwarenessSystem`, `SpawnSystem`, `LootSystem`) wiring in `MainScene.ts` and reconcile `VERTICAL_SLICE_PLAN.md` checkboxes (`2026-12-18`).
   - [x] Implement `src/systems/TerritorySystem.ts` (pack-clear radius-4 reclamation, 90s Unravelling ticks + `1s` alpha pulse, Heart-Beacon protection up to 8 beacons + `D11` forward supply/free Tracking Arrow recharge, `D12` capped offline drift `<= 8` unprotected cells + zero offline Heart-Stone damage) + `TerritorySystem.test.ts` + `P2-8` piercing-arrow dedupe (`2026-12-18`, Chrome `PASS`).
-  - [ ] Complete 4.5 Map Table real-cell heat zones + Sparky 300px tagged-enemy pulse + fog/on-screen tag pulse (D11) + Watch node-type auto-loot filter toggle.
-  - [ ] Implement Predator Burst wild enemy pacing (D10), session-friendly 10–15m Panic Stun & return-to-Hollow-Haven 3–5m Blight Night prep trigger (D12/D13), and Heart-Stone scarf mending + permanent Neural Skills (D14).
-  - [ ] Remaining P2 overworld art (`blight_creep`, `fog`, `beacon`, `tunnel_mouth`, `resource_nodes`, `horde`, `signal_alpha`, `alert_icons`) + slow-drip placeholder art replacement per `D18–D21` (`ART-00` Master Palette v2 + Style Board v2 **`[APPROVED]`** `2026-12-12` with *"more flowy scarf"* note; `ART-01` Weaver 4-dir unlocked at ~25–30% of `weekly_budget_pct`).
+  - [x] Complete 4.5 Map Table real-cell heat zones + Sparky 300px tagged-enemy pulse + fog/on-screen tag pulse (D11) + Watch node-type auto-loot filter toggle (`2026-12-21`, Chrome `PASS`).
+  - [x] Implement Predator Burst wild enemy pacing (D10), session-friendly 12m→5m Panic Stun & return-to-Hollow-Haven 4m Blight Night prep trigger (D12/D13), Heart-Stone/Watch scarf mending + permanent Neural Skills + boss-room-only Panic Stun lock (D14), and telegraphed 35% Echo-Mind resistance (D15) (`2026-12-21`, Chrome `PASS`).
+  - [ ] Remaining P2 overworld art (`blight_creep`, `fog`, `beacon`, `tunnel_mouth`, `resource_nodes`, `horde`, `signal_alpha`, `alert_icons`) + slow-drip placeholder art replacement per `D18–D21` (`ART-00` `[APPROVED]`; **`ART-01` Weaver 4-dir + `bow_overlay` + Game-Feel Spec delivered `2026-12-21` as `[AWAITING FEEDBACK]` in `UX_ART_LOG.md`**; `ART-02..04` queued next).
   - [ ] `qa-playtest-lead` 15-minute overworld browser playtest.
 
 ### M2: UI/UX, Onboarding & Mobile Touch (Phase 7)
@@ -74,11 +74,13 @@
 
 ---
 
-## Next Autopilot Safe-Lane Queue (Queued for `2026-W52` — `2026-W51` Budget Complete)
+## Next Autopilot Safe-Lane Queue (Active — `2026-W52` @ `weekly_budget_pct: 40`)
 
-> *Shipped `2026-12-18`:* **M1 `TerritorySystem.ts` (`D11` forward outpost + `D12` offline drift cap + `90s` Unravelling + `PACK_CLEARED`) & `P2-8` piercing-arrow dedupe**, plus Phase 4.1–4.4 audit (`246/246` tests, live Chrome `PASS`).
+> *Shipped `2026-12-21` (`8/40` units):* **ART-01 Weaver 4-dir + `bow_overlay` (`[AWAITING FEEDBACK]`)**, **Phase 4.5 + `D10–D15` + Watch Auto-Loot Filter (`263/263` tests, Chrome `PASS`)**, and **`docs/company/MARKETING.md` Storefront & GIF Capture Brief**.
 
-1. **[2 units | `art-ux-director`]** **ART-01: The Weaver (4-dir S/N/E + mirrored W)** with a longer, **more flowy crimson scarf** (CEO `2026-12-12` note) + 8-angle `bow_overlay` + game-feel juice tuning spec for `lead-engineer` (`D4-rev`, `D18–D21`).
-2. **[3 units | `lead-engineer` + `qa-playtest-lead`]** Wire Phase 4.5 Map Table real-cell heat zones + Sparky 300px/fog pulse (D11) + Watch auto-loot filter, plus CEO gameplay-cohesion updates (D10 Predator Burst, D12 10–15m active Panic Stun & remove Friday UTC clock, D13 return-to-Hollow-Haven 3–5m Blight Night prep timer, D14 scarf mending + permanent Neural Skills + `blightSurge()`, D15 telegraphed adaptive resistance).
-3. **[2 units | `marketing-storefront`]** Finalize GitHub Pages + itch.io vertical-slice storefront copy and 5-shot GIF capture brief in `docs/company/MARKETING.md` (locked per D7/INBOX-002).
-4. **[2 units | `art-ux-director`]** **ART-02: Sparky & Companion FX (4-dir)** (`idle`, `scuttle`, `zap`, `loot`, `perched-on-back`, `panic_ring`) with `[AWAITING FEEDBACK]` Visual Proof Card (`D18–D21`).
+1. **[2 units | `art-ux-director`]** **ART-02: Sparky & Companion FX (4-dir)** (`idle`, `scuttle`, `zap`, `loot`, `perched-on-back`, `panic_ring` clean zero-fringe glass dome) with `[AWAITING FEEDBACK]` Visual Proof Card (`D18–D21`), plus any CEO `ART-01` revisions.
+2. **[2 units | `lead-engineer`]** **M1 Game-Feel Juice & Polish (`UX_ART_LOG.md §4` + `P2-9`/`P2-1`)**: implement `30–50ms` hit-stop, `60ms` white hit-flash across all enemies/boss, directional knockback, dodge/bow squash & stretch, 8-node spring-ribbon flowy `healthScarf`, and fix `WeaversWatch` button overlaps (`P2-9`) + `LootSystem`/`Stalker` event literals.
+3. **[2 units | `qa-playtest-lead`]** **M1 15-Minute Overworld Browser Playtest** (stealth, Predator Burst, Noisemaker + Glass-Spikes lure, pack clear, Sparky looting, Heart-Beacon vs 90s Unravelling, Dusk Threat -> Blight Night prep).
+4. **[2 units | `art-ux-director`]** **ART-03: Core Overworld Enemies (4-dir)** (`sootwalker`, distinct-crown `alpha`, `alert_icons`, `arrows`, `impacts`, `tag_marker`, `particles`, `shadow`) (`D4-rev`, `D18–D21`).
+5. **[2 units | `art-ux-director`]** **ART-04: Overworld Territory & Props (Phase 4)** (`blight_creep` 40×40 autotile, `fog` 40×40 soft edges, `beacon`, `tunnel_mouth`, `resource_nodes`, `traps`, `pickups`, `scarf_fragment`).
+6. **[3 units | `lead-engineer` + `art-ux-director`]** **M2 Kickoff — Phase 7 Typography (`Pixelify Sans` OFL) & Diegetic Brass `HudScene` / `WeaversWatch` 5-Tab Redesign (`D22`)**.

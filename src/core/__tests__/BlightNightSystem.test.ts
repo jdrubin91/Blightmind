@@ -319,4 +319,48 @@ describe('BlightNightSystem (Phase 5)', () => {
             DebugFlags.setDebugOverride(null);
         }
     });
+
+    it('D13: post-Artery Dusk Threat waits until Weaver returns near Hollow Haven, then starts 4m prep countdown', () => {
+        const system = new BlightNightSystem(
+            mockScene,
+            worldState,
+            mockPlayer,
+            mockHeartStone,
+            mockLootSystem,
+            mockFortifications
+        );
+
+        // Purifying 1st Artery sets pendingBlightNight = true
+        const { allPurified } = worldState.purifyArtery(55, 55, 6);
+        expect(allPurified).toBe(false);
+        expect(worldState.isBlightNightPending()).toBe(true);
+
+        // Weaver is far away from Hollow Haven [2080, 2080] -> stays in Dusk Threat, countdown NOT started
+        mockPlayer.x = 400;
+        mockPlayer.y = 400;
+        system.update(1000, 16);
+        expect(system.getIsWarning()).toBe(false);
+        expect(system.getIsActive()).toBe(false);
+        expect(mockScene.game.events.emit).toHaveBeenCalledWith(
+            Events.BLIGHT_NIGHT_WARNING,
+            expect.objectContaining({ pending: true })
+        );
+
+        // Weaver returns within havenTriggerRadiusPx (240px) of Hollow Haven -> 4 min (240_000ms) prep countdown starts
+        mockPlayer.x = 2080 + 100;
+        mockPlayer.y = 2080;
+        system.update(2000, 16);
+        expect(system.getIsWarning()).toBe(true);
+        expect(system.getWarningTimeRemainingMs()).toBe(240_000);
+        expect(mockScene.game.events.emit).toHaveBeenCalledWith(
+            Events.BLIGHT_NIGHT_WARNING,
+            expect.objectContaining({ active: true, remainingMs: 240_000 })
+        );
+
+        // Advance full 4 min prep -> Blight Night starts and clears pending flag
+        system.update(242_000, 240_000);
+        expect(system.getIsWarning()).toBe(false);
+        expect(system.getIsActive()).toBe(true);
+        expect(worldState.isBlightNightPending()).toBe(false);
+    });
 });

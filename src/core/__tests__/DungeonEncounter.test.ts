@@ -484,4 +484,26 @@ describe('DungeonEncounter Integration (Phase 6.2 - 6.8)', () => {
         expect(worldState.isPurified(tunnels[2].r, tunnels[2].c)).toBe(true);
         expect(scene.scene.start).toHaveBeenCalledWith('EndingScene', { worldState });
     });
+
+    it('D14: Sparky Panic Stun stays active in dungeon pack rooms and is disabled ONLY inside StrainHeartBoss arena', () => {
+        scene.init({ artery: { r: 55, c: 55 } });
+        scene.create();
+
+        // Entry room: Panic Stun active
+        expect(scene.spiderBot.isBossEncounterActive).toBe(false);
+
+        // Pack Room 1: Panic Stun STILL active
+        const pack1 = scene.getLayout().rooms.find((r: any) => r.id === 'room_pack_1');
+        scene.player.x = pack1.center.x;
+        scene.player.y = pack1.center.y;
+        scene['checkRoomTriggers']();
+        expect(scene.spiderBot.isBossEncounterActive).toBe(false);
+
+        // Boss Arena: Panic Stun disabled strictly upon entering boss_arena
+        const bossRoom = scene.getLayout().rooms.find((r: any) => r.type === 'boss_arena');
+        scene.player.x = bossRoom.center.x;
+        scene.player.y = bossRoom.center.y;
+        scene['checkRoomTriggers']();
+        expect(scene.spiderBot.isBossEncounterActive).toBe(true);
+    });
 });

@@ -162,4 +162,29 @@ describe('LootSystem (Phase 4.4)', () => {
         expect(node.charges).toBe(3);
         expect(node.depletedAt).toBe(0);
     });
+
+    it('Phase 4.4: idle auto-loot (<= 150px) respects WorldState autoLootFilter toggles', () => {
+        const nodes = lootSystem.getResourceNodes();
+        const targetNode = nodes[0];
+
+        // Disable the target node's type in filter and place Weaver within 150px
+        ws.setAutoLootFilterEnabled(targetNode.type, false);
+        // Also disable any other nearby nodes of other types so we isolate targetNode
+        for (const n of nodes) {
+            if (n !== targetNode && Math.hypot(n.x - targetNode.x, n.y - targetNode.y) < 160) {
+                ws.setAutoLootFilterEnabled(n.type, false);
+            }
+        }
+        player.x = targetNode.x + 20;
+        player.y = targetNode.y;
+
+        lootSystem.update(0, 16);
+        expect(spiderBot.isLooting).toBe(false);
+
+        // Re-enable targetNode's type -> Sparky automatically detaches to loot it
+        ws.setAutoLootFilterEnabled(targetNode.type, true);
+        lootSystem.update(16, 16);
+        expect(spiderBot.isLooting).toBe(true);
+        expect(spiderBot.lootingTarget).toEqual({ x: targetNode.x, y: targetNode.y });
+    });
 });

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GameConfig } from '../config/GameConfig';
+import { Events } from '../config/Events';
 
 export type StalkerMutator = 'hardenedBark' | 'shadowStep';
 export type EnemyAwarenessState = 'roam' | 'suspicious' | 'hunt' | 'return';
@@ -16,22 +17,28 @@ export type EnemyAwarenessState = 'roam' | 'suspicious' | 'hunt' | 'return';
 export class Stalker extends Phaser.Physics.Arcade.Sprite {
     protected target: Phaser.GameObjects.Sprite;
     private resistances: { [key: string]: number } = {};
-    protected health: number = 30; // 2-3 hits to kill
+    protected health: number = GameConfig.enemies.stalkerBaseHealth; // 2-3 hits to kill
     private lastAttackTime: number = 0;
-    protected speed: number = 80;
+    protected speed: number = GameConfig.enemies.stalkerBaseSpeed;
 
     private isStunned: boolean = false;
     public isTactical: boolean = true;
     public isAlpha: boolean = false;
+    public isAlphaLed: boolean = false;
     public engagementSlot: number | null = null;
     protected mutatorAbilities: Set<StalkerMutator> = new Set();
     protected hitBuffer: number = 0;
     private speedMultiplier: number = 1;
     private luredTo: { x: number; y: number; until: number } | null = null;
+    private burstActiveUntil: number = 0;
+    private nextBurstAvailableAt: number = 0;
+    private alphaBrokenCooldownPending: boolean = false;
+    private lastResistedHit: { type: string; resistance: number; timestamp: number } | null = null;
 
     public id: string;
     public isTagged: boolean = false;
     private tagMarker: Phaser.GameObjects.Arc | null = null;
+    private tagPingRing: Phaser.GameObjects.Arc | null = null;
     private shadow?: Phaser.GameObjects.Image;
 
     // Awareness & Stealth State (Phase 4.1)
@@ -94,12 +101,31 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
                 this.tagMarker = null;
             } else {
                 this.tagMarker.setPosition(this.x, this.y - 20);
+                if (typeof (this.tagMarker as any).setScale === 'function') {
+                    const pulseScale = 0.85 + 0.35 * ((Math.sin(time / 220) + 1) / 2);
+                    (this.tagMarker as any).setScale(pulseScale);
+                }
+            }
+        }
+        if (this.tagPingRing) {
+            if (!this.active) {
+                this.tagPingRing.destroy();
+                this.tagPingRing = null;
+            } else {
+                this.tagPingRing.setPosition(this.x, this.y);
+                const pingPhase = (time % 1200) / 1200;
+                if (typeof (this.tagPingRing as any).setScale === 'function') {
+                    (this.tagPingRing as any).setScale(0.6 + pingPhase * 1.1);
+                }
+                if (typeof (this.tagPingRing as any).setAlpha === 'function') {
+                    (this.tagPingRing as any).setAlpha(0.75 * (1 - pingPhase));
+                }
             }
         }
 
-        if (this.isTagged && this.active && time > this.nextTagReportTime) {
-            this.nextTagReportTime = time + 1000;
-            this.scene.events?.emit('tagged_enemy_moved', {
+        if (this.isTagged && this.active && time >= this.nextTagReportTime) {
+            this.nextTagReportTime = time + GameConfig.world.tagReportIntervalMs;
+            this.scene.events?.emit(Events.TAGGED_ENEMY_MOVED, {
                 enemyId: this.id,
                 x: this.x,
                 y: this.y
@@ -221,14 +247,14 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
         const angle = Phaser.Math.Angle.Between(this.x, this.y, targetX, targetY);
         const flankShift = Math.sin(time / 500) * 0.4; // Subtle lateral shift
 
-        const vx = Math.cos(angle + flankShift) * this.getEffectiveSpeed();
-        const vy = Math.sin(angle + flankShift) * this.getEffectiveSpeed();
+        const vx = Math.cos(angle + flankShift) * this.getEffectiveSpeed(time);
+        const vy = Math.sin(angle + flankShift) * this.getEffectiveSpeed(time);
 
         this.setVelocity(vx, vy);
 
         // Attack if close enough to REAL player position
         if (Phaser.Math.Distance.Between(this.x, this.y, this.target.x, this.target.y) < 45) {
-            if (time - this.lastAttackTime > 1500) {
+            if (time - this.lastAttackTime > GameConfig.enemies.stalkerAttackCooldownMs) {
                 this.performAttack();
                 this.lastAttackTime = time;
             }
@@ -238,10 +264,11 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
     private simpleChase(time: number) {
         const activeTarget = this.getMovementTarget(time);
         const angle = Phaser.Math.Angle.Between(this.x, this.y, activeTarget.x, activeTarget.y);
-        this.setVelocity(Math.cos(angle) * this.getEffectiveSpeed(), Math.sin(angle) * this.getEffectiveSpeed());
+        const speed = this.getEffectiveSpeed(time);
+        this.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
 
         if (!this.isLured(time) && Phaser.Math.Distance.Between(this.x, this.y, this.target.x, this.target.y) < 45) {
-            if (time - this.lastAttackTime > 1500) {
+            if (time - this.lastAttackTime > GameConfig.enemies.stalkerAttackCooldownMs) {
                 this.performAttack();
                 this.lastAttackTime = time;
             }
@@ -250,7 +277,8 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
 
     private moveTowardPoint(x: number, y: number, time: number) {
         const angle = Phaser.Math.Angle.Between(this.x, this.y, x, y);
-        this.setVelocity(Math.cos(angle) * this.getEffectiveSpeed(), Math.sin(angle) * this.getEffectiveSpeed());
+        const speed = this.getEffectiveSpeed(time);
+        this.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
 
         if (this.isLured(time) && Phaser.Math.Distance.Between(this.x, this.y, x, y) < 12) {
             this.setVelocity(0, 0);
@@ -271,18 +299,24 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
 
     private performAttack() {
         if (!this.scene) return;
-        this.scene.events.emit('stalker_attack', this);
+        this.scene.events.emit(Events.STALKER_ATTACK, this);
     }
 
     public tag() {
         if (this.isTagged) return;
         this.isTagged = true;
         if (this.scene.textures?.exists('tag_marker') && typeof this.scene.add?.image === 'function') {
-            this.tagMarker = (this.scene.add.image(this.x, this.y - 20, 'tag_marker') as any).setDepth(this.depth + 1);
+            this.tagMarker = (this.scene.add.image(this.x, this.y - 20, 'tag_marker') as any).setDepth(900);
         } else if (this.scene.add && typeof this.scene.add.circle === 'function') {
-            this.tagMarker = this.scene.add.circle(this.x, this.y - 20, 4, 0x88ffff).setDepth(this.depth + 1);
+            this.tagMarker = this.scene.add.circle(this.x, this.y - 20, 4, 0x88ffff).setDepth(900);
         }
-        this.scene.events?.emit('enemy_tagged', { enemyId: this.id, x: this.x, y: this.y });
+        if (this.scene.add && typeof this.scene.add.circle === 'function') {
+            this.tagPingRing = this.scene.add.circle(this.x, this.y, 14, 0x3fb6b0, 0.5).setDepth(899);
+            if (typeof (this.tagPingRing as any).setStrokeStyle === 'function') {
+                (this.tagPingRing as any).setStrokeStyle(2, 0xff3355, 0.85);
+            }
+        }
+        this.scene.events?.emit(Events.ENEMY_TAGGED, { enemyId: this.id, x: this.x, y: this.y });
     }
 
     public takeDamage(amount: number, type: string) {
@@ -298,14 +332,31 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
         const effectiveAmount = this.isTagged ? amount * GameConfig.bow.taggedDamageMultiplier : amount;
         const res = this.resistances[type] || 0;
         const finalDmg = effectiveAmount * (1 - res);
+        const isResistedHit = res >= GameConfig.telemetry.resistanceSheenThreshold;
+
+        if (isResistedHit) {
+            this.lastResistedHit = { type, resistance: res, timestamp: Date.now() };
+        }
 
         this.health -= finalDmg;
         if (typeof (this as any).setTintFill === 'function') {
             (this as any).setTintFill(0xffffff);
             this.scene.time?.delayedCall(60, () => {
-                if (this.active) {
+                if (!this.active) return;
+                if (isResistedHit && typeof this.setTint === 'function') {
+                    // D15: Subtle violet/magenta resistance sheen when struck by adapted damage type
+                    this.setTint(0xc95ad6);
+                    this.scene.time?.delayedCall(180, () => {
+                        if (this.active) this.applyBaseTint();
+                    });
+                } else {
                     this.applyBaseTint();
                 }
+            });
+        } else if (isResistedHit && typeof this.setTint === 'function') {
+            this.setTint(0xc95ad6);
+            this.scene.time?.delayedCall(180, () => {
+                if (this.active) this.applyBaseTint();
             });
         }
 
@@ -323,6 +374,10 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
             this.tagMarker.destroy();
             this.tagMarker = null;
         }
+        if (this.tagPingRing) {
+            this.tagPingRing.destroy();
+            this.tagPingRing = null;
+        }
         if (this.shadow) {
             this.shadow.destroy();
             this.shadow = undefined;
@@ -331,7 +386,7 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
             this.alertText.destroy();
             this.alertText = null;
         }
-        this.scene.events?.emit('stalker_defeated', this);
+        this.scene.events?.emit(Events.STALKER_DEFEATED, this);
         this.setActive(false);
         this.setVisible(false);
         if (this.body) (this.body as Phaser.Physics.Arcade.Body).setEnable(false);
@@ -392,7 +447,7 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
             this.roamAngle = Phaser.Math.Angle.Between(this.x, this.y, this.homePosition.x, this.homePosition.y);
         }
 
-        const roamSpeed = this.getEffectiveSpeed() * 0.35;
+        const roamSpeed = this.getRoamSpeed();
         this.setVelocity(Math.cos(this.roamAngle) * roamSpeed, Math.sin(this.roamAngle) * roamSpeed);
     }
 
@@ -410,7 +465,7 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
         const dist = Phaser.Math.Distance.Between(this.x, this.y, this.investigatePoint.x, this.investigatePoint.y);
         if (dist > 16) {
             const angle = Phaser.Math.Angle.Between(this.x, this.y, this.investigatePoint.x, this.investigatePoint.y);
-            const speed = this.getEffectiveSpeed() * 0.7;
+            const speed = this.getRoamSpeed();
             this.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
         } else {
             this.setVelocity(0, 0);
@@ -429,7 +484,7 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
         const dist = Phaser.Math.Distance.Between(this.x, this.y, this.homePosition.x, this.homePosition.y);
         if (dist > 20) {
             const angle = Phaser.Math.Angle.Between(this.x, this.y, this.homePosition.x, this.homePosition.y);
-            const speed = this.getEffectiveSpeed() * 0.5;
+            const speed = this.getRoamSpeed() * 0.8;
             this.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
         } else {
             this.setVelocity(0, 0);
@@ -448,6 +503,11 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
         this.isTactical = isTactical;
         if (!isTactical) {
             this.engagementSlot = null;
+            if (this.isAlphaLed) {
+                this.alphaBrokenCooldownPending = true;
+            }
+            this.isAlphaLed = false;
+            this.burstActiveUntil = 0;
         }
     }
 
@@ -476,6 +536,22 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
 
     public applyPermanentSpeedPenalty(multiplier: number) {
         this.speedMultiplier *= Math.max(0, multiplier);
+        if (this.speedMultiplier < 1) {
+            this.burstActiveUntil = 0;
+        }
+    }
+
+    public isCrippled(): boolean {
+        return this.speedMultiplier < 1;
+    }
+
+    public getRoamSpeed(): number {
+        return this.speed * this.speedMultiplier;
+    }
+
+    public isBursting(now: number = Date.now()): boolean {
+        if (this.isCrippled() || this.awarenessState !== 'hunt') return false;
+        return this.isAlphaLed || now < this.burstActiveUntil;
     }
 
     public getSpeedMultiplier(): number {
@@ -484,6 +560,9 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
 
     public setSpeedMultiplier(val: number) {
         this.speedMultiplier = val;
+        if (this.speedMultiplier < 1) {
+            this.burstActiveUntil = 0;
+        }
     }
 
     public lureTo(x: number, y: number, durationMs: number, now: number = Date.now()) {
@@ -503,7 +582,36 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
         return true;
     }
 
-    public getEffectiveSpeed(): number {
+    public getEffectiveSpeed(now?: number): number {
+        if (this.isCrippled()) {
+            return this.speed * this.speedMultiplier;
+        }
+
+        if (this.awarenessState === 'hunt') {
+            if (this.isAlphaLed) {
+                this.alphaBrokenCooldownPending = false;
+                return GameConfig.enemies.stalkerBurstSpeed * this.speedMultiplier;
+            }
+            if (now !== undefined) {
+                if (this.alphaBrokenCooldownPending) {
+                    this.alphaBrokenCooldownPending = false;
+                    this.burstActiveUntil = 0;
+                    this.nextBurstAvailableAt = now + GameConfig.enemies.burstCooldownMs;
+                    return this.speed * this.speedMultiplier;
+                }
+                if (now < this.burstActiveUntil) {
+                    return GameConfig.enemies.stalkerBurstSpeed * this.speedMultiplier;
+                }
+                if (now >= this.nextBurstAvailableAt) {
+                    this.burstActiveUntil = now + GameConfig.enemies.burstDurationMs;
+                    this.nextBurstAvailableAt = this.burstActiveUntil + GameConfig.enemies.burstCooldownMs;
+                    return GameConfig.enemies.stalkerBurstSpeed * this.speedMultiplier;
+                }
+            } else if (this.burstActiveUntil > 0 && Date.now() < this.burstActiveUntil) {
+                return GameConfig.enemies.stalkerBurstSpeed * this.speedMultiplier;
+            }
+        }
+
         return this.speed * this.speedMultiplier;
     }
 
@@ -515,17 +623,33 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
     }
 
     public rejuvenate() {
-        this.health = 30;
+        this.health = GameConfig.enemies.stalkerBaseHealth;
+        this.speed = GameConfig.enemies.stalkerBaseSpeed;
         this.setActive(true);
         this.setVisible(true);
         if (this.body) (this.body as Phaser.Physics.Arcade.Body).setEnable(true);
         this.isStunned = false;
         this.isTactical = true;
+        this.isAlphaLed = false;
         this.engagementSlot = null;
         this.mutatorAbilities.clear();
         this.hitBuffer = 0;
         this.speedMultiplier = 1;
         this.luredTo = null;
+        this.burstActiveUntil = 0;
+        this.nextBurstAvailableAt = 0;
+        this.alphaBrokenCooldownPending = false;
+        this.lastResistedHit = null;
+        this.isTagged = false;
+        this.nextTagReportTime = 0;
+        if (this.tagMarker) {
+            this.tagMarker.destroy();
+            this.tagMarker = null;
+        }
+        if (this.tagPingRing) {
+            this.tagPingRing.destroy();
+            this.tagPingRing = null;
+        }
         this.awarenessState = 'roam';
         this.investigatePoint = null;
         this.lostTargetAt = 0;
@@ -551,6 +675,10 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
             this.tagMarker.destroy();
             this.tagMarker = null;
         }
+        if (this.tagPingRing) {
+            this.tagPingRing.destroy();
+            this.tagPingRing = null;
+        }
         if (this.alertText) {
             this.alertText.destroy();
             this.alertText = null;
@@ -559,4 +687,6 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
     }
 
     public getResistances() { return this.resistances; }
+    public setResistances(resistances: { [key: string]: number }) { this.resistances = resistances; }
+    public getLastResistedHit() { return this.lastResistedHit; }
 }

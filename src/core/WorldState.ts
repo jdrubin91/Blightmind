@@ -37,6 +37,11 @@ export function createDefaultPlayerProfile(): PlayerProfile {
             deaths: 0,
             tunnelsPurified: 0,
             playTimeMs: 0
+        },
+        autoLootFilter: {
+            scrap: true,
+            wood: true,
+            rubble: true
         }
     };
 }
@@ -86,8 +91,8 @@ export class WorldState {
 
     /** UTC timestamp (ms) of when each tag was applied. Used for expiry (10 min). */
     private tagTimestamps: Map<string, number> = new Map();
-    private tagLocations: Map<string, { r: number; c: number; updatedAt: number }> = new Map();
-    private static readonly TAG_EXPIRY_MS = 10 * 60 * 1000; // 10 minutes
+    private tagLocations: Map<string, { r: number; c: number; timestamp: number; updatedAt: number }> = new Map();
+    private pendingBlightNight: boolean = false;
 
     // ── V1.2: World Age (Blight Night Scaling) ────────────────────────────────
     /**
@@ -298,6 +303,7 @@ export class WorldState {
         this.taggedEnemyIds.clear();
         this.tagTimestamps.clear();
         this.tagLocations.clear();
+        this.pendingBlightNight = false;
         this.worldAgeMs = 0;
         this.worldSeed = worldSeed ?? (Math.floor(Math.random() * 1000000) + 1);
         this.playerProfile = createDefaultPlayerProfile();
@@ -509,8 +515,19 @@ export class WorldState {
         const totalTunnels = Math.max(3, this.tunnels.length);
         const currentPurified = this.playerProfile?.stats.tunnelsPurified || 1;
         const allPurified = currentPurified >= totalTunnels;
+        if (!allPurified) {
+            this.pendingBlightNight = true;
+        }
         console.log(`[WorldState] Deep Artery Purification active at [${r}:${c}] (Radius: ${radius}). Purified: ${currentPurified}/${totalTunnels}`);
         return { allPurified };
+    }
+
+    public isBlightNightPending(): boolean {
+        return this.pendingBlightNight;
+    }
+
+    public setBlightNightPending(pending: boolean): void {
+        this.pendingBlightNight = pending;
     }
 
     public purifyNexus(r: number, c: number) {
@@ -592,16 +609,50 @@ export class WorldState {
 
     // ─── Blight Surge ────────────────────────────────────────────────────────
 
-    public blightSurge() {
-        const humanCells: TerritoryCell[] = [];
-        for (let r = 0; r < WorldState.GRID_SIZE; r++) {
-            for (let c = 0; c < WorldState.GRID_SIZE; c++) {
-                if (this.grid[r][c].owner === Owner.HUMAN) humanCells.push(this.grid[r][c]);
+    public blightSurge(count: number = GameConfig.player.deathBlightSurgeCells) {
+        // D14: Prefer unprotected HUMAN frontier cells, then unprotected HUMAN cells, then any HUMAN fallback
+        const frontier = this.getUnprotectedHumanFrontier();
+        const picked = new Set<TerritoryCell>();
+
+        for (let i = 0; i < count && frontier.length > 0; i++) {
+            const idx = Math.floor(Math.random() * frontier.length);
+            const cell = frontier.splice(idx, 1)[0];
+            picked.add(cell);
+        }
+
+        if (picked.size < count) {
+            const unprotectedHuman: TerritoryCell[] = [];
+            for (let r = 0; r < WorldState.GRID_SIZE; r++) {
+                for (let c = 0; c < WorldState.GRID_SIZE; c++) {
+                    const cell = this.grid[r][c];
+                    if (cell.owner === Owner.HUMAN && !picked.has(cell) && !this.isCellProtected(r, c)) {
+                        unprotectedHuman.push(cell);
+                    }
+                }
+            }
+            while (picked.size < count && unprotectedHuman.length > 0) {
+                const idx = Math.floor(Math.random() * unprotectedHuman.length);
+                picked.add(unprotectedHuman.splice(idx, 1)[0]);
             }
         }
-        for (let i = 0; i < 3 && humanCells.length > 0; i++) {
-            const idx = Math.floor(Math.random() * humanCells.length);
-            const cell = humanCells.splice(idx, 1)[0];
+
+        if (picked.size < count) {
+            const anyHuman: TerritoryCell[] = [];
+            for (let r = 0; r < WorldState.GRID_SIZE; r++) {
+                for (let c = 0; c < WorldState.GRID_SIZE; c++) {
+                    const cell = this.grid[r][c];
+                    if (cell.owner === Owner.HUMAN && !picked.has(cell)) {
+                        anyHuman.push(cell);
+                    }
+                }
+            }
+            while (picked.size < count && anyHuman.length > 0) {
+                const idx = Math.floor(Math.random() * anyHuman.length);
+                picked.add(anyHuman.splice(idx, 1)[0]);
+            }
+        }
+
+        for (const cell of picked) {
             cell.owner = Owner.BLIGHT;
             console.log(`[WorldState] Blight Surge: Sector [${cell.row}:${cell.col}] has been consumed!`);
         }
@@ -712,25 +763,29 @@ export class WorldState {
         this.taggedEnemyIds.add(enemyId);
         this.tagTimestamps.set(enemyId, now);
         if (r !== undefined && c !== undefined) {
-            this.tagLocations.set(enemyId, { r, c, updatedAt: now });
+            this.tagLocations.set(enemyId, { r, c, timestamp: now, updatedAt: now });
         }
     }
 
     public updateTaggedEnemyLocation(enemyId: string, r: number, c: number) {
         if (this.taggedEnemyIds.has(enemyId)) {
             const now = Date.now();
-            this.tagLocations.set(enemyId, { r, c, updatedAt: now });
+            const existing = this.tagLocations.get(enemyId);
+            const tagTime = this.tagTimestamps.get(enemyId) ?? existing?.timestamp ?? now;
+            this.tagLocations.set(enemyId, { r, c, timestamp: tagTime, updatedAt: now });
         }
     }
 
-    public getTaggedLocations(): { id: string; r: number; c: number; ageMs: number }[] {
+    public getTaggedLocations(): { id: string; r: number; c: number; timestamp: number; ageMs: number }[] {
         const now = Date.now();
-        const results: { id: string; r: number; c: number; ageMs: number }[] = [];
+        const expiryMs = GameConfig.world.tagDurationMs;
+        const results: { id: string; r: number; c: number; timestamp: number; ageMs: number }[] = [];
         for (const [id, loc] of this.tagLocations.entries()) {
             if (!this.taggedEnemyIds.has(id)) continue;
-            const ageMs = now - loc.updatedAt;
-            if (ageMs <= WorldState.TAG_EXPIRY_MS) {
-                results.push({ id, r: loc.r, c: loc.c, ageMs });
+            const tagTime = this.tagTimestamps.get(id) ?? loc.timestamp;
+            const ageMs = Math.max(0, now - tagTime);
+            if (ageMs <= expiryMs) {
+                results.push({ id, r: loc.r, c: loc.c, timestamp: tagTime, ageMs });
             }
         }
         return results;
@@ -747,13 +802,14 @@ export class WorldState {
     }
 
     /**
-     * Removes tags older than TAG_EXPIRY_MS (10 minutes).
+     * Removes tags older than GameConfig.world.tagDurationMs (10 minutes).
      * Should be called periodically by the scene (e.g., once per minute).
      */
     public pruneExpiredTags() {
         const now = Date.now();
+        const expiryMs = GameConfig.world.tagDurationMs;
         for (const [id, time] of this.tagTimestamps.entries()) {
-            if (now - time > WorldState.TAG_EXPIRY_MS) {
+            if (now - time > expiryMs) {
                 this.taggedEnemyIds.delete(id);
                 this.tagTimestamps.delete(id);
                 this.tagLocations.delete(id);
@@ -813,9 +869,40 @@ export class WorldState {
     public setLastSaved(timestamp: number) { this.lastSaved = timestamp; }
     public getLastSaved(): number { return this.lastSaved; }
 
+    public getAutoLootFilter(): { scrap: boolean; wood: boolean; rubble: boolean } {
+        return {
+            scrap: true,
+            wood: true,
+            rubble: true,
+            ...(this.playerProfile?.autoLootFilter ?? {})
+        };
+    }
+
+    public setAutoLootFilterEnabled(type: 'scrap' | 'wood' | 'rubble', enabled: boolean): void {
+        if (!this.playerProfile) {
+            this.playerProfile = createDefaultPlayerProfile();
+        }
+        this.playerProfile.autoLootFilter = {
+            ...this.getAutoLootFilter(),
+            [type]: enabled
+        };
+    }
+
+    public toggleAutoLootFilter(type: 'scrap' | 'wood' | 'rubble'): boolean {
+        const next = !this.getAutoLootFilter()[type];
+        this.setAutoLootFilterEnabled(type, next);
+        return next;
+    }
+
     // ─── Serialize / Deserialize (Gun.js CRDT sync) ───────────────────────────
 
     public serialize(): WorldStateData {
+        const taggedLocations = Array.from(this.tagLocations.entries()).map(([id, loc]) => ({
+            id,
+            r: loc.r,
+            c: loc.c,
+            timestamp: this.tagTimestamps.get(id) ?? loc.timestamp
+        }));
         return {
             grid:                this.grid,
             lastSaved:           this.lastSaved,
@@ -829,11 +916,13 @@ export class WorldState {
             isHeartStoneFallen:  this.isHeartStoneFallen,
             totalBlightPopulation: this.totalBlightPopulation,
             taggedEnemyIds:      Array.from(this.taggedEnemyIds),
+            taggedLocations,
             worldAgeMs:          this.worldAgeMs,
             playerProfile:       this.playerProfile ?? undefined,
             worldSeed:           this.worldSeed,
             packs:               this.packs,
-            arteryProgress:      this.arteryProgress
+            arteryProgress:      this.arteryProgress,
+            pendingBlightNight:  this.pendingBlightNight
         };
     }
 
@@ -855,6 +944,7 @@ export class WorldState {
         this.isHeartStoneFallen    = data.isHeartStoneFallen    ?? false;
         this.worldAgeMs            = data.worldAgeMs            ?? 0;
         this.worldSeed             = data.worldSeed             ?? (Math.floor(Math.random() * 1000000) + 1);
+        this.pendingBlightNight    = Boolean(data.pendingBlightNight ?? false);
 
         if (data.packs && Array.isArray(data.packs)) {
             this.packs = data.packs;
@@ -884,14 +974,34 @@ export class WorldState {
                 stats: {
                     ...defProfile.stats,
                     ...(data.playerProfile.stats ?? {})
+                },
+                autoLootFilter: {
+                    ...defProfile.autoLootFilter!,
+                    ...(data.playerProfile.autoLootFilter ?? {})
                 }
             };
         } else {
             this.playerProfile = defProfile;
         }
 
-        // Re-hydrate Set from serialized array
+        // Re-hydrate Set and tagged locations from serialized arrays
         this.taggedEnemyIds = new Set(data.taggedEnemyIds || []);
-        this.tagTimestamps  = new Map(); // timestamps not persisted — tags re-expire naturally
+        this.tagTimestamps  = new Map();
+        this.tagLocations   = new Map();
+        const now = Date.now();
+        if (Array.isArray(data.taggedLocations)) {
+            for (const loc of data.taggedLocations) {
+                if (!loc || typeof loc.id !== 'string') continue;
+                const ts = typeof loc.timestamp === 'number' ? loc.timestamp : now;
+                this.taggedEnemyIds.add(loc.id);
+                this.tagTimestamps.set(loc.id, ts);
+                this.tagLocations.set(loc.id, { r: loc.r, c: loc.c, timestamp: ts, updatedAt: ts });
+            }
+        }
+        for (const id of this.taggedEnemyIds) {
+            if (!this.tagTimestamps.has(id)) {
+                this.tagTimestamps.set(id, now);
+            }
+        }
     }
 }

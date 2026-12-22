@@ -48,6 +48,7 @@ export class BlightNightSystem {
 
     private isActive = false;
     private isWarning = false;
+    private duskThreatNotified = false;
     private warningTimeRemainingMs = 0;
     private lastWarningSec = -1;
     private debugKeyHandler?: () => void;
@@ -59,7 +60,7 @@ export class BlightNightSystem {
     private signalAlphas: SignalAlpha[] = [];
     private flowField: FlowCell[][] = [];
 
-    public static readonly WARNING_DURATION_MS = 30000;
+    public static readonly WARNING_DURATION_MS = GameConfig.blightNight.prepCountdownMs;
     public static readonly WAVE_INTERVAL_MS = GameConfig.blightNight.waveIntervalMs;
     public static readonly TOTAL_WAVES = GameConfig.blightNight.waveCount;
     public static readonly HORDE_WALL_ATTACK_DAMAGE = 10;
@@ -113,23 +114,52 @@ export class BlightNightSystem {
         }
     }
 
+    public triggerDuskThreat(): void {
+        this.worldState.setBlightNightPending(true);
+        this.duskThreatNotified = true;
+        this.scene.game?.events?.emit?.(Events.BLIGHT_NIGHT_WARNING, { pending: true, active: false, remainingMs: 0 });
+        this.scene.game?.events?.emit?.(Events.HUD_PROMPT, {
+            message: 'Dusk Threat gathers. Return to Hollow Haven to prepare for Blight Night.',
+            durationMs: 4500
+        });
+    }
+
     public triggerBlightNight(forceImmediateWarning: boolean = false) {
         if (this.isActive || this.isWarning) return;
 
         if (forceImmediateWarning) {
-            this.startWarning();
+            this.startWarning(GameConfig.blightNight.debugWarningMs);
         } else {
-            this.startWarning();
+            this.startWarning(GameConfig.blightNight.prepCountdownMs);
         }
     }
 
-    public startWarning() {
-        this.isWarning = true;
-        this.warningTimeRemainingMs = BlightNightSystem.WARNING_DURATION_MS;
-        this.lastWarningSec = Math.ceil(this.warningTimeRemainingMs / 1000);
+    private formatCountdownLabel(totalSeconds: number): string {
+        if (totalSeconds >= 60) {
+            const mins = Math.floor(totalSeconds / 60);
+            const secs = totalSeconds % 60;
+            return `${mins}m ${secs.toString().padStart(2, '0')}s`;
+        }
+        return `${totalSeconds}s`;
+    }
 
-        this.scene.game?.events?.emit?.(Events.HUD_PROMPT, 'The Steady Breath wavers. Blight Night approaches in 30s...');
-        console.log('[BlightNightSystem] Blight Night pre-warning started.');
+    public startWarning(durationMs: number = GameConfig.blightNight.prepCountdownMs) {
+        this.isWarning = true;
+        this.duskThreatNotified = false;
+        this.warningTimeRemainingMs = durationMs;
+        this.lastWarningSec = Math.ceil(this.warningTimeRemainingMs / 1000);
+        const label = this.formatCountdownLabel(this.lastWarningSec);
+
+        this.scene.game?.events?.emit?.(Events.BLIGHT_NIGHT_WARNING, {
+            pending: false,
+            active: true,
+            remainingMs: this.warningTimeRemainingMs
+        });
+        this.scene.game?.events?.emit?.(Events.HUD_PROMPT, {
+            message: `Dusk Threat: Blight Night falls in ${label} — fortify Hollow Haven!`,
+            durationMs: 4000
+        });
+        console.log(`[BlightNightSystem] Blight Night prep countdown started (${label}).`);
 
         // Sky darkens
         if (this.scene.cameras?.main) {
@@ -141,10 +171,13 @@ export class BlightNightSystem {
     public startNight() {
         this.isWarning = false;
         this.isActive = true;
+        this.duskThreatNotified = false;
+        this.worldState.setBlightNightPending(false);
         this.wavesSpawned = 0;
         this.lastWaveSpawnTime = Date.now();
 
         console.log('[BlightNightSystem] Blight Night has begun! The horde advances on Hollow Haven.');
+        this.scene.game?.events?.emit?.(Events.BLIGHT_NIGHT_STARTED);
         this.scene.game?.events?.emit?.(Events.HUD_PROMPT, 'BLIGHT NIGHT: Defend the Heart-Stone!');
 
         if (this.scene.cameras?.main) {
@@ -328,16 +361,37 @@ export class BlightNightSystem {
     public update(time: number, delta: number): void {
         const now = Date.now();
 
+        // 0. D13 Gameplay-driven Dusk Threat -> starts prep countdown once Weaver returns near Hollow Haven
+        if (!this.isWarning && !this.isActive && this.worldState.isBlightNightPending()) {
+            if (!this.duskThreatNotified) {
+                this.triggerDuskThreat();
+            }
+            const baseCenterX = this.heartStone?.x ?? (this.margin + GameConfig.world.baseCenterCell * this.cellSize + this.cellSize / 2);
+            const baseCenterY = this.heartStone?.y ?? (this.margin + GameConfig.world.baseCenterCell * this.cellSize + this.cellSize / 2);
+            const distToHaven = Math.hypot(this.player.x - baseCenterX, this.player.y - baseCenterY);
+            if (distToHaven <= GameConfig.blightNight.havenTriggerRadiusPx) {
+                this.startWarning(GameConfig.blightNight.prepCountdownMs);
+                return;
+            }
+        }
+
         // 1. Pre-warning phase
         if (this.isWarning) {
             this.warningTimeRemainingMs -= delta;
             const sec = Math.max(1, Math.ceil(this.warningTimeRemainingMs / 1000));
             if (sec !== this.lastWarningSec) {
                 this.lastWarningSec = sec;
-                this.scene.game?.events?.emit?.(Events.HUD_PROMPT, {
-                    message: `Blight Night falls in ${sec}s...`,
-                    durationMs: 1200
+                this.scene.game?.events?.emit?.(Events.BLIGHT_NIGHT_WARNING, {
+                    pending: false,
+                    active: true,
+                    remainingMs: Math.max(0, this.warningTimeRemainingMs)
                 });
+                if (sec === 180 || sec === 120 || sec === 60 || sec === 30 || sec <= 10) {
+                    this.scene.game?.events?.emit?.(Events.HUD_PROMPT, {
+                        message: `Blight Night falls in ${this.formatCountdownLabel(sec)}...`,
+                        durationMs: 1400
+                    });
+                }
             }
 
             if (this.warningTimeRemainingMs <= 0) {
@@ -476,6 +530,7 @@ export class BlightNightSystem {
         const inv = this.worldState.getInventory();
         inv.threads += 100;
 
+        this.scene.game?.events?.emit?.(Events.BLIGHT_NIGHT_ENDED);
         this.scene.game?.events?.emit?.(Events.HUD_PROMPT, 'The dawn holds. Hollow Haven survives the night. (+100 Threads)');
         this.saveSystem?.save();
     }
@@ -535,6 +590,10 @@ export class BlightNightSystem {
 
     public getIsWarning(): boolean {
         return this.isWarning;
+    }
+
+    public getWarningTimeRemainingMs(): number {
+        return this.isWarning ? Math.max(0, this.warningTimeRemainingMs) : 0;
     }
 
     public getHordeEntities(): (BlightNightHorde | SignalAlpha)[] {

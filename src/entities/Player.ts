@@ -51,7 +51,7 @@ export class TrackingArrow extends Phaser.Physics.Arcade.Image {
         if (this.hasTagged) return;
         this.hasTagged = true;
 
-        this.scene.events.emit('enemy_tagged', { enemyId: enemy.name ?? enemy.id });
+        this.scene.events.emit(Events.ENEMY_TAGGED, { enemyId: enemy.name ?? enemy.id, x: enemy.x, y: enemy.y });
         console.log('[TrackingArrow] The Weaver\'s thread finds its mark. Sparky stirs.');
         this.expire();
     }
@@ -70,15 +70,14 @@ export type NeuralSkill = 'momentum' | 'silentThread';
  * Player (The Weaver Child)
  *
  * V1.2 Changes:
- *  - Added `neuralSkills` — temporary buffs (Momentum, Silent Thread).
- *    Cleared on every death.
+ *  - `neuralSkills` (Momentum, Silent Thread) are permanent Artery unlocks (D14).
  *  - Added Dodge Roll — feel-based cooldown, stumble animation on overuse
  *    (> 3 dodges within 2 s locks movement for 400 ms).
  *  - Replaced melee `performAttack()` with Bow system:
  *      • `drawHeld` tints the Weaver to show charging.
  *      • `drawRelease` fires a TrackingArrow in the facing direction.
  *  - Removed `input.attack` and `input.stun` references (both gone from InputState).
- *  - `onDeath()` now clears Neural Skills before emitting `player_death`.
+ *  - `onDeath()` preserves Neural Skills across death (D14).
  */
 export class Player extends Phaser.Physics.Arcade.Sprite {
     private combatEngine: CombatEngine;
@@ -157,7 +156,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         this.healthScarf.setDepth(this.depth - 1);
 
         if (scene.events && typeof scene.events.on === 'function') {
-            scene.events.on('panic_stun_speed_buff', () => {
+            scene.events.on(Events.PANIC_STUN_SPEED_BUFF, () => {
                 this.applySpeedBuff();
             });
         }
@@ -629,11 +628,13 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         this.isRolling = false;
         this.isStumbling = false;
 
-        // CRITICAL: Neural Skills are lost on every death (V1.2 spec)
-        this.neuralSkills.clear();
+        // D14: Neural Skills earned from Arteries are permanent unlocks across deaths
 
         console.log('[Player] The Weaver has fallen. Blight Surge incoming!');
-        this.currentMaxHealth = Math.max(30, this.currentMaxHealth - 20);
+        this.currentMaxHealth = Math.max(
+            GameConfig.player.minMaxHealth,
+            this.currentMaxHealth - GameConfig.player.deathMaxHealthPenalty
+        );
         this.health = 0;
         this.setVelocity(0, 0);
         this.bowOverlay?.setVisible(false);
@@ -647,7 +648,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
             }
         }
 
-        this.scene.events.emit('player_death', { x: this.x, y: this.y });
+        this.scene.events.emit(Events.PLAYER_DEATH, { x: this.x, y: this.y });
 
         if (this.scene?.time && typeof this.scene.time.delayedCall === 'function') {
             this.scene.time.delayedCall(750, () => {
@@ -679,7 +680,13 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
             this.anims.play(`player_idle_south`, true);
         }
         if (this.body) {
-            (this.body as Phaser.Physics.Arcade.Body).velocity.set(0, 0);
+            const vel = (this.body as Phaser.Physics.Arcade.Body).velocity as any;
+            if (vel && typeof vel.set === 'function') {
+                vel.set(0, 0);
+            } else if (vel) {
+                vel.x = 0;
+                vel.y = 0;
+            }
         }
         console.log(`[Player] Weaver Child revived at the Heart-Stone. Scarf health: ${this.health}/${this.currentMaxHealth}`);
     }
@@ -714,6 +721,21 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         this.currentMaxHealth = this.maxHealth;
         this.health = this.maxHealth;
         console.log(`[Player] Scarf expanded by ${amount}. Total Max Health: ${this.maxHealth}`);
+    }
+
+    /**
+     * D14: Mends lost max Scarf (e.g., after a double-death consumes a Scarf-Fragment)
+     * at the Heart-Stone in Hollow Haven without exceeding permanent maxHealth.
+     */
+    public mendMaxScarf(amount: number = GameConfig.player.scarfMendAmount): number {
+        const before = this.currentMaxHealth;
+        this.currentMaxHealth = Math.min(this.maxHealth, this.currentMaxHealth + amount);
+        const mended = this.currentMaxHealth - before;
+        if (mended > 0) {
+            this.health = Math.min(this.currentMaxHealth, this.health + mended);
+            console.log(`[Player] Lost Scarf mended (+${mended}). Scarf: ${this.health}/${this.currentMaxHealth}`);
+        }
+        return mended;
     }
 
     // ─── Neural Skill helpers (called by scene/upgrade system) ────────────────
