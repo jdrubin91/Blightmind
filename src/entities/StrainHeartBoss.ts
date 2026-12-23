@@ -3,6 +3,12 @@ import { StrainHeart, BlightVessel } from '../dungeons/StrainHeart';
 import { Player } from './Player';
 import { CombatTarget } from '../systems/CombatSystem';
 import { Events } from '../config/Events';
+import { GameConfig } from '../config/GameConfig';
+import {
+    triggerHitStop,
+    triggerWhiteHitFlash,
+    applyDirectionalKnockback
+} from '../utils/GameFeel';
 
 export interface BossVesselEntity {
     id: string;
@@ -256,6 +262,16 @@ export class StrainHeartBoss {
                     const dist = Phaser.Math.Distance.Between(slam.x, slam.y, this.player.x, this.player.y);
                     if (dist <= slam.radius) {
                         this.player.takeDamage(slam.damage);
+                        if (this.player.active && this.player.getHealth?.() > 0 && !this.player.isRolling) {
+                            applyDirectionalKnockback(
+                                this.player,
+                                this.player.x - slam.x,
+                                this.player.y - slam.y,
+                                GameConfig.juice.playerHurtKnockbackSpeed,
+                                GameConfig.juice.playerHurtKnockbackMs,
+                                this.scene
+                            );
+                        }
                     }
                 }
                 slam.sprite.destroy();
@@ -283,6 +299,16 @@ export class StrainHeartBoss {
                 const dist = Phaser.Math.Distance.Between(spore.sprite.x, spore.sprite.y, this.player.x, this.player.y);
                 if (dist <= 16) {
                     this.player.takeDamage(StrainHeartBoss.SPORE_DAMAGE);
+                    if (this.player.active && this.player.getHealth?.() > 0 && !this.player.isRolling) {
+                        applyDirectionalKnockback(
+                            this.player,
+                            spore.vx,
+                            spore.vy,
+                            GameConfig.juice.playerHurtKnockbackSpeed,
+                            GameConfig.juice.playerHurtKnockbackMs,
+                            this.scene
+                        );
+                    }
                     spore.sprite.destroy();
                     this.activeSpores.splice(i, 1);
                     continue;
@@ -323,6 +349,14 @@ export class StrainHeartBoss {
 
         const damaged = this.strainHeartLogic.damageVessel(activeVessel.id, amount, now);
 
+        const vesselEntity = this.vesselEntities[this.activeVesselIndex];
+        if (vesselEntity?.sprite) {
+            triggerWhiteHitFlash(vesselEntity.sprite, this.scene, undefined, GameConfig.juice.hitFlashMs);
+        }
+        if (this.heartSprite) {
+            triggerWhiteHitFlash(this.heartSprite, this.scene, undefined, GameConfig.juice.hitFlashMs);
+        }
+
         if (this.scene.anims?.exists('strain_heart_hurt')) {
             this.heartSprite.play('strain_heart_hurt');
             this.scene.time.delayedCall(300, () => {
@@ -341,6 +375,7 @@ export class StrainHeartBoss {
     }
 
     private onVesselBroken(): void {
+        triggerHitStop(this.scene, GameConfig.juice.hitStopVesselBreakMs);
         const escalation = this.strainHeartLogic.getEscalationState();
 
         if (escalation.blightFogUnlocked) {

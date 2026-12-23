@@ -8,10 +8,23 @@ import { GameConfig } from '../../config/GameConfig';
 function makeMockText(initialText: string = '') {
     const obj: any = {
         text: initialText,
+        x: 0,
+        y: 0,
+        originX: 0,
+        originY: 0,
         visible: true,
         alpha: 1,
         depth: 0,
-        setOrigin: vi.fn().mockImplementation(function (this: any) { return this; }),
+        setOrigin: vi.fn().mockImplementation(function (this: any, ox: number = 0.5, oy?: number) {
+            this.originX = ox;
+            this.originY = oy ?? ox;
+            return this;
+        }),
+        setPosition: vi.fn().mockImplementation(function (this: any, x: number, y: number) {
+            this.x = x;
+            this.y = y;
+            return this;
+        }),
         setDepth: vi.fn().mockImplementation(function (this: any, d: number) { this.depth = d; return this; }),
         setVisible: vi.fn().mockImplementation(function (this: any, v: boolean) { this.visible = v; return this; }),
         setAlpha: vi.fn().mockImplementation(function (this: any, a: number) { this.alpha = a; return this; }),
@@ -82,7 +95,12 @@ function buildHudHarness(worldState: WorldState) {
     };
     hud.add = {
         existing: vi.fn(),
-        text: vi.fn((_x: number, _y: number, txt: string) => makeMockText(txt)),
+        text: vi.fn((x: number, y: number, txt: string) => {
+            const t = makeMockText(txt);
+            t.x = x;
+            t.y = y;
+            return t;
+        }),
         rectangle: vi.fn(() => ({
             setStrokeStyle: vi.fn().mockReturnThis()
         })),
@@ -227,5 +245,33 @@ describe('HudScene Regression Tests (P1-1, P1-2, P1-3)', () => {
 
         hud.game.events.emit(Events.BLIGHT_NIGHT_WARNING, { pending: false, active: true, remainingMs: 240_000 });
         expect(hud.duskThreatText.text).toContain('4m 00s');
+    });
+
+    it('P2-9: shifts HUD_PROMPT toast clear of WeaversWatch header while Watch is active and restores afterward', () => {
+        const worldState = new WorldState(42);
+        const { hud } = buildHudHarness(worldState);
+        let watchActive = false;
+        hud.scene = {
+            isActive: (key: string) => key === 'WeaversWatch' && watchActive,
+            get: () => null
+        };
+        hud.create();
+
+        // While Watch is closed -> top-center y = 36, originY = 0
+        hud.game.events.emit(Events.HUD_PROMPT, 'Test toast');
+        expect(hud.toastText.y).toBe(36);
+        expect(hud.toastText.originY).toBe(0);
+
+        // Open Watch -> shifts toast to bottom (height - 24 = 696, originY = 1)
+        watchActive = true;
+        hud.update();
+        expect(hud.toastText.y).toBe(696);
+        expect(hud.toastText.originY).toBe(1);
+
+        // Close Watch -> restores top-center y = 36, originY = 0
+        watchActive = false;
+        hud.update();
+        expect(hud.toastText.y).toBe(36);
+        expect(hud.toastText.originY).toBe(0);
     });
 });

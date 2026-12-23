@@ -272,6 +272,16 @@ export class HudScene extends Phaser.Scene {
             return;
         }
 
+        const watchOpen = Boolean(this.scene?.isActive?.('WeaversWatch'));
+        const height = this.cameras?.main?.height ?? 720;
+        if (watchOpen) {
+            this.toastText.setPosition?.(this.toastText.x, height - 24);
+            this.toastText.setOrigin?.(0.5, 1);
+        } else {
+            this.toastText.setPosition?.(this.toastText.x, 36);
+            this.toastText.setOrigin?.(0.5, 0);
+        }
+
         this.toastText.setText(message);
         this.toastText.setAlpha?.(1);
         this.toastText.setVisible(true);
@@ -314,6 +324,18 @@ export class HudScene extends Phaser.Scene {
         const activeScene = inDungeon ? dungeonScene : mainScene;
 
         this.minimap?.setVisible?.(!inDungeon);
+
+        const watchOpen = Boolean(this.scene?.isActive?.('WeaversWatch'));
+        const hudHeight = this.cameras?.main?.height ?? 720;
+        if (this.toastText) {
+            if (watchOpen) {
+                this.toastText.setPosition?.(this.toastText.x, hudHeight - 24);
+                this.toastText.setOrigin?.(0.5, 1);
+            } else {
+                this.toastText.setPosition?.(this.toastText.x, 36);
+                this.toastText.setOrigin?.(0.5, 0);
+            }
+        }
 
         const profile = worldState.getPlayerProfile();
         if (profile?.traps) {

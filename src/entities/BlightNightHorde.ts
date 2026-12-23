@@ -1,6 +1,11 @@
 import Phaser from 'phaser';
 import { Events } from '../config/Events';
 import { GameConfig } from '../config/GameConfig';
+import {
+    triggerWhiteHitFlash,
+    stepEntityKnockback,
+    clearEntityKnockback
+} from '../utils/GameFeel';
 
 export class BlightNightHorde extends Phaser.Physics.Arcade.Sprite {
     public static readonly BASE_SPEED = GameConfig.enemies.hordeBaseSpeed;
@@ -61,6 +66,7 @@ export class BlightNightHorde extends Phaser.Physics.Arcade.Sprite {
 
     public stun(durationMs: number, now: number = this.scene?.time?.now ?? Date.now()): void {
         this.stunnedUntil = Math.max(this.stunnedUntil, now + durationMs);
+        clearEntityKnockback(this);
         this.setVelocity(0, 0);
         if (typeof this.setTint === 'function') {
             this.setTint(0x3fb6b0);
@@ -69,7 +75,16 @@ export class BlightNightHorde extends Phaser.Physics.Arcade.Sprite {
 
     public root(durationMs: number, now: number = this.scene?.time?.now ?? Date.now()): void {
         this.rootedUntil = Math.max(this.rootedUntil, now + durationMs);
+        clearEntityKnockback(this);
         this.setVelocity(0, 0);
+    }
+
+    public getIsStunned(now: number = this.scene?.time?.now ?? Date.now()): boolean {
+        return now < this.stunnedUntil;
+    }
+
+    public getIsRooted(now: number = this.scene?.time?.now ?? Date.now()): boolean {
+        return now < this.rootedUntil;
     }
 
     public applySpeedModifier(multiplier: number): void {
@@ -96,6 +111,10 @@ export class BlightNightHorde extends Phaser.Physics.Arcade.Sprite {
             return;
         }
 
+        if (stepEntityKnockback(this)) {
+            return;
+        }
+
         const effectiveSpeed = this.getEffectiveSpeed();
         if (this.isLured(time) && this.luredTo) {
             const angle = Phaser.Math.Angle.Between(this.x, this.y, this.luredTo.x, this.luredTo.y);
@@ -115,16 +134,16 @@ export class BlightNightHorde extends Phaser.Physics.Arcade.Sprite {
             ? Math.max(1, Math.round(amount * (1 - GameConfig.enemies.signalAlphaDamageReduction)))
             : amount;
         this.hp -= effectiveDamage;
-        if (typeof this.setTint === 'function') {
-            this.setTint(0xffffff);
-            if (this.scene?.time?.delayedCall) {
-                this.scene.time.delayedCall(80, () => {
-                    if (this.active && typeof this.setTint === 'function') {
-                        this.setTint(this.isTagged ? 0x88ffff : 0x553322);
-                    }
-                });
-            }
-        }
+        triggerWhiteHitFlash(
+            this,
+            this.scene,
+            () => {
+                if (this.active && typeof this.setTint === 'function') {
+                    this.setTint(this.isTagged ? 0x88ffff : 0x553322);
+                }
+            },
+            GameConfig.juice.hitFlashMs
+        );
         if (this.hp <= 0) {
             this.setActive(false);
             this.setVisible(false);

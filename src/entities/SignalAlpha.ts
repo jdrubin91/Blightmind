@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { BlightNightHorde } from './BlightNightHorde';
 import { Events } from '../config/Events';
 import { GameConfig } from '../config/GameConfig';
+import { triggerWhiteHitFlash } from '../utils/GameFeel';
 
 /**
  * SignalAlpha — Elite siege unit that appears during Blight Night.
@@ -56,16 +57,16 @@ export class SignalAlpha extends BlightNightHorde {
         if (!this.active) return 0;
 
         this.hp -= amount;
-        if (typeof this.setTint === 'function') {
-            this.setTint(0xffff00);
-            if (this.scene?.time?.delayedCall) {
-                this.scene.time.delayedCall(80, () => {
-                    if (this.active && typeof this.setTint === 'function') {
-                        this.setTint(this.isTagged ? 0x88ffff : 0xff4400);
-                    }
-                });
-            }
-        }
+        triggerWhiteHitFlash(
+            this,
+            this.scene,
+            () => {
+                if (this.active && typeof this.setTint === 'function') {
+                    this.setTint(this.isTagged ? 0x88ffff : 0xff4400);
+                }
+            },
+            GameConfig.juice.hitFlashMs
+        );
 
         if (this.hp <= 0) {
             console.log('[SignalAlpha] The Bounty falls. Pure Scarf-Thread gleams in the ash.');

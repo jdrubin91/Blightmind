@@ -56,37 +56,42 @@ export class WeaversWatch extends Phaser.Scene {
             this.scene.bringToTop('WeaversWatch');
         }
         const { width, height } = this.scale;
+        const offsetX = width > 800 ? Math.round((width - 800) / 2) : 0;
+        const offsetY = height > 600 ? Math.round((height - 600) / 2) : 0;
 
         // Backdrop
         this.add.rectangle(width / 2, height / 2, width, height, 0x05080d, 0.82).setScrollFactor(0);
-        this.add.text(width / 2, 32, "WEAVER'S WATCH", {
+        const headerY = offsetY > 0 ? offsetY + 38 : 32;
+        this.add.text(width / 2, headerY, "WEAVER'S WATCH", {
             fontSize: '22px',
             color: '#d7f6ff',
             fontStyle: 'bold'
         }).setOrigin(0.5).setScrollFactor(0);
 
         // Panel frames
-        this.renderPanel(24, 70, 220, 170, 'Sparky');
-        this.renderPanel(264, 70, 220, 170, 'Trap Inventory');
-        this.renderPanel(504, 70, 272, 280, 'Map Table');
-        this.renderPanel(24, 260, 460, 140, 'Upgrades');
-        this.renderPanel(24, 414, 460, 162, 'Echo-Mind & Heart-Stone');
-        this.renderPanel(504, 366, 272, 210, 'Auto-Loot Filter');
+        this.renderPanel(offsetX + 24, offsetY + 70, 220, 170, 'Sparky');
+        this.renderPanel(offsetX + 264, offsetY + 70, 220, 170, 'Trap Inventory');
+        this.renderPanel(offsetX + 504, offsetY + 70, 272, 280, 'Map Table');
+        this.renderPanel(offsetX + 24, offsetY + 260, 460, 140, 'Upgrades');
+        this.renderPanel(offsetX + 24, offsetY + 414, 460, 162, 'Echo-Mind & Heart-Stone');
+        this.renderPanel(offsetX + 504, offsetY + 366, 272, 210, 'Auto-Loot Filter');
 
         // Build interactive panels
-        this.buildSparkyPanel(36, 104);
-        this.buildTrapPanel(276, 104);
-        this.buildMapPanel(516, 104);
-        this.buildUpgradePanel(36, 294);
-        this.buildTelemetryAndHeartStonePanel(36, 446);
-        this.buildAutoLootFilterPanel(516, 400);
+        this.buildSparkyPanel(offsetX + 36, offsetY + 104);
+        this.buildTrapPanel(offsetX + 276, offsetY + 104);
+        this.buildMapPanel(offsetX + 516, offsetY + 104);
+        this.buildUpgradePanel(offsetX + 36, offsetY + 294);
+        this.buildTelemetryAndHeartStonePanel(offsetX + 36, offsetY + 446);
+        this.buildAutoLootFilterPanel(offsetX + 516, offsetY + 400);
 
-        // Close button in top-right
-        const closeBtn = this.add.text(width - 48, 24, '[ X ]', {
+        // Close button anchored inside Watch frame header/panel bar, clear of HudScene THREADS:
+        const closeX = offsetX + 768;
+        const closeY = offsetY > 0 ? headerY : offsetY + 76;
+        const closeBtn = this.add.text(closeX, closeY, '[ X ]', {
             fontSize: '16px',
             color: '#8dd8ff',
             fontStyle: 'bold'
-        }).setScrollFactor(0).setInteractive({ useHandCursor: true });
+        }).setOrigin(1, offsetY > 0 ? 0.5 : 0).setScrollFactor(0).setInteractive({ useHandCursor: true });
         closeBtn.on('pointerdown', () => this.closeWatch());
         closeBtn.on('pointerover', () => closeBtn.setColor('#ffffff'));
         closeBtn.on('pointerout', () => closeBtn.setColor('#8dd8ff'));
@@ -276,7 +281,10 @@ export class WeaversWatch extends Phaser.Scene {
             btn.on('pointerover', () => btn.setColor('#ffffff'));
             btn.on('pointerout', () => btn.setColor('#88ddff'));
 
-            const statusText = this.add.text(x + 280, btnY + 2, upg.statusFn(), style).setScrollFactor(0);
+            const statusColX = x + 436;
+            const statusText = this.add.text(statusColX, btnY + 3, upg.statusFn(), style)
+                .setOrigin(1, 0)
+                .setScrollFactor(0);
             this.upgradeStatusTexts.push(statusText);
             // Store statusFn for update
             (statusText as any)._statusFn = upg.statusFn;

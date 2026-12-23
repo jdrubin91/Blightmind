@@ -27,7 +27,12 @@ describe('DungeonEncounter Integration (Phase 6.2 - 6.8)', () => {
                 setDepth: vi.fn().mockReturnThis(),
                 fillStyle: vi.fn().mockReturnThis(),
                 fillRect: vi.fn().mockReturnThis(),
-                clear: vi.fn().mockReturnThis()
+                clear: vi.fn().mockReturnThis(),
+                lineStyle: vi.fn().mockReturnThis(),
+                beginPath: vi.fn().mockReturnThis(),
+                moveTo: vi.fn().mockReturnThis(),
+                lineTo: vi.fn().mockReturnThis(),
+                strokePath: vi.fn().mockReturnThis()
             }),
             sprite: vi.fn().mockImplementation((x, y, key, frame) => ({
                 x,
@@ -505,5 +510,52 @@ describe('DungeonEncounter Integration (Phase 6.2 - 6.8)', () => {
         scene.player.y = bossRoom.center.y;
         scene['checkRoomTriggers']();
         expect(scene.spiderBot.isBossEncounterActive).toBe(true);
+    });
+
+    it('P1-8: sets physics & camera bounds to full dungeon pixel dimensions so Weaver moves freely from spawnPoint and darkness aligns', () => {
+        const setWorldBounds = vi.fn();
+        const setCamBounds = vi.fn();
+        scene.physics.world = { setBounds: setWorldBounds };
+        scene.cameras.main.setBounds = setCamBounds;
+        scene.cameras.main.scrollX = 640;
+        scene.cameras.main.scrollY = 2232;
+        scene.cameras.main.width = 1280;
+        scene.cameras.main.height = 720;
+        scene.cameras.main.worldView = { x: 0, y: 0, width: 0, height: 0 };
+
+        scene.init({ artery: { r: 55, c: 55 } });
+        scene.create();
+
+        const layout = scene.getLayout();
+        const expectedW = layout.width * DungeonGenerator.TILE_SIZE;   // 80 * 32 = 2560
+        const expectedH = layout.height * DungeonGenerator.TILE_SIZE; // 90 * 32 = 2880
+
+        expect(setWorldBounds).toHaveBeenCalledWith(0, 0, expectedW, expectedH);
+        expect(setCamBounds).toHaveBeenCalledWith(0, 0, expectedW, expectedH);
+        expect(scene.player.x).toBe(1280);
+        expect(scene.player.y).toBe(2592);
+        expect(scene.player.y).toBeLessThan(expectedH);
+
+        // Uninitialized worldView (width=0) still resolves to exact camera-centered 640x360 RT center (320, 180)
+        scene['renderDarknessLayer']();
+        expect(scene.darknessTexture.erase).toHaveBeenCalledWith(expect.anything(), 320, 180);
+
+        // Pressing W (moveY = -1) from spawnPoint drives upward velocity cleanly
+        scene.player.update({
+            moveX: 0,
+            moveY: -1,
+            aimX: 0,
+            aimY: -1,
+            drawHeld: false,
+            drawRelease: false,
+            dodge: false,
+            interact: false,
+            watch: false,
+            map: false,
+            switchArrow: false,
+            selectTrap: null,
+            placeTrap: false
+        });
+        expect(scene.player.body.velocity.y).toBeLessThan(0);
     });
 });

@@ -213,22 +213,22 @@ Frame counts are targets. Use the §2.4 fallbacks if needed and record what ship
 | ✅ | `bow_overlay` | 32 | 3 × 3 | – | P1 | `assets/sprites/weaver/bow_overlay.png` (Style Board v2, Row 0=E, Row 1=NE, Row 2=N; Rest/Half/Full with glowing teal arrow). `qa_sheet.py --allow-fx` PASS. |
 | ✅ | Scarf (procedural) | – | – | – | P1 | Implemented via `this.healthScarf` graphics strip, palette `#7a1f24/#c4343a/#ff5a4f`, low-health blend to slate; 8-node spring-ribbon upgrade spec logged in `UX_ART_LOG.md` §4. |
 
-### 5.2 Sparky (Weaver-Bot)
+### 5.2 Sparky (Weaver-Bot) — Style Board v2 (`ART-02` built via `tools/art/build_sparky_v2.py`, `[AWAITING FEEDBACK]`)
 | ✓ | Key / file | Frame | Layout | FPS | Pri | Prompt notes / strategy |
 |---|---|---|---|---|---|---|
-| ☐ | `sparky` | 32 | rows: idle(S,E,N)=2f, scuttle(S,E,N)=4f, zap(S)=3f, loot(S)=4f | 6–12 | P1 | "tiny brass-and-glass robot spider, round glass dome body with a teal glowing core, 8 thin copper legs, Old Engineer craftsmanship". Reference: `spider_botv2.png`. West = flip of East. Body bob is procedural. |
-| ☐ | `sparky_perched` | 24 | 1 × 2 | 3 | P1 | Folded legs, sitting on the child's back. Core blinks. |
-| ☐ | `panic_ring` | 128 | 1 × 6 | 20 | P1 | "expanding ring of pale cyan Ancient Light, pixel art shockwave". Additive. Also scale-tween to radius 200. |
-| ☐ | `sparky_tag_pulse` | – | – | – | P2 | Procedural: red tint pulse plus chirp SFX. |
+| ✅ | `sparky` | 32 | `128×320` (4×10): `idle` (S,E,N,W rows 0–3, cols 0–1 used), `scuttle` (S,E,N,W rows 4–7, 4f), `zap` (row 8, 3f), `loot` (row 9, 4f) | 3–10 | P1 | `assets/sprites/sparky/sparky.png` (Style Board v2, Palette v2 64c, pure brass + teal glass, zero red/orange). `qa_sheet.py` PASS. |
+| ✅ | `sparky_perched` | 24 | `48×24` (2×1): folded-leg perched pose + teal core blink | 2 | P1 | `assets/sprites/sparky/sparky_perched.png` (Style Board v2, derived from south Sparky scaled for Weaver shoulder/back). `qa_sheet.py` PASS. |
+| ✅ | `panic_ring` | 128 | `768×128` (6×1): expanding zero-fringe Ancient Light shockwave | 20 | P1 | `assets/sprites/fx/panic_ring.png` (Palette v2 teal-white glass dome shockwave, 0/255 alpha, zero purple fringe). `qa_sheet.py --allow-fx` PASS. |
+| ✅ | `sparky_tag_pulse` | – | – | – | P2 | Procedural: red tint pulse plus chirp SFX. |
 
-### 5.3 Enemies
+### 5.3 Enemies — Style Board v2 (`ART-03` built via `tools/art/build_enemies_v2.py`, `[AWAITING FEEDBACK]`)
 | ✓ | Key / file | Frame | Layout | FPS | Pri | Prompt notes / strategy |
 |---|---|---|---|---|---|---|
-| ☐ | `sootwalker` | 64 | 5→8 dirs × [float 4f] + south-only rows: attack 4f, stunned 2f, death 6f | 8 | P1 | "Soot-Walker: hunched humanoid wraith made of ash, black vines and shadow, no legs (lower body dissolves into trailing smoke), long clawed arms, two ember-orange eyes". Add ash particles behind. Death = dissolve into ash. |
-| ☐ | `alpha` | 64 | same as sootwalker | 8 | P1 | Run `recolor.py` on sootwalker (eyes → magenta `#ff6ef2`, vines lighter violet) and add a generated 32 px `alpha_crown` overlay sprite ("crown of thorny glowing vines") positioned on the head. Never scale the Alpha sprite. If the overlay looks wrong, generate a dedicated larger Alpha sheet at an 80 px frame instead. |
+| ✅ | `sootwalker` | 64 | `256×512` (`PLAYER_DIRECTIONS` 8×4 via `D4-rev`: S, N, E + mirrored W; SE/NE→E, SW/NW→W) | 6 | P1 | `assets/sprites/enemies/sootwalker.png` (Style Board v2, ~47px ash/violet wraith with ember eyes, zero saturated red). `qa_sheet.py` PASS. |
+| ✅ | `alpha` | 64 | `256×512` (`PLAYER_DIRECTIONS` 8×4 via `D4-rev`: S, N, E + mirrored W) | 6 | P1 | `assets/sprites/enemies/alpha.png` (Style Board v2, ~52px horned/antlered armored pack leader with glowing magenta Echo-Mind nodes, zero saturated red). `qa_sheet.py` PASS. |
 | ☐ | `horde` | 64 | S,E,N × walk 4f; south-only: attack 3f, death 5f | 6 | P2 | "bloated, slow Blight mass on stubby root-legs, swollen violet pustules, sagging". Squash walk. |
 | ☐ | `signal_alpha` | 64 | recolor of horde + `signal_antenna` overlay 2f | 6 | P2 | Glowing antenna-stalk of magenta light. Aura circle is procedural (additive ring). |
-| ☐ | `alert_icons` | 16 | 1 × 3 (`!`, `?`, `zZ`) | – | P2 | Pixel glyphs, ember/teal/grey. |
+| ✅ | `alert_icons` | 16 | `48×16` (3×1: `!`, `?`, `zZ` in Palette v2) | – | P2 | `assets/sprites/fx/alert_icons.png` + `.json` ready in `assets/sprites/fx/` for `lead-engineer` to wire in `AssetManifest.ts` + `Stalker.ts`. `qa_sheet.py --allow-fx` PASS. |
 
 ### 5.4 Boss — the Strain Heart
 | ✓ | Key / file | Frame | Layout | FPS | Pri | Prompt notes / strategy |
@@ -238,14 +238,14 @@ Frame counts are targets. Use the §2.4 fallbacks if needed and record what ship
 | ☐ | `boss_projectiles` | 16 | spore 3f, slam telegraph decal 32 px (separate key `telegraph`) | 10 | P2 | Spores: violet glowing orbs. Telegraph: red-ember cracked circle decal. |
 | ☐ | `blight_fog` | 256 | 1 × 1 tileable | – | P2 | Soft-edged pixel fog texture, alpha via palette dithering. Scrolls slowly. |
 
-### 5.5 Projectiles, FX, pickups
+### 5.5 Projectiles, FX, pickups — Combat FX v2 (`ART-03` built via `tools/art/build_enemies_v2.py`, `[AWAITING FEEDBACK]`)
 | ✓ | Key / file | Frame | Layout | Pri | Notes |
 |---|---|---|---|---|---|
-| ☐ | `arrows` | 16×16 | damage, white-root (full draw), tracking (thread of light) | P1 | Drawn pointing east. Rotated at runtime (allowed for projectiles). Tracking also gets a particle trail. |
+| ✅ | `arrows` / `damage_arrow` / `white_root_arrow` / `tracking_arrow` | 16×16 | `arrows.png` (`48×16`, 3×1) + individual `16×16` East-pointing PNGs | P1 | `assets/sprites/fx/arrows.png` (+ `damage_arrow.png`, `white_root_arrow.png`, `tracking_arrow.png`) quantized to Palette v2 with `#120c18` outline. `qa_sheet.py --allow-fx` PASS. |
 | ☐ | `impacts` | 16 | spark 4f, ash puff 4f | P1 | Hit feedback. |
-| ☐ | `tag_marker` | 16 | 1 × 4 pulse | P1 | Red-thread eye glyph above tagged enemies. |
-| ☐ | `particles` | 4–8 | blight dust, ash, ember, thread, spark, leaf | P1 | Single-frame particles for `this.add.particles`. |
-| ☐ | `shadow` | 24×8 | 1 | P1 | Dark ellipse, 2 tones, alpha via a palette colour. |
+| ✅ | `tag_marker` | 16 | `64×16` (4×1 pulse) | P1 | `assets/sprites/fx/tag_marker.png` (red-thread diamond/eye reticle, Palette v2). `qa_sheet.py --allow-fx` PASS. |
+| ✅ | `particles` (`particle_blight`, `particle_ash`, `particle_ember`, `particle_thread`, `particle_dust`) | 4×4 | 5 single-frame PNGs (2×2 core + 1px padding) | P1 | `assets/sprites/fx/particle_*.png` quantized to Palette v2 (`0/255` alpha). `qa_sheet.py --allow-fx` PASS. |
+| ✅ | `shadow` | 24×12 | 1 | P1 | `assets/sprites/fx/shadow.png` (Palette v2 `#0b0a10` + `#120c18` grounded ellipse, `0/255` alpha). `qa_sheet.py --allow-fx` PASS. |
 | ☐ | `pickups` | 16 | threads (3f shimmer), pure scarf-thread (gold 3f), tracking-arrow bundle | P1 | |
 | ☐ | `scarf_fragment` | 32 | 1 × 4 flutter | P1 | Torn red scarf piece, floating, rim pulse. |
 

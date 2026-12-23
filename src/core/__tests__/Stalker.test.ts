@@ -4,6 +4,10 @@ import { Alpha } from '../../entities/Alpha';
 import { GlassSpikes } from '../../traps/GlassSpikes';
 import { GameConfig } from '../../config/GameConfig';
 import { Events } from '../../config/Events';
+import { CombatSystem } from '../../systems/CombatSystem';
+import { ProjectileSystem } from '../../systems/ProjectileSystem';
+import { TelemetryBuffer } from '../TelemetryBuffer';
+import { DamageType } from '../../types';
 
 describe('Stalker Regression Tests', () => {
     const mockTarget: any = { x: 100, y: 100, active: true };
@@ -143,5 +147,42 @@ describe('Stalker Regression Tests', () => {
         setTintSpy.mockClear();
         stalker.takeDamage(10, 'holy');
         expect(setTintSpy).not.toHaveBeenCalledWith(0xc95ad6);
+    });
+
+    it('P1-9: tagged Stalker and Alpha receive exactly 1.25x (+25%) damage via CombatSystem (never double-multiplied to 1.5625x)', () => {
+        const combatScene: any = {
+            ...mockScene,
+            events: { emit: vi.fn(), on: vi.fn(), off: vi.fn() },
+            physics: {
+                add: {
+                    existing: vi.fn(),
+                    overlap: vi.fn(),
+                    group: () => ({ get: vi.fn(), getChildren: () => [] })
+                }
+            }
+        };
+        const player: any = { x: 100, y: 100, active: true, getHealth: () => 100, takeDamage: vi.fn() };
+        const spiderBot: any = { active: true, x: 90, y: 100, checkPreLethalIntercept: vi.fn(() => false), performAttack: vi.fn() };
+        const combat = new CombatSystem(combatScene, player, spiderBot, new ProjectileSystem(combatScene), new TelemetryBuffer({}));
+
+        const stalker = new Stalker(combatScene, 200, 100, mockTarget, {});
+        stalker.tag();
+        expect(stalker.getHealth()).toBe(GameConfig.enemies.stalkerBaseHealth); // 30
+
+        const arrow: any = {
+            active: true,
+            arrowType: 'damage',
+            damage: 20,
+            damageType: DamageType.PIERCE,
+            pierceCount: 0,
+            body: { velocity: { x: 500, y: 0 }, stop: vi.fn(), enable: true },
+            setActive: vi.fn(),
+            setVisible: vi.fn()
+        };
+
+        // 20 * 1.25 = 25 damage -> 30 - 25 = 5 HP remaining (if double-multiplied to 1.5625x, 31.25 would kill it!)
+        combat.handleArrowHitEnemy(arrow, stalker);
+        expect(stalker.active).toBe(true);
+        expect(stalker.getHealth()).toBe(5);
     });
 });

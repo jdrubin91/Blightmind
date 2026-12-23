@@ -7,6 +7,7 @@ export interface ProjectileSprite extends Phaser.Physics.Arcade.Sprite {
     damage: number;
     damageType: DamageType;
     pierceCount: number;
+    isFullDraw?: boolean;
     hitTargets?: Set<unknown>;
     decayTimer?: Phaser.Time.TimerEvent;
 }
@@ -79,8 +80,9 @@ export class ProjectileSystem {
             const dmg = GameConfig.bow.damageMin + (GameConfig.bow.damageMax - GameConfig.bow.damageMin) * clampedCharge;
             arrow.damage = Math.round(dmg);
             speed = 380 + (720 - 380) * clampedCharge;
+            arrow.isFullDraw = clampedCharge >= 1.0;
 
-            if (clampedCharge >= 1.0) {
+            if (arrow.isFullDraw) {
                 arrow.damageType = DamageType.HOLY;
                 arrow.pierceCount = 1;
                 if (typeof (arrow as any).setTint === 'function') arrow.setTint(0xffffff);
@@ -93,6 +95,7 @@ export class ProjectileSystem {
             arrow.damage = GameConfig.bow.trackingDamage;
             arrow.damageType = DamageType.PIERCE;
             arrow.pierceCount = 0;
+            arrow.isFullDraw = false;
             speed = GameConfig.bow.arrowSpeed;
             if (typeof (arrow as any).setTint === 'function') arrow.setTint(0x88ffff);
         }
@@ -150,6 +153,7 @@ export class ProjectileSystem {
         bolt.damage = damage;
         bolt.damageType = DamageType.FIRE;
         bolt.pierceCount = 0;
+        bolt.isFullDraw = false;
         bolt.setActive(true);
         bolt.setVisible(true);
         bolt.setPosition(x, y);

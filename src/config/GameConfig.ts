@@ -181,5 +181,32 @@ export const GameConfig = Object.freeze({
         toastFadeMs: 300,
         minimapSize: 100,
         minimapPadding: 20
+    }),
+    juice: Object.freeze({
+        hitStopWhiteRootMs: 35,
+        hitStopHeavyMs: 45,
+        hitStopPlayerHurtMs: 45,
+        hitStopVesselBreakMs: 50,
+        hitStopMaxMs: 50,
+        hitFlashMs: 60,
+        arrowKnockbackSpeed: 150,
+        whiteRootKnockbackSpeed: 220,
+        arrowKnockbackMs: 120,
+        playerHurtKnockbackSpeed: 200,
+        playerHurtKnockbackMs: 110,
+        dodgeSquashX: 1.1,
+        dodgeSquashY: 0.9,
+        dodgeSquashMs: 110,
+        bowReleaseSquashX: 0.95,
+        bowReleaseSquashY: 1.06,
+        bowReleaseSquashMs: 80,
+        scarfNodes: 8,
+        scarfMaxLength: 44,
+        scarfIdleSwayAmp: 3.2,
+        scarfIdleSwayHz: 2.2,
+        scarfDodgeWhipMul: 1.8,
+        fullDrawShakeMs: 70,
+        fullDrawShakeIntensity: 0.004,
+        maxBurstParticles: 8
     })
 });

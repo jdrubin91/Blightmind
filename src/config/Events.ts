@@ -29,6 +29,8 @@ export const Events = Object.freeze({
     PANIC_STUN_SPEED_BUFF: 'panic_stun_speed_buff',
     SPIDER_BOT_REQUEST_TARGET: 'spider_bot_request_target',
     SPIDER_BOT_ATTACK: 'spider_bot_attack',
+    SPARKY_NODE_LOOTED: 'sparky_node_looted',
+    SPARKY_LOOT_DELIVERED: 'sparky_loot_delivered',
 
     // UI & System
     WATCH_CLOSED: 'watch_closed',

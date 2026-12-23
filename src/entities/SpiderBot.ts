@@ -391,7 +391,7 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
                 this.isLooting = false;
                 this.lootingTarget = null;
                 this.lootProgressMs = 0;
-                this.scene.events?.emit?.('sparky_node_looted');
+                this.scene.events?.emit?.(Events.SPARKY_NODE_LOOTED);
             }
         }
 
@@ -414,7 +414,7 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
             this.updateScuttleAnimation(dx, dy);
         } else {
             if (this.heldLootThreads > 0) {
-                this.scene.events?.emit?.('sparky_loot_delivered', { threads: this.heldLootThreads });
+                this.scene.events?.emit?.(Events.SPARKY_LOOT_DELIVERED, { threads: this.heldLootThreads });
                 this.heldLootThreads = 0;
             }
             this.returnToPlayer();

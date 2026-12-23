@@ -1,6 +1,11 @@
 import Phaser from 'phaser';
 import { GameConfig } from '../config/GameConfig';
 import { Events } from '../config/Events';
+import {
+    triggerWhiteHitFlash,
+    stepEntityKnockback,
+    clearEntityKnockback
+} from '../utils/GameFeel';
 
 export type StalkerMutator = 'hardenedBark' | 'shadowStep';
 export type EnemyAwarenessState = 'roam' | 'suspicious' | 'hunt' | 'return';
@@ -22,6 +27,7 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
     protected speed: number = GameConfig.enemies.stalkerBaseSpeed;
 
     private isStunned: boolean = false;
+    public isRooted: boolean = false;
     public isTactical: boolean = true;
     public isAlpha: boolean = false;
     public isAlphaLed: boolean = false;
@@ -141,7 +147,11 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
             }
         }
 
-        if (!this.active || this.isStunned) return;
+        if (!this.active || this.isStunned || this.isRooted) return;
+        if (stepEntityKnockback(this)) {
+            this.updateDirectionAnimation();
+            return;
+        }
 
         // Distance LOD (Phase 4.1): > 900px from player ticks cheaply every 500ms
         const distToPlayer = Phaser.Math.Distance.Between(this.x, this.y, this.target.x, this.target.y);
@@ -285,8 +295,13 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
         }
     }
 
+    public getIsStunned(): boolean {
+        return this.isStunned;
+    }
+
     public stun(duration: number) {
         this.isStunned = true;
+        clearEntityKnockback(this);
         this.setVelocity(0, 0);
         this.setTint(0x3fb6b0); // Stunned teal from palette
         this.scene.time?.delayedCall(duration, () => {
@@ -329,9 +344,10 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
             return;
         }
 
-        const effectiveAmount = this.isTagged ? amount * GameConfig.bow.taggedDamageMultiplier : amount;
+        // CombatSystem is the single source of truth for taggedDamageMultiplier (1.25x);
+        // do not re-apply it here or Stalker/Alpha would take 1.5625x damage.
         const res = this.resistances[type] || 0;
-        const finalDmg = effectiveAmount * (1 - res);
+        const finalDmg = amount * (1 - res);
         const isResistedHit = res >= GameConfig.telemetry.resistanceSheenThreshold;
 
         if (isResistedHit) {
@@ -339,9 +355,10 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
         }
 
         this.health -= finalDmg;
-        if (typeof (this as any).setTintFill === 'function') {
-            (this as any).setTintFill(0xffffff);
-            this.scene.time?.delayedCall(60, () => {
+        triggerWhiteHitFlash(
+            this,
+            this.scene,
+            () => {
                 if (!this.active) return;
                 if (isResistedHit && typeof this.setTint === 'function') {
                     // D15: Subtle violet/magenta resistance sheen when struck by adapted damage type
@@ -352,13 +369,9 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
                 } else {
                     this.applyBaseTint();
                 }
-            });
-        } else if (isResistedHit && typeof this.setTint === 'function') {
-            this.setTint(0xc95ad6);
-            this.scene.time?.delayedCall(180, () => {
-                if (this.active) this.applyBaseTint();
-            });
-        }
+            },
+            GameConfig.juice.hitFlashMs
+        );
 
         if (this.mutatorAbilities.has('shadowStep')) {
             this.performShadowStep();
@@ -629,6 +642,8 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
         this.setVisible(true);
         if (this.body) (this.body as Phaser.Physics.Arcade.Body).setEnable(true);
         this.isStunned = false;
+        this.isRooted = false;
+        clearEntityKnockback(this);
         this.isTactical = true;
         this.isAlphaLed = false;
         this.engagementSlot = null;
@@ -686,6 +701,7 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
         super.destroy(fromScene);
     }
 
+    public getHealth() { return this.health; }
     public getResistances() { return this.resistances; }
     public setResistances(resistances: { [key: string]: number }) { this.resistances = resistances; }
     public getLastResistedHit() { return this.lastResistedHit; }

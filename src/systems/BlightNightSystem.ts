@@ -106,7 +106,8 @@ export class BlightNightSystem {
     private setupKeyboardDebug() {
         if (!DebugFlags.enabled) return;
         if (this.scene.input?.keyboard) {
-            this.debugKeyHandler = () => {
+            this.debugKeyHandler = (event?: KeyboardEvent) => {
+                event?.preventDefault?.();
                 console.log('[BlightNightSystem] Debug F1 pressed: triggering Blight Night!');
                 this.triggerBlightNight(true);
             };

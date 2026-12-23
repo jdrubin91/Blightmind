@@ -6,6 +6,13 @@ import { ProjectileSystem, ProjectileSprite } from './ProjectileSystem';
 import { GameConfig } from '../config/GameConfig';
 import { Events } from '../config/Events';
 import { DamageType } from '../types';
+import {
+    triggerHitStop,
+    applyDirectionalKnockback,
+    spawnBurstParticles
+} from '../utils/GameFeel';
+
+export { triggerHitStop };
 
 export interface CombatTarget extends Phaser.GameObjects.GameObject {
     x: number;
@@ -137,6 +144,49 @@ export class CombatSystem {
         enemy.takeDamage(finalDamage, arrow.damageType);
         this.telemetryBuffer.logDamage(arrow.damageType, finalDamage);
 
+        const isFullDrawWhiteRoot =
+            arrow.arrowType === 'damage' &&
+            (Boolean(arrow.isFullDraw) || arrow.damageType === DamageType.HOLY);
+        const isAlphaOrHeavy = Boolean((enemy as any).isAlpha || (enemy as any).isSignalAlpha);
+
+        if (isAlphaOrHeavy) {
+            triggerHitStop(this.scene, GameConfig.juice.hitStopHeavyMs);
+        } else if (isFullDrawWhiteRoot) {
+            triggerHitStop(this.scene, GameConfig.juice.hitStopWhiteRootMs);
+        }
+
+        if (isFullDrawWhiteRoot) {
+            this.scene?.cameras?.main?.shake?.(
+                GameConfig.juice.fullDrawShakeMs,
+                GameConfig.juice.fullDrawShakeIntensity
+            );
+            spawnBurstParticles(this.scene, enemy.x ?? 0, enemy.y ?? 0, 'particle_ash', 5, {
+                tint: 0xe8fffb,
+                depth: ((enemy as any).depth ?? 10) + 2
+            });
+        }
+
+        if (arrow.arrowType !== 'turret_bolt' && enemy.active) {
+            const vel = (arrow as any).body?.velocity;
+            let kbDx = vel ? vel.x : 0;
+            let kbDy = vel ? vel.y : 0;
+            if ((kbDx === 0 && kbDy === 0) && typeof enemy.x === 'number' && typeof this.player?.x === 'number') {
+                kbDx = enemy.x - this.player.x;
+                kbDy = enemy.y - this.player.y;
+            }
+            const kbSpeed = isFullDrawWhiteRoot
+                ? GameConfig.juice.whiteRootKnockbackSpeed
+                : GameConfig.juice.arrowKnockbackSpeed;
+            applyDirectionalKnockback(
+                enemy,
+                kbDx,
+                kbDy,
+                kbSpeed,
+                GameConfig.juice.arrowKnockbackMs,
+                this.scene
+            );
+        }
+
         // Tracking arrow tags enemy
         if (arrow.arrowType === 'tracking') {
             if (typeof enemy.tag === 'function') {
@@ -169,12 +219,29 @@ export class CombatSystem {
         }
     }
 
-    public handleEnemyMeleeAttack(_enemy: CombatTarget, damage: number = GameConfig.enemies.stalkerAttackDamage): void {
+    public handleEnemyMeleeAttack(enemy: CombatTarget, damage: number = GameConfig.enemies.stalkerAttackDamage): void {
         if (!this.player.active) return;
 
         const intercepted = this.spiderBot.checkPreLethalIntercept(this.player.getHealth(), damage);
         if (!intercepted) {
             this.player.takeDamage(damage);
+            if (
+                enemy &&
+                typeof enemy.x === 'number' &&
+                typeof enemy.y === 'number' &&
+                this.player.active &&
+                this.player.getHealth() > 0 &&
+                !(this.player as any).isRolling
+            ) {
+                applyDirectionalKnockback(
+                    this.player,
+                    this.player.x - enemy.x,
+                    this.player.y - enemy.y,
+                    GameConfig.juice.playerHurtKnockbackSpeed,
+                    GameConfig.juice.playerHurtKnockbackMs,
+                    this.scene
+                );
+            }
         }
     }
 

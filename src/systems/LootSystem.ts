@@ -53,6 +53,9 @@ export class LootSystem {
     private resourceNodes: ResourceNode[] = [];
     private activeTargetNode: ResourceNode | null = null;
     private pickupIdCounter = 0;
+    private onStalkerDefeatedBound?: (enemy: Stalker) => void;
+    private onSparkyNodeLootedBound?: () => void;
+    private onSparkyLootDeliveredBound?: (payload: { threads: number }) => void;
 
     public static readonly MAGNET_RADIUS = 40;
     public static readonly COLLECT_RADIUS = 14;
@@ -82,12 +85,11 @@ export class LootSystem {
     private setupEventListeners(): void {
         if (!this.scene?.events) return;
 
-        this.scene.events.on('stalker_defeated', (enemy: Stalker) => {
+        this.onStalkerDefeatedBound = (enemy: Stalker) => {
             const isAlpha = Boolean(enemy.isAlpha);
             this.spawnEnemyDrop(enemy.x, enemy.y, isAlpha);
-        });
-
-        this.scene.events.on('sparky_node_looted', () => {
+        };
+        this.onSparkyNodeLootedBound = () => {
             if (this.activeTargetNode && this.activeTargetNode.charges > 0) {
                 this.activeTargetNode.charges--;
                 if (this.activeTargetNode.charges === 0) {
@@ -96,9 +98,8 @@ export class LootSystem {
                 this.updateNodeVisual(this.activeTargetNode);
                 this.activeTargetNode = null;
             }
-        });
-
-        this.scene.events.on('sparky_loot_delivered', ({ threads }: { threads: number }) => {
+        };
+        this.onSparkyLootDeliveredBound = ({ threads }: { threads: number }) => {
             const inv = this.worldState.getInventory();
             inv.threads += threads;
             console.log(`[LootSystem] Sparky delivered ${threads} threads to the Weaver.`);
@@ -106,7 +107,11 @@ export class LootSystem {
                 message: `Sparky salvaged +${threads} threads.`,
                 durationMs: 3000
             });
-        });
+        };
+
+        this.scene.events.on(Events.STALKER_DEFEATED, this.onStalkerDefeatedBound);
+        this.scene.events.on(Events.SPARKY_NODE_LOOTED, this.onSparkyNodeLootedBound);
+        this.scene.events.on(Events.SPARKY_LOOT_DELIVERED, this.onSparkyLootDeliveredBound);
     }
 
     public spawnEnemyDrop(x: number, y: number, isAlpha: boolean = false): ThreadPickupItem {
@@ -311,9 +316,9 @@ export class LootSystem {
 
     public destroy(): void {
         if (this.scene?.events) {
-            this.scene.events.off('stalker_defeated');
-            this.scene.events.off('sparky_node_looted');
-            this.scene.events.off('sparky_loot_delivered');
+            this.scene.events.off(Events.STALKER_DEFEATED, this.onStalkerDefeatedBound);
+            this.scene.events.off(Events.SPARKY_NODE_LOOTED, this.onSparkyNodeLootedBound);
+            this.scene.events.off(Events.SPARKY_LOOT_DELIVERED, this.onSparkyLootDeliveredBound);
         }
         for (const p of this.pickups) {
             if (p.sprite?.destroy) p.sprite.destroy();

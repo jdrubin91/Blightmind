@@ -18,11 +18,19 @@ describe('WeaversWatch', () => {
         scene.game = { events: { emit: gameEmit } };
 
         const createdTextMap = new Map<string, any>();
-        const mockText = (txt: string) => {
+        const mockText = (x: number, y: number, txt: string) => {
             const obj: any = {
+                x,
+                y,
+                originX: 0,
+                originY: 0,
                 _text: txt,
                 handlers: new Map<string, Function>(),
-                setOrigin: vi.fn().mockReturnValue(null as any),
+                setOrigin: vi.fn(function (this: any, ox: number = 0.5, oy?: number) {
+                    this.originX = ox;
+                    this.originY = oy ?? ox;
+                    return this;
+                }),
                 setScrollFactor: vi.fn().mockReturnValue(null as any),
                 setInteractive: vi.fn().mockReturnValue(null as any),
                 setVisible: vi.fn().mockReturnValue(null as any),
@@ -32,7 +40,7 @@ describe('WeaversWatch', () => {
                 on: vi.fn(function (this: any, ev: string, fn: Function) { this.handlers.set(ev, fn); return this; }),
             };
             for (const key of Object.keys(obj)) {
-                if (key !== 'on' && key !== 'setText' && typeof obj[key]?.mockReturnValue === 'function') {
+                if (key !== 'on' && key !== 'setText' && key !== 'setOrigin' && typeof obj[key]?.mockReturnValue === 'function') {
                     obj[key].mockReturnValue(obj);
                 }
             }
@@ -43,7 +51,7 @@ describe('WeaversWatch', () => {
         const fillCircleCalls: Array<{ x: number; y: number; r: number }> = [];
         scene.add = {
             rectangle: vi.fn(() => ({ setScrollFactor: vi.fn().mockReturnThis(), setOrigin: vi.fn().mockReturnThis() })),
-            text: vi.fn((_x: number, _y: number, txt: string) => mockText(Array.isArray(txt) ? txt.join('\n') : txt)),
+            text: vi.fn((x: number, y: number, txt: string) => mockText(x, y, Array.isArray(txt) ? txt.join('\n') : txt)),
             graphics: vi.fn(() => ({
                 setScrollFactor: vi.fn().mockReturnThis(),
                 fillStyle: vi.fn(),
@@ -140,5 +148,46 @@ describe('WeaversWatch', () => {
         expect(ws.getPlayerProfile().currentMaxScarf).toBe(80);
         expect(ws.getInventory().threads).toBe(60);
         expect(gameEmit).toHaveBeenCalledWith(Events.SCARF_MENDED, { currentMaxScarf: 80, scarf: 80 });
+    });
+
+    it('P2-9: avoids overlaps on [ X ] vs HudScene THREADS, Capacitor Tweak vs Lv 0/3, and header vs toast at 1280x720 and 800x600', () => {
+        for (const viewport of [{ width: 1280, height: 720 }, { width: 800, height: 600 }]) {
+            const { scene, createdTextMap } = buildScene();
+            scene.scale = viewport;
+            scene.init({
+                spiderBot: {
+                    isDetached: false,
+                    upgrades: { legServos: 0, capacitorTweak: 0, deepScan: false },
+                    getCooldownRemainingMs: () => 0
+                }
+            });
+            scene.create();
+
+            // 1. [ X ] close button clears HudScene top-right THREADS: readout (width - 150 .. width - 20, y = 20..46)
+            const closeBtn = createdTextMap.get('[ X ]');
+            expect(closeBtn).toBeDefined();
+            expect(closeBtn.originX).toBe(1);
+            const overlapsThreads =
+                closeBtn.x > viewport.width - 150 &&
+                closeBtn.y < 52;
+            expect(overlapsThreads).toBe(false);
+
+            // 2. [ Capacitor Tweak +1 — 150 threads ] button (~320px wide) clears right-aligned Lv 0/3 column
+            const capBtn = createdTextMap.get('[ Capacitor Tweak +1 — 150 threads ]');
+            const capStatus = createdTextMap.get('Lv 0/3');
+            expect(capBtn).toBeDefined();
+            expect(capStatus).toBeDefined();
+            expect(capStatus.originX).toBe(1);
+            const approxBtnRight = capBtn.x + 320;
+            const approxStatusLeft = capStatus.x - 56;
+            expect(approxStatusLeft).toBeGreaterThan(approxBtnRight + 20);
+
+            // 3. On 1280x720, WEAVER'S WATCH header sits below HudScene top-center toast band (y = 36..64)
+            const header = createdTextMap.get("WEAVER'S WATCH");
+            expect(header).toBeDefined();
+            if (viewport.height >= 720) {
+                expect(header.y).toBeGreaterThanOrEqual(80);
+            }
+        }
     });
 });

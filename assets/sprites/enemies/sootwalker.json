@@ -17,49 +17,49 @@
     "south": {
       "start": 0,
       "end": 3,
-      "frameRate": 8,
+      "frameRate": 6,
       "repeat": -1
     },
     "south-east": {
       "start": 4,
       "end": 7,
-      "frameRate": 8,
+      "frameRate": 6,
       "repeat": -1
     },
     "east": {
       "start": 8,
       "end": 11,
-      "frameRate": 8,
+      "frameRate": 6,
       "repeat": -1
     },
     "north-east": {
       "start": 12,
       "end": 15,
-      "frameRate": 8,
+      "frameRate": 6,
       "repeat": -1
     },
     "north": {
       "start": 16,
       "end": 19,
-      "frameRate": 8,
+      "frameRate": 6,
       "repeat": -1
     },
     "north-west": {
       "start": 20,
       "end": 23,
-      "frameRate": 8,
+      "frameRate": 6,
       "repeat": -1
     },
     "west": {
       "start": 24,
       "end": 27,
-      "frameRate": 8,
+      "frameRate": 6,
       "repeat": -1
     },
     "south-west": {
       "start": 28,
       "end": 31,
-      "frameRate": 8,
+      "frameRate": 6,
       "repeat": -1
     }
   }

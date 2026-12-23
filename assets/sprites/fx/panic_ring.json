@@ -10,7 +10,7 @@
     "ring": {
       "start": 0,
       "end": 5,
-      "frameRate": 8,
+      "frameRate": 20,
       "repeat": -1
     }
   }

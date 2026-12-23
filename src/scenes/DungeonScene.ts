@@ -136,7 +136,16 @@ export class DungeonScene extends Phaser.Scene {
     }
 
     public create() {
-        // 1. Build Dungeon Tilemap and Walls
+        // 1. Build Dungeon Tilemap and Walls + stabilize physics & camera bounds to dungeon dimensions
+        const TILE = DungeonGenerator.TILE_SIZE;
+        const worldWidth = this.layout.width * TILE;
+        const worldHeight = this.layout.height * TILE;
+        if (this.physics?.world && typeof this.physics.world.setBounds === 'function') {
+            this.physics.world.setBounds(0, 0, worldWidth, worldHeight);
+        }
+        if (this.cameras?.main && typeof this.cameras.main.setBounds === 'function') {
+            this.cameras.main.setBounds(0, 0, worldWidth, worldHeight);
+        }
         this.buildDungeonWorld();
 
         // 2. Systems & Entities (hydrated from persisted PlayerProfile)
@@ -190,6 +199,9 @@ export class DungeonScene extends Phaser.Scene {
         }
         if (typeof this.cameras?.main?.startFollow === 'function') {
             this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
+        }
+        if (typeof (this.cameras?.main as any)?.preRender === 'function') {
+            (this.cameras.main as any).preRender();
         }
 
         // 6. Darkness & Lighting Layer (6.2)
@@ -731,8 +743,21 @@ export class DungeonScene extends Phaser.Scene {
         // Because darknessTexture has dimensions (W/zoom x H/zoom) and is zoomed by cam.zoom around screen center,
         // world points map 1:1 into RT pixel space via (worldPos - cam.worldView).
         const cam = this.cameras.main;
-        const localPx = this.player.x - cam.worldView.x;
-        const localPy = this.player.y - cam.worldView.y;
+        const zoom = cam.zoom || 2;
+        const viewW = this.scale ? Math.ceil(this.scale.width / zoom) : 640;
+        const viewH = this.scale ? Math.ceil(this.scale.height / zoom) : 360;
+        const hasValidWorldView = Boolean(
+            cam.worldView &&
+            (cam.worldView.width === undefined || cam.worldView.width > 0)
+        );
+        const worldViewX = hasValidWorldView
+            ? cam.worldView.x
+            : (cam.scrollX ?? 0) + ((cam.width ?? this.scale?.width ?? 1280) - viewW) * 0.5;
+        const worldViewY = hasValidWorldView
+            ? cam.worldView.y
+            : (cam.scrollY ?? 0) + ((cam.height ?? this.scale?.height ?? 720) - viewH) * 0.5;
+        const localPx = this.player.x - worldViewX;
+        const localPy = this.player.y - worldViewY;
         const targetRadius = this.lightRadius;
 
         if (targetRadius !== this.lastLightMaskRadius) {

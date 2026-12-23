@@ -311,7 +311,9 @@ describe('BlightNightSystem (Phase 5)', () => {
                 hostManager
             );
             expect(onHandlers.has('keydown-F1')).toBe(true);
-            onHandlers.get('keydown-F1')!();
+            const f1Event = { preventDefault: vi.fn() };
+            onHandlers.get('keydown-F1')!(f1Event);
+            expect(f1Event.preventDefault).toHaveBeenCalledTimes(1);
             expect(onSys.getIsWarning()).toBe(true);
             onSys.destroy();
             expect(onHandlers.has('keydown-F1')).toBe(false);

@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { WorldState } from '../WorldState';
 import { LootSystem } from '../../systems/LootSystem';
 import { SpiderBot } from '../../entities/SpiderBot';
+import { Events } from '../../config/Events';
 
 function buildMockScene() {
     const listeners = new Map<string, Function[]>();
@@ -186,5 +189,29 @@ describe('LootSystem (Phase 4.4)', () => {
         lootSystem.update(16, 16);
         expect(spiderBot.isLooting).toBe(true);
         expect(spiderBot.lootingTarget).toEqual({ x: targetNode.x, y: targetNode.y });
+    });
+
+    it('P2-1: LootSystem, SpiderBot, and Stalker use Events.ts constants instead of ad-hoc event string literals', () => {
+        expect(scene.events.on).toHaveBeenCalledWith(Events.STALKER_DEFEATED, expect.any(Function));
+        expect(scene.events.on).toHaveBeenCalledWith(Events.SPARKY_NODE_LOOTED, expect.any(Function));
+        expect(scene.events.on).toHaveBeenCalledWith(Events.SPARKY_LOOT_DELIVERED, expect.any(Function));
+
+        lootSystem.destroy();
+        expect(scene.events.off).toHaveBeenCalledWith(Events.STALKER_DEFEATED, expect.any(Function));
+        expect(scene.events.off).toHaveBeenCalledWith(Events.SPARKY_NODE_LOOTED, expect.any(Function));
+        expect(scene.events.off).toHaveBeenCalledWith(Events.SPARKY_LOOT_DELIVERED, expect.any(Function));
+
+        const filesToAudit = [
+            resolve(process.cwd(), 'src/systems/LootSystem.ts'),
+            resolve(process.cwd(), 'src/entities/SpiderBot.ts'),
+            resolve(process.cwd(), 'src/entities/Stalker.ts')
+        ];
+        const adHocEventPattern = /\.events\??\.(on|once|off|emit)\??\.\s*\(?\s*['"`]/;
+        const adHocDirectPattern = /\.events\??\.(on|once|off|emit)\(\s*['"`]/;
+        for (const filePath of filesToAudit) {
+            const src = readFileSync(filePath, 'utf8');
+            expect(src).not.toMatch(adHocEventPattern);
+            expect(src).not.toMatch(adHocDirectPattern);
+        }
     });
 });
