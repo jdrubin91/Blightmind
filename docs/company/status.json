@@ -2,7 +2,7 @@
   "schema_version": 1,
   "project_id": "blightmind",
   "project_name": "Blightmind",
-  "updated_at": "2026-12-23T05:15:00+00:00",
+  "updated_at": "2026-12-23T05:43:37+00:00",
   "headline": "ART-00 Master Palette v2 (64 colors harmonized with map.png) + Style Board v2 (style_board_v2.png + 4\u00d7 contact/GIF/map.png \u00d72 proofs in UX_ART_LOG.md [AWAITING FEEDBACK]) + qa_sheet.py --allow-fx + public/favicon.ico (P2-5)",
   "overall_progress_pct": 42,
   "completion_estimate": {
@@ -33,24 +33,24 @@
     "tests_passed": 275,
     "tests_total": 275
   },
-  "attention_count": 3,
+  "attention_count": 0,
   "open_inbox_count": 0,
-  "awaiting_art_count": 3,
+  "awaiting_art_count": 0,
   "latest_commit": {
-    "sha": "380ea0e",
+    "sha": "92ccc44",
     "date": "2026-12-22",
-    "relative_time": "9 seconds ago",
-    "subject": "feat(auto): ship ART-02/03, GameFeel juice, P1-8/P1-9/P2-9 fixes, & M1 Chrome PASS",
+    "relative_time": "29 minutes ago",
+    "subject": "docs(auto): update roadmap card & dashboard status",
     "author": "Jonathan D. Rubin"
   },
   "next_queue": [
     {
-      "title": "ART-04: Overworld Territory & Props (Phase 4) (blight_creep 40\u00d740 autotile, fog 40\u00d740 soft edges, beacon, tunnel_mouth, resource_nodes, traps, pickups, scarf_fragment) (D18\u2013D21), plus any CEO ART-01..03 revisions.",
+      "title": "ART-04: Overworld Territory & Props (Phase 4) (blight_creep 40\u00d740 autotile, fog 40\u00d740 soft edges, beacon, tunnel_mouth, resource_nodes, traps, pickups, scarf_fragment) (D18\u2013D21).",
       "units": "2 units",
       "owner": "art-ux-director"
     },
     {
-      "title": "M2 Kickoff \u2014 Phase 7 Typography (Pixelify Sans OFL) & Diegetic Brass HudScene / WeaversWatch 5-Tab Redesign (D22) + wire ART-03 alert_icons.png once approved.",
+      "title": "M2 Kickoff \u2014 Phase 7 Typography (Pixelify Sans OFL) & Diegetic Brass HudScene / WeaversWatch 5-Tab Redesign (D22) + wire approved ART-03 alert_icons.png.",
       "units": "3 units",
       "owner": "lead-engineer + art-ux-director"
     },

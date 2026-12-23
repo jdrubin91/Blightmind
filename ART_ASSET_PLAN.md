@@ -199,7 +199,7 @@ assets/audio/ sfx/*.ogg music/*.ogg CREDITS.md
 Priority: **P1** = Phase 3 (moment-to-moment combat), **P2** = Phases 4–6 (world, base, dungeon, boss), **P3** = Phase 7 (UI/polish).
 Frame counts are targets. Use the §2.4 fallbacks if needed and record what shipped.
 
-### 5.1 The Weaver (player) — Style Board v2 (`ART-01` built via `tools/art/build_weaver_v2.py`, `[AWAITING FEEDBACK]`)
+### 5.1 The Weaver (player) — Style Board v2 (`ART-01` built via `tools/art/build_weaver_v2.py`, `[APPROVED]`)
 4-direction mapping (`D4-rev`): crisp drawn facings `south`, `north`, `east`, mirrored `west = mirror(east)`. Diagonals in the 8-row sheet map horizontal-primary (`south-east / north-east → east`, `south-west / north-west → west`) to align with `BowOverlay` front-facing hand offsets while keeping `north` as the sole behind-body bow facing.
 
 | ✓ | Key / file | Frame | Rows × Frames | FPS | Pri | Prompt notes / strategy |
@@ -213,7 +213,7 @@ Frame counts are targets. Use the §2.4 fallbacks if needed and record what ship
 | ✅ | `bow_overlay` | 32 | 3 × 3 | – | P1 | `assets/sprites/weaver/bow_overlay.png` (Style Board v2, Row 0=E, Row 1=NE, Row 2=N; Rest/Half/Full with glowing teal arrow). `qa_sheet.py --allow-fx` PASS. |
 | ✅ | Scarf (procedural) | – | – | – | P1 | Implemented via `this.healthScarf` graphics strip, palette `#7a1f24/#c4343a/#ff5a4f`, low-health blend to slate; 8-node spring-ribbon upgrade spec logged in `UX_ART_LOG.md` §4. |
 
-### 5.2 Sparky (Weaver-Bot) — Style Board v2 (`ART-02` built via `tools/art/build_sparky_v2.py`, `[AWAITING FEEDBACK]`)
+### 5.2 Sparky (Weaver-Bot) — Style Board v2 (`ART-02` built via `tools/art/build_sparky_v2.py`, `[APPROVED]`)
 | ✓ | Key / file | Frame | Layout | FPS | Pri | Prompt notes / strategy |
 |---|---|---|---|---|---|---|
 | ✅ | `sparky` | 32 | `128×320` (4×10): `idle` (S,E,N,W rows 0–3, cols 0–1 used), `scuttle` (S,E,N,W rows 4–7, 4f), `zap` (row 8, 3f), `loot` (row 9, 4f) | 3–10 | P1 | `assets/sprites/sparky/sparky.png` (Style Board v2, Palette v2 64c, pure brass + teal glass, zero red/orange). `qa_sheet.py` PASS. |
@@ -221,7 +221,7 @@ Frame counts are targets. Use the §2.4 fallbacks if needed and record what ship
 | ✅ | `panic_ring` | 128 | `768×128` (6×1): expanding zero-fringe Ancient Light shockwave | 20 | P1 | `assets/sprites/fx/panic_ring.png` (Palette v2 teal-white glass dome shockwave, 0/255 alpha, zero purple fringe). `qa_sheet.py --allow-fx` PASS. |
 | ✅ | `sparky_tag_pulse` | – | – | – | P2 | Procedural: red tint pulse plus chirp SFX. |
 
-### 5.3 Enemies — Style Board v2 (`ART-03` built via `tools/art/build_enemies_v2.py`, `[AWAITING FEEDBACK]`)
+### 5.3 Enemies — Style Board v2 (`ART-03` built via `tools/art/build_enemies_v2.py`, `[APPROVED]`)
 | ✓ | Key / file | Frame | Layout | FPS | Pri | Prompt notes / strategy |
 |---|---|---|---|---|---|---|
 | ✅ | `sootwalker` | 64 | `256×512` (`PLAYER_DIRECTIONS` 8×4 via `D4-rev`: S, N, E + mirrored W; SE/NE→E, SW/NW→W) | 6 | P1 | `assets/sprites/enemies/sootwalker.png` (Style Board v2, ~47px ash/violet wraith with ember eyes, zero saturated red). `qa_sheet.py` PASS. |
@@ -238,7 +238,7 @@ Frame counts are targets. Use the §2.4 fallbacks if needed and record what ship
 | ☐ | `boss_projectiles` | 16 | spore 3f, slam telegraph decal 32 px (separate key `telegraph`) | 10 | P2 | Spores: violet glowing orbs. Telegraph: red-ember cracked circle decal. |
 | ☐ | `blight_fog` | 256 | 1 × 1 tileable | – | P2 | Soft-edged pixel fog texture, alpha via palette dithering. Scrolls slowly. |
 
-### 5.5 Projectiles, FX, pickups — Combat FX v2 (`ART-03` built via `tools/art/build_enemies_v2.py`, `[AWAITING FEEDBACK]`)
+### 5.5 Projectiles, FX, pickups — Combat FX v2 (`ART-03` built via `tools/art/build_enemies_v2.py`, `[APPROVED]`)
 | ✓ | Key / file | Frame | Layout | Pri | Notes |
 |---|---|---|---|---|---|
 | ✅ | `arrows` / `damage_arrow` / `white_root_arrow` / `tracking_arrow` | 16×16 | `arrows.png` (`48×16`, 3×1) + individual `16×16` East-pointing PNGs | P1 | `assets/sprites/fx/arrows.png` (+ `damage_arrow.png`, `white_root_arrow.png`, `tracking_arrow.png`) quantized to Palette v2 with `#120c18` outline. `qa_sheet.py --allow-fx` PASS. |
