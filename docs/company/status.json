@@ -2,72 +2,72 @@
   "schema_version": 1,
   "project_id": "blightmind",
   "project_name": "Blightmind",
-  "updated_at": "2026-12-22T04:48:42+00:00",
+  "updated_at": "2026-12-23T05:15:00+00:00",
   "headline": "ART-00 Master Palette v2 (64 colors harmonized with map.png) + Style Board v2 (style_board_v2.png + 4\u00d7 contact/GIF/map.png \u00d72 proofs in UX_ART_LOG.md [AWAITING FEEDBACK]) + qa_sheet.py --allow-fx + public/favicon.ico (P2-5)",
-  "overall_progress_pct": 62,
+  "overall_progress_pct": 42,
   "completion_estimate": {
     "estimated_date": "2026-12-27",
     "earliest_date": "2026-12-26",
-    "latest_date": "2026-12-29",
+    "latest_date": "2026-12-28",
     "remaining_weeks": 0.8,
-    "remaining_units": 32.5,
+    "remaining_units": 30.8,
     "units_per_week": 40.0,
     "calibration_units_per_10pct": 10.0,
     "target_label": "Vertical Slice (M0\u2013M4)",
     "source": "auto",
     "pinned_date": false,
     "is_paused": false,
-    "basis": "~32.5 u across 15 open deliverables (~2.17 u/item) at 40 u/wk (40% budget)"
+    "basis": "~30.8 u across 14 open deliverables (~2.2 u/item) at 40 u/wk (40% budget)"
   },
   "autopilot": {
     "status": "active",
     "weekly_budget_pct": 40,
     "iso_week": "2026-W52",
-    "units_spent_week": 8.0,
+    "units_spent_week": 17.0,
     "units_cap_week": 40.0,
     "target_branch": "main"
   },
   "build_health": {
     "passing": true,
-    "summary": "PASS (37 files, 263 tests) + npm run build + qa_sheet.py (7/7) + Chrome PASS",
-    "tests_passed": 263,
-    "tests_total": 263
+    "summary": "PASS (38 files, 275 tests) + npm run build + qa_sheet.py (10/10) + Chrome PASS",
+    "tests_passed": 275,
+    "tests_total": 275
   },
-  "attention_count": 1,
+  "attention_count": 3,
   "open_inbox_count": 0,
-  "awaiting_art_count": 1,
+  "awaiting_art_count": 3,
   "latest_commit": {
-    "sha": "0c267ee",
-    "date": "2026-12-21",
-    "relative_time": "0 seconds ago",
-    "subject": "feat(auto): ship ART-01 flowy Weaver 4-dir, Phase 4.5 + D10-D15 cohesion, & MARKETING.md",
+    "sha": "380ea0e",
+    "date": "2026-12-22",
+    "relative_time": "9 seconds ago",
+    "subject": "feat(auto): ship ART-02/03, GameFeel juice, P1-8/P1-9/P2-9 fixes, & M1 Chrome PASS",
     "author": "Jonathan D. Rubin"
   },
   "next_queue": [
     {
-      "title": "ART-02: Sparky & Companion FX (4-dir) (idle, scuttle, zap, loot, perched-on-back, panic_ring clean zero-fringe glass dome) with [AWAITING FEEDBACK] Visual Proof Card (D18\u2013D21), plus any CEO ART-01 revisions.",
+      "title": "ART-04: Overworld Territory & Props (Phase 4) (blight_creep 40\u00d740 autotile, fog 40\u00d740 soft edges, beacon, tunnel_mouth, resource_nodes, traps, pickups, scarf_fragment) (D18\u2013D21), plus any CEO ART-01..03 revisions.",
       "units": "2 units",
       "owner": "art-ux-director"
     },
     {
-      "title": "M1 Game-Feel Juice & Polish (UX_ART_LOG.md \u00a74 + P2-9/P2-1): implement 30\u201350ms hit-stop, 60ms white hit-flash across all enemies/boss, directional knockback, dodge/bow squash & stretch, 8-node spring-ribbon flowy healthScarf, and fix WeaversWatch button overlaps (P2-9) + LootSystem/Stalker event literals.",
+      "title": "M2 Kickoff \u2014 Phase 7 Typography (Pixelify Sans OFL) & Diegetic Brass HudScene / WeaversWatch 5-Tab Redesign (D22) + wire ART-03 alert_icons.png once approved.",
+      "units": "3 units",
+      "owner": "lead-engineer + art-ux-director"
+    },
+    {
+      "title": "ART-05: Blight Night Threats & Dungeon Boss Art (Phase 5/6) (horde, signal_alpha, turret, barricade, wall, strain_heart, dungeon_tiles) (D18\u2013D21).",
+      "units": "2 units",
+      "owner": "art-ux-director"
+    },
+    {
+      "title": "M1/M2 Polish & Touch Controls Kickoff (D8/D23): finish P2-1 drifted balance constants (MainScene, EnemyPool, FortificationEntity, BlightNightSystem), P2-10 Wave 1 minimum spawn radius, P2-11 DebugFlags preventDefault() + pointer/toast polish, and begin Phase 7.8 mobile scaling & virtual sticks (P1-6).",
       "units": "2 units",
       "owner": "lead-engineer"
     },
     {
-      "title": "M1 15-Minute Overworld Browser Playtest (stealth, Predator Burst, Noisemaker + Glass-Spikes lure, pack clear, Sparky looting, Heart-Beacon vs 90s Unravelling, Dusk Threat -> Blight Night prep).",
+      "title": "M3 Kickoff \u2014 Moody DSP / WebAudio Soundscape (SoundManager Phase 8): bow draw tension, arrow impact, ambient wind/drone, Blight Night horn, and Sparky chirps.",
       "units": "2 units",
-      "owner": "qa-playtest-lead"
-    },
-    {
-      "title": "ART-03: Core Overworld Enemies (4-dir) (sootwalker, distinct-crown alpha, alert_icons, arrows, impacts, tag_marker, particles, shadow) (D4-rev, D18\u2013D21).",
-      "units": "2 units",
-      "owner": "art-ux-director"
-    },
-    {
-      "title": "ART-04: Overworld Territory & Props (Phase 4) (blight_creep 40\u00d740 autotile, fog 40\u00d740 soft edges, beacon, tunnel_mouth, resource_nodes, traps, pickups, scarf_fragment).",
-      "units": "2 units",
-      "owner": "art-ux-director"
+      "owner": "lead-engineer + art-ux-director"
     }
   ],
   "visuals": [
