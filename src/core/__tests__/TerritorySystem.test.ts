@@ -320,4 +320,30 @@ describe('TerritorySystem (Phase 4.3 + D11 + D12)', () => {
             vi.unstubAllGlobals();
         }
     });
+
+    it('ART-04: grounds animated beacon sprite with origin (0.5, 0.85) and beacon_lit anim when texture exists', () => {
+        const ws = new WorldState(42);
+        fillEntireGrid(ws, Owner.HUMAN);
+        ws.getInventory().threads = 100;
+        const { scene } = buildMockScene();
+        const beaconPlay = vi.fn();
+        scene.textures = { exists: vi.fn((k: string) => k === 'beacon') };
+        scene.anims = { exists: vi.fn((k: string) => k === 'beacon_lit') };
+        scene.add.sprite = vi.fn(() => ({
+            setDepth: vi.fn().mockReturnThis(),
+            setOrigin: vi.fn().mockReturnThis(),
+            play: beaconPlay,
+            destroy: vi.fn()
+        }));
+
+        const sys = new TerritorySystem(scene, ws);
+        expect(sys.placeBeacon(40, 40)).toBe(true);
+
+        const handle = sys.getBeaconVisuals().get('40_40');
+        expect(handle).toBeDefined();
+        expect(scene.add.sprite).toHaveBeenCalledWith(expect.any(Number), expect.any(Number), 'beacon');
+        expect((handle!.core as any).setOrigin).toHaveBeenCalledWith(0.5, 0.85);
+        expect(beaconPlay).toHaveBeenCalledWith('beacon_lit');
+        expect(handle!.ring).toBeUndefined();
+    });
 });

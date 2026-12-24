@@ -1,89 +1,355 @@
 import Phaser from 'phaser';
 import { InputState } from '../types';
+import { GameConfig } from '../config/GameConfig';
+import { loadGameSettings } from './GameSettings';
+import { snapAngle } from './DirectionSnap';
+
+export type TouchActionButtonId = 'dodge' | 'interact' | 'trap' | 'arrowToggle';
+
+export interface TouchButtonBounds {
+    id: TouchActionButtonId;
+    label: string;
+    x: number;
+    y: number;
+    radius: number;
+}
+
+export interface TouchOverlaySnapshot {
+    enabled: boolean;
+    leftStick: { active: boolean; originX: number; originY: number; currentX: number; currentY: number };
+    rightStick: { active: boolean; outsideDeadzone: boolean; originX: number; originY: number; currentX: number; currentY: number };
+    buttons: TouchButtonBounds[];
+}
+
+export function isTouchQueryActive(search: string = typeof window !== 'undefined' ? window.location.search : ''): boolean {
+    if (!search) return false;
+    const params = new URLSearchParams(search);
+    if (!params.has('touch')) return false;
+    const val = params.get('touch');
+    return val !== '0' && val !== 'false';
+}
+
+export function isTouchCapabilityDetected(
+    search: string = typeof window !== 'undefined' ? window.location.search : '',
+    viewportWidth: number = typeof window !== 'undefined' ? window.innerWidth : 1280
+): boolean {
+    if (isTouchQueryActive(search)) return true;
+    if (viewportWidth > 0 && viewportWidth < GameConfig.touch.compactViewportWidthPx) return true;
+    if (typeof window !== 'undefined') {
+        if ('ontouchstart' in window) return true;
+        if (typeof navigator !== 'undefined' && (navigator.maxTouchPoints ?? 0) > 0) return true;
+    }
+    return false;
+}
+
+export function getRightArcButtons(width: number, height: number): TouchButtonBounds[] {
+    const r = GameConfig.touch.buttonRadiusPx;
+    const anchorX = width - 86;
+    const anchorY = height - 92;
+    return [
+        { id: 'dodge', label: 'ROLL', x: anchorX - 78, y: anchorY + 34, radius: r },
+        { id: 'interact', label: 'USE', x: anchorX - 66, y: anchorY - 36, radius: r },
+        { id: 'trap', label: 'TRAP', x: anchorX - 10, y: anchorY - 82, radius: r },
+        { id: 'arrowToggle', label: 'ARW', x: anchorX + 46, y: anchorY - 108, radius: r - 3 }
+    ];
+}
 
 /**
- * TouchInput — Dual Virtual Joystick Input Source (Mobile/Touch)
+ * TouchInput — Multi-Pointer Twin-Stick Virtual Input Source (D8 / D23)
  *
- * Left virtual joystick: Movement (moveX, moveY)
- * Right virtual joystick: Independent Aiming (aimX, aimY) + Arrow Fire
+ * - Left virtual joystick (`leftPointerId`): Movement (moveX, moveY)
+ * - Right virtual joystick (`rightPointerId`): Drag-to-aim/charge with center-deadzone cancel,
+ *   release-to-fire latch, and optional mobile Aim-Snap Assist from Settings
+ * - Right-arc action buttons: dodge, interact, trap, arrowToggle (+ virtual watch trigger)
  */
 export class TouchInput {
     private scene: Phaser.Scene;
-    private moveJoystick: { x: number; y: number; active: boolean } = { x: 0, y: 0, active: false };
-    private aimJoystick: { x: number; y: number; active: boolean } = { x: 0, y: 0, active: false };
-    
-    // Key flags mapped from virtual buttons
+    private enabled: boolean = false;
+
+    private leftPointerId: number | null = null;
+    private moveOrigin = { x: 0, y: 0 };
+    private moveCurrent = { x: 0, y: 0 };
+
+    private rightPointerId: number | null = null;
+    private aimOrigin = { x: 0, y: 0 };
+    private aimCurrent = { x: 0, y: 0 };
+    private aimOutsideDeadzone: boolean = false;
+    private lastAimX: number = 0;
+    private lastAimY: number = 1;
+    private queuedDrawRelease: boolean = false;
+
+    // Single-frame latched action flags from virtual buttons
     private isDodgePressed: boolean = false;
     private isInteractPressed: boolean = false;
     private isWatchPressed: boolean = false;
     private isPlaceTrapPressed: boolean = false;
+    private isSwitchArrowPressed: boolean = false;
 
-    constructor(scene: Phaser.Scene) {
+    private pointerDownHandler?: (pointer: Phaser.Input.Pointer) => void;
+    private pointerMoveHandler?: (pointer: Phaser.Input.Pointer) => void;
+    private pointerUpHandler?: (pointer: Phaser.Input.Pointer) => void;
+
+    constructor(scene: Phaser.Scene, forceEnabled?: boolean) {
         this.scene = scene;
+        const width = this.getViewportWidth();
+        this.enabled = forceEnabled ?? isTouchCapabilityDetected(undefined, width);
         this.setupTouchControls();
     }
 
-    private setupTouchControls() {
-        console.log('[TouchInput] Configuring virtual joysticks & mobile touch boundaries...');
-        // For the prototype, we log setup and hook standard pointer events.
-        // In native Capacitor builds, these render virtual analog overlays.
-        this.scene.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-            if (pointer.x < this.scene.scale.width / 2) {
-                this.moveJoystick.active = true;
-                this.moveJoystick.x = pointer.x;
-                this.moveJoystick.y = pointer.y;
-            } else {
-                this.aimJoystick.active = true;
-                this.aimJoystick.x = pointer.x;
-                this.aimJoystick.y = pointer.y;
-            }
-        });
+    private getViewportWidth(): number {
+        return this.scene?.scale?.width ?? this.scene?.cameras?.main?.width ?? 1280;
+    }
 
-        this.scene.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
-            if (pointer.x < this.scene.scale.width / 2) {
-                this.moveJoystick.active = false;
-            } else {
-                this.aimJoystick.active = false;
+    private getViewportHeight(): number {
+        return this.scene?.scale?.height ?? this.scene?.cameras?.main?.height ?? 720;
+    }
+
+    private setupTouchControls(): void {
+        if (!this.scene?.input || typeof this.scene.input.on !== 'function') return;
+
+        // Ensure Phaser supports simultaneous twin-stick + button multi-touch (default is only 2 pointers)
+        const existingPointers =
+            (this.scene.input as any).manager?.pointers?.length ??
+            (this.scene.input as any).pointers?.length ??
+            2;
+        if (existingPointers < 4 && typeof this.scene.input.addPointer === 'function') {
+            this.scene.input.addPointer(4 - existingPointers);
+        }
+
+        this.pointerDownHandler = (pointer: Phaser.Input.Pointer) => {
+            this.handlePointerDown(pointer);
+        };
+        this.pointerMoveHandler = (pointer: Phaser.Input.Pointer) => {
+            this.handlePointerMove(pointer);
+        };
+        this.pointerUpHandler = (pointer: Phaser.Input.Pointer) => {
+            this.handlePointerUp(pointer);
+        };
+
+        this.scene.input.on('pointerdown', this.pointerDownHandler);
+        this.scene.input.on('pointermove', this.pointerMoveHandler);
+        this.scene.input.on('pointerup', this.pointerUpHandler);
+        this.scene.input.on('pointerupoutside', this.pointerUpHandler);
+        this.scene.input.on('pointercancel', this.pointerUpHandler);
+    }
+
+    public destroy(): void {
+        if (!this.scene?.input || typeof this.scene.input.off !== 'function') return;
+        if (this.pointerDownHandler) this.scene.input.off('pointerdown', this.pointerDownHandler);
+        if (this.pointerMoveHandler) this.scene.input.off('pointermove', this.pointerMoveHandler);
+        if (this.pointerUpHandler) {
+            this.scene.input.off('pointerup', this.pointerUpHandler);
+            this.scene.input.off('pointerupoutside', this.pointerUpHandler);
+            this.scene.input.off('pointercancel', this.pointerUpHandler);
+        }
+    }
+
+    public isEnabled(): boolean {
+        return this.enabled;
+    }
+
+    public setEnabled(enabled: boolean): void {
+        this.enabled = enabled;
+        if (!enabled) {
+            this.leftPointerId = null;
+            this.rightPointerId = null;
+            this.aimOutsideDeadzone = false;
+            this.queuedDrawRelease = false;
+        }
+    }
+
+    public hasActivePointers(): boolean {
+        return this.leftPointerId !== null || this.rightPointerId !== null || this.queuedDrawRelease;
+    }
+
+    public handlePointerDown(pointer: Partial<Phaser.Input.Pointer> & { x: number; y: number }): void {
+        const pointerType = (pointer as any).pointerType;
+        if (pointerType === 'touch' && !this.enabled) {
+            this.enabled = true;
+        }
+        if (!this.enabled) return;
+
+        const id = pointer.id ?? 0;
+        const width = this.getViewportWidth();
+        const height = this.getViewportHeight();
+
+        // Check right-arc buttons before claiming right stick
+        const buttons = getRightArcButtons(width, height);
+        for (const btn of buttons) {
+            if (Math.hypot(pointer.x - btn.x, pointer.y - btn.y) <= btn.radius + 6) {
+                this.triggerButtonAction(btn.id);
+                return;
             }
-        });
+        }
+
+        if (pointer.x < width / 2) {
+            if (this.leftPointerId === null) {
+                this.leftPointerId = id;
+                this.moveOrigin = { x: pointer.x, y: pointer.y };
+                this.moveCurrent = { x: pointer.x, y: pointer.y };
+            }
+        } else if (this.rightPointerId === null) {
+            this.rightPointerId = id;
+            this.aimOrigin = { x: pointer.x, y: pointer.y };
+            this.aimCurrent = { x: pointer.x, y: pointer.y };
+            this.aimOutsideDeadzone = false;
+        }
+    }
+
+    public handlePointerMove(pointer: Partial<Phaser.Input.Pointer> & { x: number; y: number }): void {
+        if (!this.enabled) return;
+        const id = pointer.id ?? 0;
+
+        if (this.leftPointerId !== null && id === this.leftPointerId) {
+            this.moveCurrent = { x: pointer.x, y: pointer.y };
+        }
+        if (this.rightPointerId !== null && id === this.rightPointerId) {
+            this.aimCurrent = { x: pointer.x, y: pointer.y };
+            const dx = this.aimCurrent.x - this.aimOrigin.x;
+            const dy = this.aimCurrent.y - this.aimOrigin.y;
+            const len = Math.hypot(dx, dy);
+            if (len > GameConfig.touch.aimDeadzonePx) {
+                const snapped = this.computeAimVector(dx / len, dy / len);
+                this.lastAimX = snapped.x;
+                this.lastAimY = snapped.y;
+                this.aimOutsideDeadzone = true;
+            } else {
+                this.aimOutsideDeadzone = false;
+            }
+        }
+    }
+
+    public handlePointerUp(pointer: Partial<Phaser.Input.Pointer> & { x?: number; y?: number }): void {
+        const id = pointer.id ?? 0;
+
+        if (this.leftPointerId !== null && id === this.leftPointerId) {
+            this.leftPointerId = null;
+        }
+
+        if (this.rightPointerId !== null && id === this.rightPointerId) {
+            if (typeof pointer.x === 'number' && typeof pointer.y === 'number') {
+                const dx = pointer.x - this.aimOrigin.x;
+                const dy = pointer.y - this.aimOrigin.y;
+                const len = Math.hypot(dx, dy);
+                if (len > GameConfig.touch.aimDeadzonePx) {
+                    const snapped = this.computeAimVector(dx / len, dy / len);
+                    this.lastAimX = snapped.x;
+                    this.lastAimY = snapped.y;
+                    this.aimOutsideDeadzone = true;
+                } else {
+                    this.aimOutsideDeadzone = false;
+                }
+            }
+
+            if (this.aimOutsideDeadzone) {
+                this.queuedDrawRelease = true;
+            }
+            this.rightPointerId = null;
+            this.aimOutsideDeadzone = false;
+        }
+    }
+
+    private triggerButtonAction(id: TouchActionButtonId): void {
+        switch (id) {
+            case 'dodge':
+                this.triggerVirtualDodge();
+                break;
+            case 'interact':
+                this.triggerVirtualInteract();
+                break;
+            case 'trap':
+                this.triggerVirtualPlaceTrap();
+                break;
+            case 'arrowToggle':
+                this.triggerVirtualSwitchArrow();
+                break;
+        }
+    }
+
+    private isAimSnapEnabled(): boolean {
+        return loadGameSettings(this.scene?.registry).mobileAimSnap;
+    }
+
+    private computeAimVector(nx: number, ny: number): { x: number; y: number } {
+        if (!this.isAimSnapEnabled()) {
+            return { x: nx, y: ny };
+        }
+
+        // 1. Optional target-assisted snap toward nearest active enemy within aim cone
+        const player = (this.scene as any)?.player;
+        const enemiesObj = (this.scene as any)?.enemies;
+        const enemyList: any[] = typeof enemiesObj?.getChildren === 'function' ? enemiesObj.getChildren() : [];
+        if (player && enemyList.length > 0) {
+            let bestDot: number = GameConfig.touch.aimSnapConeCos;
+            let bestVec: { x: number; y: number } | null = null;
+            for (const enemy of enemyList) {
+                if (!enemy?.active) continue;
+                const ex = enemy.x - player.x;
+                const ey = enemy.y - player.y;
+                const dist = Math.hypot(ex, ey);
+                if (dist < 1 || dist > GameConfig.touch.aimSnapMaxRangePx) continue;
+                const ux = ex / dist;
+                const uy = ey / dist;
+                const dot = ux * nx + uy * ny;
+                if (dot >= bestDot) {
+                    bestDot = dot;
+                    bestVec = { x: ux, y: uy };
+                }
+            }
+            if (bestVec) return bestVec;
+        }
+
+        // 2. Fallback: crisp 8-direction snap matching Weaver bow overlay angles
+        const rawAngle = Math.atan2(ny, nx);
+        const dirIndex = snapAngle(rawAngle);
+        const snappedRad = (dirIndex * Math.PI) / 4 - Math.PI / 2;
+        return {
+            x: Math.cos(snappedRad),
+            y: Math.sin(snappedRad)
+        };
     }
 
     /**
      * Poll virtual controls and merge into shared InputState.
      */
     public poll(state: InputState): InputState {
-        if (this.moveJoystick.active && this.scene.input.activePointer.isDown) {
-            const pointer = this.scene.input.activePointer;
-            if (pointer.x < this.scene.scale.width / 2) {
-                const dx = pointer.x - this.moveJoystick.x;
-                const dy = pointer.y - this.moveJoystick.y;
-                const len = Math.sqrt(dx * dx + dy * dy);
-                if (len > 10) {
-                    state.moveX = dx / len;
-                    state.moveY = dy / len;
-                }
+        if (!this.enabled) return state;
+
+        if (this.leftPointerId !== null) {
+            const dx = this.moveCurrent.x - this.moveOrigin.x;
+            const dy = this.moveCurrent.y - this.moveOrigin.y;
+            const len = Math.hypot(dx, dy);
+            if (len > GameConfig.touch.moveDeadzonePx) {
+                const mag = Math.min(1, len / GameConfig.touch.stickMaxRadiusPx);
+                state.moveX = (dx / len) * mag;
+                state.moveY = (dy / len) * mag;
             }
         }
 
-        if (this.aimJoystick.active && this.scene.input.activePointer.isDown) {
-            const pointer = this.scene.input.activePointer;
-            if (pointer.x >= this.scene.scale.width / 2) {
-                const dx = pointer.x - this.aimJoystick.x;
-                const dy = pointer.y - this.aimJoystick.y;
-                const len = Math.sqrt(dx * dx + dy * dy);
-                if (len > 10) {
-                    state.aimX = dx / len;
-                    state.aimY = dy / len;
-                    state.drawHeld = true;
-                }
+        if (this.rightPointerId !== null) {
+            const dx = this.aimCurrent.x - this.aimOrigin.x;
+            const dy = this.aimCurrent.y - this.aimOrigin.y;
+            const len = Math.hypot(dx, dy);
+            if (len > GameConfig.touch.aimDeadzonePx) {
+                const aim = this.computeAimVector(dx / len, dy / len);
+                this.lastAimX = aim.x;
+                this.lastAimY = aim.y;
+                this.aimOutsideDeadzone = true;
+                state.aimX = aim.x;
+                state.aimY = aim.y;
+                state.drawHeld = true;
+            } else {
+                this.aimOutsideDeadzone = false;
+                state.drawHeld = false;
             }
-        } else if (state.drawHeld && !this.aimJoystick.active) {
-            // Released right stick: release bow string (fire)
+        } else if (this.queuedDrawRelease) {
+            state.aimX = this.lastAimX;
+            state.aimY = this.lastAimY;
             state.drawHeld = false;
             state.drawRelease = true;
+            this.queuedDrawRelease = false;
         }
 
-        // Merge button presses
         if (this.isDodgePressed) {
             state.dodge = true;
             this.isDodgePressed = false;
@@ -100,13 +366,39 @@ export class TouchInput {
             state.placeTrap = true;
             this.isPlaceTrapPressed = false;
         }
+        if (this.isSwitchArrowPressed) {
+            state.switchArrow = true;
+            this.isSwitchArrowPressed = false;
+        }
 
         return state;
     }
 
-    // Helper APIs to trigger virtual clicks from UI overlays
-    public triggerVirtualDodge() { this.isDodgePressed = true; }
-    public triggerVirtualInteract() { this.isInteractPressed = true; }
-    public triggerVirtualWatch() { this.isWatchPressed = true; }
-    public triggerVirtualPlaceTrap() { this.isPlaceTrapPressed = true; }
+    public getOverlaySnapshot(): TouchOverlaySnapshot {
+        return {
+            enabled: this.enabled,
+            leftStick: {
+                active: this.leftPointerId !== null,
+                originX: this.moveOrigin.x,
+                originY: this.moveOrigin.y,
+                currentX: this.moveCurrent.x,
+                currentY: this.moveCurrent.y
+            },
+            rightStick: {
+                active: this.rightPointerId !== null,
+                outsideDeadzone: this.aimOutsideDeadzone,
+                originX: this.aimOrigin.x,
+                originY: this.aimOrigin.y,
+                currentX: this.aimCurrent.x,
+                currentY: this.aimCurrent.y
+            },
+            buttons: getRightArcButtons(this.getViewportWidth(), this.getViewportHeight())
+        };
+    }
+
+    public triggerVirtualDodge(): void { this.isDodgePressed = true; }
+    public triggerVirtualInteract(): void { this.isInteractPressed = true; }
+    public triggerVirtualWatch(): void { this.isWatchPressed = true; }
+    public triggerVirtualPlaceTrap(): void { this.isPlaceTrapPressed = true; }
+    public triggerVirtualSwitchArrow(): void { this.isSwitchArrowPressed = true; }
 }

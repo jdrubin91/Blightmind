@@ -17,6 +17,7 @@ import {
     triggerHitStop,
     isHitStopActive,
     resetHitStop,
+    triggerCameraShake,
     applyDirectionalKnockback,
     stepEntityKnockback,
     spawnBurstParticles
@@ -398,5 +399,21 @@ describe('M1 Game-Feel Juice & Polish (UX_ART_LOG.md §4)', () => {
         // Missing texture in headless mock -> safe 0 return, no throw
         const noTexScene = buildJuiceMockScene({ withParticles: false }).scene;
         expect(spawnBurstParticles(noTexScene, 0, 0, 'particle_dust', 20)).toBe(0);
+    });
+
+    it('M2: triggerCameraShake respects blightmind_settings screenShake toggle', () => {
+        const shake = vi.fn();
+        const settingsMap = new Map<string, any>([['settings', { screenShake: false }]]);
+        const scene: any = {
+            cameras: { main: { shake } },
+            registry: { get: (k: string) => settingsMap.get(k), set: (k: string, v: any) => settingsMap.set(k, v) }
+        };
+
+        expect(triggerCameraShake(scene, 100, 0.01)).toBe(false);
+        expect(shake).not.toHaveBeenCalled();
+
+        settingsMap.set('settings', { screenShake: true });
+        expect(triggerCameraShake(scene, 100, 0.01)).toBe(true);
+        expect(shake).toHaveBeenCalledWith(100, 0.01);
     });
 });

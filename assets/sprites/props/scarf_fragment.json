@@ -10,7 +10,7 @@
     "flutter": {
       "start": 0,
       "end": 3,
-      "frameRate": 8,
+      "frameRate": 6,
       "repeat": -1
     }
   }

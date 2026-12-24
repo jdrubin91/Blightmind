@@ -142,6 +142,48 @@ function buildAssetManifest(): AssetEntry[] {
             frameHeight: 16
         },
         {
+            key: 'alert_icons',
+            type: 'spritesheet',
+            path: 'assets/sprites/fx/alert_icons.png',
+            frameWidth: 16,
+            frameHeight: 16
+        },
+        {
+            key: 'blight_creep',
+            type: 'spritesheet',
+            path: 'assets/sprites/tiles/blight_creep.png',
+            frameWidth: 40,
+            frameHeight: 40
+        },
+        {
+            key: 'fog',
+            type: 'spritesheet',
+            path: 'assets/sprites/tiles/fog.png',
+            frameWidth: 40,
+            frameHeight: 40
+        },
+        {
+            key: 'beacon',
+            type: 'spritesheet',
+            path: 'assets/sprites/props/beacon.png',
+            frameWidth: 32,
+            frameHeight: 64
+        },
+        {
+            key: 'tunnel_mouth',
+            type: 'spritesheet',
+            path: 'assets/sprites/props/tunnel_mouth.png',
+            frameWidth: 64,
+            frameHeight: 64
+        },
+        {
+            key: 'resource_nodes',
+            type: 'spritesheet',
+            path: 'assets/sprites/props/resource_nodes.png',
+            frameWidth: 32,
+            frameHeight: 32
+        },
+        {
             key: 'scarf_fragment',
             type: 'spritesheet',
             path: 'assets/sprites/props/scarf_fragment.png',
@@ -679,6 +721,38 @@ export function registerAnimations(scene: Phaser.Scene): void {
             key: 'strain_heart_death',
             frames: scene.anims.generateFrameNumbers('strain_heart', { start: 32, end: 39 }),
             frameRate: 6,
+            repeat: 0
+        });
+    }
+
+    const hasBeacon = scene.textures?.exists ? scene.textures.exists('beacon') : false;
+    if (hasBeacon && typeof scene.anims.generateFrameNumbers === 'function') {
+        scene.anims.create({
+            key: 'beacon_lit',
+            frames: scene.anims.generateFrameNumbers('beacon', { start: 0, end: 3 }),
+            frameRate: 6,
+            repeat: -1
+        });
+        scene.anims.create({
+            key: 'beacon_unlit',
+            frames: [{ key: 'beacon', frame: 4 }],
+            frameRate: 1,
+            repeat: 0
+        });
+    }
+
+    const hasTunnelMouth = scene.textures?.exists ? scene.textures.exists('tunnel_mouth') : false;
+    if (hasTunnelMouth && typeof scene.anims.generateFrameNumbers === 'function') {
+        scene.anims.create({
+            key: 'tunnel_active',
+            frames: scene.anims.generateFrameNumbers('tunnel_mouth', { start: 0, end: 3 }),
+            frameRate: 5,
+            repeat: -1
+        });
+        scene.anims.create({
+            key: 'tunnel_purified',
+            frames: [{ key: 'tunnel_mouth', frame: 4 }],
+            frameRate: 1,
             repeat: 0
         });
     }

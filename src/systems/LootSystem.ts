@@ -28,7 +28,7 @@ export interface ResourceNode {
     charges: number;
     maxCharges: number;
     depletedAt: number;
-    sprite?: Phaser.GameObjects.Image | Phaser.GameObjects.Arc;
+    sprite?: Phaser.GameObjects.Sprite | Phaser.GameObjects.Image | Phaser.GameObjects.Arc;
     label?: Phaser.GameObjects.Text;
 }
 
@@ -259,6 +259,10 @@ export class LootSystem {
             for (let c = 35; c <= 65; c++) {
                 if (grid[r]?.[c]?.owner === 'human') {
                     if (rng() < 0.04) {
+                        const tooClose = this.resourceNodes.some(
+                            n => Math.abs(n.r - r) <= 1 && Math.abs(n.c - c) <= 1
+                        );
+                        if (tooClose) continue;
                         const type = types[Math.floor(rng() * types.length)];
                         const x = this.margin + c * this.cellSize + this.cellSize / 2;
                         const y = this.margin + r * this.cellSize + this.cellSize / 2;
@@ -283,16 +287,31 @@ export class LootSystem {
         }
     }
 
+    private getResourceNodeFrame(type: ResourceNodeType, charges: number): number {
+        const row = type === 'scrap' ? 0 : type === 'wood' ? 1 : 2;
+        const col = charges >= 2 ? 0 : charges === 1 ? 1 : 2;
+        return row * 3 + col;
+    }
+
     private createNodeVisual(node: ResourceNode): void {
-        if (typeof this.scene.add?.circle === 'function') {
+        const hasResourceSheet =
+            Boolean(this.scene.textures?.exists?.('resource_nodes')) &&
+            typeof this.scene.add?.sprite === 'function';
+
+        if (hasResourceSheet) {
+            const frame = this.getResourceNodeFrame(node.type, node.charges);
+            node.sprite = this.scene.add.sprite(node.x, node.y, 'resource_nodes', frame).setDepth(2);
+        } else if (typeof this.scene.add?.circle === 'function') {
             const color = node.type === 'scrap' ? 0x88ccff : (node.type === 'wood' ? 0xbb8844 : 0xaaaaaa);
             node.sprite = this.scene.add.circle(node.x, node.y, 8, color, 0.85).setDepth(2);
-            if (typeof this.scene.add?.text === 'function') {
-                node.label = this.scene.add.text(node.x, node.y - 12, `${node.type.toUpperCase()} (3/3)`, {
-                    fontSize: '9px',
-                    color: '#cff0ff'
-                }).setOrigin(0.5).setDepth(3);
-            }
+        }
+
+        if (node.sprite && typeof this.scene.add?.text === 'function') {
+            node.label = this.scene.add.text(node.x, node.y - 16, `${node.type.toUpperCase()} (3/3)`, {
+                fontFamily: GameConfig.ui.fontFamily,
+                fontSize: '9px',
+                color: '#cff0ff'
+            }).setOrigin(0.5).setDepth(3);
         }
     }
 
@@ -301,8 +320,14 @@ export class LootSystem {
             node.label.setText(`${node.type.toUpperCase()} (${node.charges}/3)`);
             node.label.setColor(node.charges > 0 ? '#cff0ff' : '#777777');
         }
-        if (node.sprite && typeof (node.sprite as any).setAlpha === 'function') {
-            (node.sprite as any).setAlpha(node.charges > 0 ? 0.85 : 0.3);
+        if (node.sprite) {
+            const isSpriteSheet = typeof (node.sprite as any).setFrame === 'function';
+            if (isSpriteSheet) {
+                (node.sprite as any).setFrame(this.getResourceNodeFrame(node.type, node.charges));
+                (node.sprite as any).setAlpha?.(node.charges > 0 ? 1.0 : 0.65);
+            } else if (typeof (node.sprite as any).setAlpha === 'function') {
+                (node.sprite as any).setAlpha(node.charges > 0 ? 0.85 : 0.3);
+            }
         }
     }
 

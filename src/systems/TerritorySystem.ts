@@ -262,17 +262,24 @@ export class TerritorySystem {
 
         if (typeof this.scene?.add?.circle === 'function') {
             aura = this.scene.add.circle(bx, by, auraRadius, 0x44d4cc, 0.12).setDepth(2);
-            ring = this.scene.add.circle(bx, by, 13, 0xd8a848, 0.45).setDepth(3);
             if (!hasBeaconTexture) {
+                ring = this.scene.add.circle(bx, by, 13, 0xd8a848, 0.45).setDepth(3);
                 core = this.scene.add.circle(bx, by, 9, 0xd0f8ff, 0.95).setDepth(4);
             }
         }
 
         if (hasBeaconTexture) {
             if (typeof this.scene?.add?.sprite === 'function') {
-                core = this.scene.add.sprite(bx, by, 'beacon').setDepth(4);
+                const spr = this.scene.add.sprite(bx, by, 'beacon').setDepth(4);
+                spr.setOrigin?.(0.5, 0.85);
+                if (this.scene?.anims?.exists?.('beacon_lit')) {
+                    spr.play?.('beacon_lit');
+                }
+                core = spr;
             } else if (typeof this.scene?.add?.image === 'function') {
-                core = this.scene.add.image(bx, by, 'beacon').setDepth(4);
+                const img = this.scene.add.image(bx, by, 'beacon').setDepth(4);
+                img.setOrigin?.(0.5, 0.85);
+                core = img;
             }
         }
 
@@ -281,6 +288,7 @@ export class TerritorySystem {
         if (typeof this.scene?.add?.text === 'function') {
             label = this.scene.add
                 .text(bx, by + 16, 'BEACON', {
+                    fontFamily: GameConfig.ui.fontFamily,
                     fontSize: '10px',
                     color: '#b0f0ff',
                     fontStyle: 'bold'

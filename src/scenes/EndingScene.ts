@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { WorldState } from '../core/WorldState';
+import { GameConfig } from '../config/GameConfig';
 
 /**
  * EndingScene — Victory / Vertical Slice Complete Screen
@@ -52,12 +53,14 @@ export class EndingScene extends Phaser.Scene {
 
         // Title
         this.add.text(cx, cy - 180, 'THE DEEP-PULSE SILENCED', {
+            fontFamily: GameConfig.ui.fontFamily,
             fontSize: '32px',
             color: '#bff7ff',
             fontStyle: 'bold'
         }).setOrigin(0.5);
 
         this.add.text(cx, cy - 130, 'The three Blight Arteries wither into ash. The Weaver stands unbroken.', {
+            fontFamily: GameConfig.ui.fontFamily,
             fontSize: '16px',
             color: '#9a93a0',
             fontStyle: 'italic'
@@ -83,12 +86,13 @@ export class EndingScene extends Phaser.Scene {
             this.add.text(cx - 200, statBoxY - 55 + idx * 26, line, {
                 fontSize: '15px',
                 color: '#d8d2cf',
-                fontFamily: 'monospace'
+                fontFamily: GameConfig.ui.fontFamily
             });
         });
 
         // Prompt instructions
         const promptText = this.add.text(cx, cy + 140, 'PRESS [SPACE] TO CONTINUE FREE ROAM   •   [ESC] FOR TITLE', {
+            fontFamily: GameConfig.ui.fontFamily,
             fontSize: '16px',
             color: '#ffd36b',
             fontStyle: 'bold'

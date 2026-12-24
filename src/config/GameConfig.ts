@@ -16,7 +16,12 @@ export const GameConfig = Object.freeze({
         baseOuterPerimeterRadius: 3,
         cameraZoom: 2,
         tagDurationMs: 10 * 60 * 1000,
-        tagReportIntervalMs: 1000
+        tagReportIntervalMs: 1000,
+        interactRadiusPx: 60,
+        baseReclaimInteractRadiusPx: 120,
+        deepPulseRadiusCells: 15,
+        fogDiscoveryRadiusCells: 8,
+        renderWindowRadiusCells: 15
     }),
     player: Object.freeze({
         baseSpeed: 160,
@@ -25,6 +30,7 @@ export const GameConfig = Object.freeze({
         deathMaxHealthPenalty: 20,
         minMaxHealth: 30,
         deathBlightSurgeCells: 3,
+        deathRespawnDelayMs: 1500,
         scarfMendAmount: 20,
         scarfMendCostThreads: 40,
         dodgeImpulse: 320,
@@ -74,9 +80,11 @@ export const GameConfig = Object.freeze({
         autoLootRadius: 150
     }),
     enemies: Object.freeze({
+        poolSize: 100,
         stalkerBaseHealth: 30,
         stalkerBaseSpeed: 90,
         stalkerBurstSpeed: 180,
+        stalkerKillThreads: 5,
         burstDurationMs: 1800,
         burstCooldownMs: 4200,
         stalkerAttackCooldownMs: 1500,
@@ -136,14 +144,42 @@ export const GameConfig = Object.freeze({
         pitRootMs: 2000,
         pitCooldownMs: 3000
     }),
+    fortifications: Object.freeze({
+        hazardTriggerRadiusPx: 24,
+        wallBodySizePx: 38,
+        hazardBodySizePx: 36,
+        spikePitSelfDamage: 2,
+        pitSelfDamage: 3,
+        repairRatio: 0.35,
+        damagedRatio: 0.66,
+        crumbledRatio: 0.33,
+        nearbyRadiusPx: 50
+    }),
     blightNight: Object.freeze({
         accelerated: true,
         waveCount: 3,
         waveIntervalMs: 30000,
         baseWaveSize: 4,
+        maxWaveSize: 30,
         prepCountdownMs: 4 * 60 * 1000, // 4 min generous prep once back near Hollow Haven (D13)
         debugWarningMs: 30000,
-        havenTriggerRadiusPx: 240
+        havenTriggerRadiusPx: 240,
+        minWaveSpawnRadiusCells: 9,
+        waveSpawnFrontierCount: 4,
+        maxSignalAlphasPerWave: 2,
+        signalAlphaWaveStep: 8,
+        wallFlowCost: 50,
+        hordeWallAttackDamage: 10,
+        hordeWallAttackIntervalMs: 1500,
+        hordeStoneAttackDamage: 5,
+        hordeStoneAttackIntervalMs: 1500,
+        stoneAttackRadiusPx: 42,
+        kiteAggroRadiusPx: 200,
+        kiteLureDurationMs: 4000,
+        dawnVictoryThreads: 100,
+        softGameOverRespawnCells: 30,
+        offlineSiegeHours: 24,
+        offlineSiegeRawDamage: 35
     }),
     boss: Object.freeze({
         vesselMaxHp: 100,
@@ -177,10 +213,30 @@ export const GameConfig = Object.freeze({
         feralEvolutionMs: 2 * 60 * 60 * 1000 // 2 hours
     }),
     ui: Object.freeze({
+        fontFamily: '"Pixelify Sans", monospace',
         toastDurationMs: 3500,
         toastFadeMs: 300,
+        toastY: 44,
         minimapSize: 100,
-        minimapPadding: 20
+        minimapPadding: 20,
+        settingsStorageKey: 'blightmind_settings',
+        brassLight: 0xb6894a,
+        brassDark: 0x6b4e28,
+        darkGlass: 0x13101b,
+        scarfHealthyColor: 0xc83748,
+        scarfLowColor: 0x6f7582,
+        scarfLowThreshold: 0.35,
+        screenShakeDefault: true,
+        mobileAimSnapDefault: true
+    }),
+    touch: Object.freeze({
+        moveDeadzonePx: 10,
+        aimDeadzonePx: 14,
+        stickMaxRadiusPx: 54,
+        compactViewportWidthPx: 900,
+        buttonRadiusPx: 26,
+        aimSnapConeCos: 0.85,
+        aimSnapMaxRangePx: 360
     }),
     juice: Object.freeze({
         hitStopWhiteRootMs: 35,

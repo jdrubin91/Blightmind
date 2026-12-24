@@ -1,4 +1,5 @@
 import { GameConfig } from '../config/GameConfig';
+import { loadGameSettings } from '../core/GameSettings';
 
 export interface KnockbackState {
     vx: number;
@@ -67,6 +68,28 @@ export function triggerHitStop(scene: any, durationMs: number): boolean {
 
 export function isHitStopActive(scene: any): boolean {
     return Boolean(scene && typeof scene === 'object' && activeHitStops.get(scene));
+}
+
+export function isScreenShakeEnabled(scene?: any): boolean {
+    try {
+        const regSettings = scene?.registry?.get?.('settings');
+        if (regSettings && typeof regSettings.screenShake === 'boolean') {
+            return regSettings.screenShake;
+        }
+        return loadGameSettings(scene?.registry).screenShake;
+    } catch {
+        return GameConfig.ui.screenShakeDefault;
+    }
+}
+
+/**
+ * Triggers a camera shake only when Screen Shake is enabled in GameSettings/registry.
+ */
+export function triggerCameraShake(scene: any, durationMs: number, intensity: number): boolean {
+    if (!scene?.cameras?.main || typeof scene.cameras.main.shake !== 'function') return false;
+    if (!isScreenShakeEnabled(scene)) return false;
+    scene.cameras.main.shake(durationMs, intensity);
+    return true;
 }
 
 export function resetHitStop(scene: any): void {

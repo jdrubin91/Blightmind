@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { InputManager } from '../InputManager';
+import { TouchInput } from '../TouchInput';
 
 /**
  * InputManager Tests (V1.2)
@@ -297,5 +298,49 @@ describe('InputManager (V1.2)', () => {
             expect(kbOff).toHaveBeenCalledWith(event, handler);
         }
         expect(inputOff).toHaveBeenCalledWith('wheel', expect.any(Function));
+    });
+
+    it('P0-Touch: holding TouchInput right stick across 3 consecutive InputManager.poll() frames keeps drawHeld=true, drawRelease=false and fires once on release', () => {
+        const inputListeners = new Map<string, Function>();
+        const { scene } = buildMockScene();
+        scene.scale = { width: 1280, height: 720 };
+        scene.cameras = { main: { width: 1280, height: 720, getWorldPoint: () => ({ x: 0, y: 0 }) } };
+        scene.input.on = vi.fn((ev: string, fn: Function) => inputListeners.set(ev, fn));
+        scene.input.off = vi.fn();
+        scene.input.addPointer = vi.fn();
+        scene.input.activePointer = { isDown: true, wasTouch: true, leftButtonDown: () => true, x: 1050, y: 500 };
+
+        const touch = new TouchInput(scene, true);
+        const manager = new InputManager(scene, touch);
+
+        // Press and drag right touch stick outside deadzone
+        inputListeners.get('pointerdown')?.({ id: 2, x: 1000, y: 500, pointerType: 'touch' });
+        inputListeners.get('pointermove')?.({ id: 2, x: 1050, y: 500, pointerType: 'touch' });
+
+        for (let frame = 0; frame < 3; frame++) {
+            const state = manager.poll();
+            expect(state.drawHeld).toBe(true);
+            expect(state.drawRelease).toBe(false);
+        }
+
+        // Release outside deadzone -> drawRelease fires cleanly once
+        scene.input.activePointer.isDown = false;
+        inputListeners.get('pointerup')?.({ id: 2, x: 1050, y: 500, pointerType: 'touch' });
+        const releaseState = manager.poll();
+        expect(releaseState.drawHeld).toBe(false);
+        expect(releaseState.drawRelease).toBe(true);
+
+        // Dragging back into center deadzone cancels without firing
+        scene.input.activePointer.isDown = true;
+        inputListeners.get('pointerdown')?.({ id: 3, x: 1000, y: 500, pointerType: 'touch' });
+        inputListeners.get('pointermove')?.({ id: 3, x: 1050, y: 500, pointerType: 'touch' });
+        expect(manager.poll()).toMatchObject({ drawHeld: true, drawRelease: false });
+
+        inputListeners.get('pointermove')?.({ id: 3, x: 1004, y: 502, pointerType: 'touch' });
+        expect(manager.poll()).toMatchObject({ drawHeld: false, drawRelease: false });
+
+        scene.input.activePointer.isDown = false;
+        inputListeners.get('pointerup')?.({ id: 3, x: 1004, y: 502, pointerType: 'touch' });
+        expect(manager.poll()).toMatchObject({ drawHeld: false, drawRelease: false });
     });
 });

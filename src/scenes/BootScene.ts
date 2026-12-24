@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { WorldState } from '../core/WorldState';
 import { HostManager } from '../core/HostManager';
+import { loadGameFonts, loadGameSettings } from '../core/GameSettings';
 
 /**
  * BootScene (Minimal Bootloader)
@@ -27,9 +28,12 @@ export class BootScene extends Phaser.Scene {
             hostManager = new HostManager(worldState);
             this.registry.set('hostManager', hostManager);
         }
+
+        loadGameSettings(this.registry);
     }
 
-    public create(): void {
+    public async create(): Promise<void> {
+        await loadGameFonts();
         console.log('[BootScene] Registry online. Handing off to PreloadScene.');
         this.scene.start('PreloadScene');
     }

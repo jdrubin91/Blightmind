@@ -11,16 +11,26 @@ import { ResourceNodeType } from '../systems/LootSystem';
 interface WeaversWatchInitData {
     spiderBot?: SpiderBot;
     nearHeartStone?: boolean;
+    initialTab?: number;
 }
 
+const TAB_LABELS = [
+    '[1] SPARKY',
+    '[2] TRAPS & ARROWS',
+    '[3] MAP TABLE',
+    '[4] UPGRADES',
+    '[5] SANCTUARY & LOG'
+] as const;
+
 /**
- * WeaversWatch — The Weaver's primary diegetic UI
+ * WeaversWatch — The Weaver's 5-Tab Weathered-Brass Pocket-Watch UI (D22)
  *
- * Panels:
- *  - Sparky: Real-time cooldown, mode, recall button, upgrade levels
- *  - Trap Inventory: Counts with color-coded availability
- *  - Map Table: 100×100 minimap with tagged enemy heat zones
- *  - Upgrades: Spend PureScarfThread on Sparky upgrades
+ * Tabs:
+ *  0 [1] SPARKY: Cooldown, Patrol/Guard/Follow mode + Recall, Auto-Loot Filter
+ *  1 [2] TRAPS & ARROWS: Trap counts + restock hint; White-Root & Tracking Arrow tips
+ *  2 [3] MAP TABLE: 100×100 territory map + blurred tagged heat zones + purified arteries + beacons
+ *  3 [4] UPGRADES: Leg Servos, Capacitor Tweak, Deep-Scan + right-aligned Lv column
+ *  4 [5] SANCTUARY & LOG: Heart-Stone Scarf Mending, Echo-Mind 35% telemetry, Neural Skills
  */
 export class WeaversWatch extends Phaser.Scene {
     private worldState!: WorldState;
@@ -28,17 +38,30 @@ export class WeaversWatch extends Phaser.Scene {
     private nearHeartStone: boolean = false;
     private trapInventory!: TrapInventory;
 
-    // Persistent UI elements that update each frame
+    private activeTab: number = 0;
+    private tabButtons: Phaser.GameObjects.Text[] = [];
+    private tabBgs: Phaser.GameObjects.Rectangle[] = [];
+    private tabObjects: Array<Array<{ setVisible?: (v: boolean) => any }>> = [[], [], [], [], []];
+    private localSparkyMode: 'follow' | 'guard' | 'patrol' = 'follow';
+    private modePillButtons: Array<{ mode: 'follow' | 'guard' | 'patrol'; btn: Phaser.GameObjects.Text }> = [];
+
+    // Dynamic UI elements
     private cooldownText: Phaser.GameObjects.Text | null = null;
     private modeText: Phaser.GameObjects.Text | null = null;
+    private recallBtn: Phaser.GameObjects.Text | null = null;
     private threadsText: Phaser.GameObjects.Text | null = null;
     private heatZoneGraphics: Phaser.GameObjects.Graphics | null = null;
     private heatZoneCountText: Phaser.GameObjects.Text | null = null;
     private echoMindStatusText: Phaser.GameObjects.Text | null = null;
     private scarfMendStatusText: Phaser.GameObjects.Text | null = null;
+    private mendBtn: Phaser.GameObjects.Text | null = null;
     private trapItemTexts: Phaser.GameObjects.Text[] = [];
     private upgradeStatusTexts: Phaser.GameObjects.Text[] = [];
     private filterToggleTexts = new Map<ResourceNodeType, Phaser.GameObjects.Text>();
+
+    private mapPanelX: number = 0;
+    private mapPanelY: number = 0;
+    private mapCellSize: number = 3;
 
     constructor() {
         super('WeaversWatch');
@@ -48,6 +71,10 @@ export class WeaversWatch extends Phaser.Scene {
         this.worldState = this.registry.get('worldState');
         this.spiderBot = data.spiderBot ?? null;
         this.nearHeartStone = Boolean(data.nearHeartStone);
+        this.activeTab = typeof data.initialTab === 'number'
+            ? Math.max(0, Math.min(TAB_LABELS.length - 1, data.initialTab))
+            : 0;
+        this.localSparkyMode = (this.spiderBot as any)?.getBehaviorMode?.() ?? this.spiderBot?.behaviorMode ?? 'follow';
         this.trapInventory = TrapInventory.forPlayer(NetworkManager.me(), this.worldState);
     }
 
@@ -55,49 +82,150 @@ export class WeaversWatch extends Phaser.Scene {
         if (typeof this.scene?.bringToTop === 'function') {
             this.scene.bringToTop('WeaversWatch');
         }
+        this.tabButtons = [];
+        this.tabBgs = [];
+        this.tabObjects = [[], [], [], [], []];
+        this.modePillButtons = [];
+        this.trapItemTexts = [];
+        this.upgradeStatusTexts = [];
+        this.filterToggleTexts.clear();
+
         const { width, height } = this.scale;
         const offsetX = width > 800 ? Math.round((width - 800) / 2) : 0;
         const offsetY = height > 600 ? Math.round((height - 600) / 2) : 0;
 
         // Backdrop
-        this.add.rectangle(width / 2, height / 2, width, height, 0x05080d, 0.82).setScrollFactor(0);
+        this.add.rectangle(width / 2, height / 2, width, height, 0x05080d, 0.84).setScrollFactor(0);
+
+        // Outer pocket-watch dark-glass & weathered-brass casing
+        const frame = this.add.rectangle(offsetX + 400, offsetY + 306, 772, 554, GameConfig.ui.darkGlass, 0.96)
+            .setOrigin(0.5)
+            .setScrollFactor(0);
+        (frame as any).setStrokeStyle?.(2, GameConfig.ui.brassLight, 0.95);
+
+        if (typeof this.add.graphics === 'function') {
+            const brassBorder = this.add.graphics().setScrollFactor(0);
+            brassBorder.lineStyle?.(2, GameConfig.ui.brassLight, 0.95);
+            brassBorder.strokeRect?.(offsetX + 14, offsetY + 29, 772, 554);
+            brassBorder.lineStyle?.(1, GameConfig.ui.brassDark, 0.8);
+            brassBorder.strokeRect?.(offsetX + 20, offsetY + 102, 760, 474);
+        }
+
         const headerY = offsetY > 0 ? offsetY + 38 : 32;
         this.add.text(width / 2, headerY, "WEAVER'S WATCH", {
+            fontFamily: GameConfig.ui.fontFamily,
             fontSize: '22px',
-            color: '#d7f6ff',
+            color: '#f2d9a2',
             fontStyle: 'bold'
         }).setOrigin(0.5).setScrollFactor(0);
 
-        // Panel frames
-        this.renderPanel(offsetX + 24, offsetY + 70, 220, 170, 'Sparky');
-        this.renderPanel(offsetX + 264, offsetY + 70, 220, 170, 'Trap Inventory');
-        this.renderPanel(offsetX + 504, offsetY + 70, 272, 280, 'Map Table');
-        this.renderPanel(offsetX + 24, offsetY + 260, 460, 140, 'Upgrades');
-        this.renderPanel(offsetX + 24, offsetY + 414, 460, 162, 'Echo-Mind & Heart-Stone');
-        this.renderPanel(offsetX + 504, offsetY + 366, 272, 210, 'Auto-Loot Filter');
-
-        // Build interactive panels
-        this.buildSparkyPanel(offsetX + 36, offsetY + 104);
-        this.buildTrapPanel(offsetX + 276, offsetY + 104);
-        this.buildMapPanel(offsetX + 516, offsetY + 104);
-        this.buildUpgradePanel(offsetX + 36, offsetY + 294);
-        this.buildTelemetryAndHeartStonePanel(offsetX + 36, offsetY + 446);
-        this.buildAutoLootFilterPanel(offsetX + 516, offsetY + 400);
-
-        // Close button anchored inside Watch frame header/panel bar, clear of HudScene THREADS:
+        // Close button anchored inside Watch frame header bar, clear of HudScene THREADS:
         const closeX = offsetX + 768;
         const closeY = offsetY > 0 ? headerY : offsetY + 76;
         const closeBtn = this.add.text(closeX, closeY, '[ X ]', {
+            fontFamily: GameConfig.ui.fontFamily,
             fontSize: '16px',
-            color: '#8dd8ff',
+            color: '#e5bc73',
             fontStyle: 'bold'
         }).setOrigin(1, offsetY > 0 ? 0.5 : 0).setScrollFactor(0).setInteractive({ useHandCursor: true });
         closeBtn.on('pointerdown', () => this.closeWatch());
         closeBtn.on('pointerover', () => closeBtn.setColor('#ffffff'));
-        closeBtn.on('pointerout', () => closeBtn.setColor('#8dd8ff'));
+        closeBtn.on('pointerout', () => closeBtn.setColor('#e5bc73'));
 
-        // Close on ESC
+        // 5-Tab Bar
+        const tabBarY = offsetY + 66;
+        const tabWidth = 148;
+        const tabGap = 4;
+        const tabStartX = offsetX + 22;
+
+        TAB_LABELS.forEach((label, idx) => {
+            const tx = tabStartX + idx * (tabWidth + tabGap);
+            const tabBg = this.add.rectangle(tx + tabWidth / 2, tabBarY + 14, tabWidth, 28, 0x1c1626, 0.95)
+                .setOrigin(0.5)
+                .setScrollFactor(0);
+            (tabBg as any).setStrokeStyle?.(1, GameConfig.ui.brassDark, 0.9);
+
+            const tabBtn = this.add.text(tx + tabWidth / 2, tabBarY + 14, label, {
+                fontFamily: GameConfig.ui.fontFamily,
+                fontSize: '12px',
+                color: '#b8a990',
+                fontStyle: 'bold'
+            }).setOrigin(0.5).setScrollFactor(0).setInteractive({ useHandCursor: true });
+
+            tabBtn.on('pointerdown', () => this.setActiveTab(idx));
+            tabBtn.on('pointerover', () => {
+                if (this.activeTab !== idx) tabBtn.setColor('#fff2d6');
+            });
+            tabBtn.on('pointerout', () => {
+                if (this.activeTab !== idx) tabBtn.setColor('#b8a990');
+            });
+
+            this.tabBgs.push(tabBg);
+            this.tabButtons.push(tabBtn);
+        });
+
+        // Build all 5 tabs into discrete visibility groups
+        const contentX = offsetX + 24;
+        const contentY = offsetY + 106;
+        this.tabObjects[0] = this.buildSparkyTab(contentX, contentY);
+        this.tabObjects[1] = this.buildTrapsArrowsTab(contentX, contentY);
+        this.tabObjects[2] = this.buildMapTableTab(contentX, contentY);
+        this.tabObjects[3] = this.buildUpgradesTab(contentX, contentY);
+        this.tabObjects[4] = this.buildSanctuaryLogTab(contentX, contentY);
+
+        this.setActiveTab(this.activeTab);
+
+        // Keyboard navigation: ESC closes; 1-5 & LEFT/RIGHT switch tabs
         this.input.keyboard?.on('keydown-ESC', () => this.closeWatch());
+        this.input.keyboard?.on('keydown-ONE', () => this.setActiveTab(0));
+        this.input.keyboard?.on('keydown-TWO', () => this.setActiveTab(1));
+        this.input.keyboard?.on('keydown-THREE', () => this.setActiveTab(2));
+        this.input.keyboard?.on('keydown-FOUR', () => this.setActiveTab(3));
+        this.input.keyboard?.on('keydown-FIVE', () => this.setActiveTab(4));
+        this.input.keyboard?.on('keydown-LEFT', () => this.setActiveTab((this.activeTab + TAB_LABELS.length - 1) % TAB_LABELS.length));
+        this.input.keyboard?.on('keydown-RIGHT', () => this.setActiveTab((this.activeTab + 1) % TAB_LABELS.length));
+    }
+
+    public getActiveTab(): number {
+        return this.activeTab;
+    }
+
+    public getTabCount(): number {
+        return TAB_LABELS.length;
+    }
+
+    public getTabButtons(): Phaser.GameObjects.Text[] {
+        return this.tabButtons;
+    }
+
+    public setActiveTab(index: number): void {
+        const clamped = Math.max(0, Math.min(TAB_LABELS.length - 1, index));
+        this.activeTab = clamped;
+
+        this.tabButtons.forEach((btn, idx) => {
+            const isActive = idx === clamped;
+            btn.setColor(isActive ? '#fff2d6' : '#b8a990');
+            const bg = this.tabBgs[idx] as any;
+            if (bg) {
+                bg.setFillStyle?.(isActive ? 0x2c2119 : 0x181322, 0.98);
+                bg.setStrokeStyle?.(isActive ? 2 : 1, isActive ? GameConfig.ui.brassLight : GameConfig.ui.brassDark, 1);
+            }
+        });
+
+        this.tabObjects.forEach((objs, idx) => {
+            const visible = idx === clamped;
+            for (const obj of objs) {
+                obj?.setVisible?.(visible);
+            }
+        });
+
+        // Conditional visibility inside active tab
+        if (this.recallBtn) {
+            this.recallBtn.setVisible(clamped === 0 && (this.spiderBot?.isDetached ?? false));
+        }
+        if (this.heatZoneGraphics && clamped !== 2) {
+            this.heatZoneGraphics.clear();
+        }
     }
 
     private closeWatch() {
@@ -105,57 +233,265 @@ export class WeaversWatch extends Phaser.Scene {
         this.scene.stop('WeaversWatch');
     }
 
-    // ─── Panel frame ──────────────────────────────────────────────────────────
-
-    private renderPanel(x: number, y: number, w: number, h: number, title: string) {
-        this.add.rectangle(x + w / 2, y + h / 2, w, h, 0x0f1b24, 0.92).setOrigin(0.5).setScrollFactor(0);
-        this.add.text(x + 10, y + 8, title, {
+    private renderSectionBox(x: number, y: number, w: number, h: number, title: string): Array<{ setVisible?: (v: boolean) => any }> {
+        const box = this.add.rectangle(x + w / 2, y + h / 2, w, h, 0x181323, 0.92).setOrigin(0.5).setScrollFactor(0);
+        (box as any).setStrokeStyle?.(1, GameConfig.ui.brassDark, 0.9);
+        const heading = this.add.text(x + 12, y + 10, title, {
+            fontFamily: GameConfig.ui.fontFamily,
             fontSize: '14px',
-            color: '#8dd8ff',
+            color: '#e5bc73',
             fontStyle: 'bold'
         }).setScrollFactor(0);
+        return [box, heading];
     }
 
-    // ─── Sparky Panel (real-time cooldown + recall) ───────────────────────────
+    // ─── Tab 0: [1] SPARKY ────────────────────────────────────────────────────
 
-    private buildSparkyPanel(x: number, y: number) {
-        const style = { fontSize: '13px', color: '#eef7fb' };
+    private buildSparkyTab(x: number, y: number): Array<{ setVisible?: (v: boolean) => any }> {
+        const items: Array<{ setVisible?: (v: boolean) => any }> = [];
+        items.push(...this.renderSectionBox(x + 12, y + 12, 356, 444, 'Sparky — Companion Status & Mode'));
+        items.push(...this.renderSectionBox(x + 384, y + 12, 356, 444, 'Auto-Loot Filter (<=150px)'));
 
-        this.cooldownText = this.add.text(x, y, '', style).setScrollFactor(0);
-        this.modeText = this.add.text(x, y + 20, '', style).setScrollFactor(0);
+        const sx = x + 28;
+        const sy = y + 48;
+        const style = { fontFamily: GameConfig.ui.fontFamily, fontSize: '14px', color: '#e9dfd0' };
 
-        this.add.text(x, y + 40, [
-            `Leg Servos: ${this.spiderBot?.upgrades.legServos ?? 0}`,
-            `Capacitor: ${this.spiderBot?.upgrades.capacitorTweak ?? 0}`,
-            `Deep-Scan: ${this.spiderBot?.upgrades.deepScan ? 'ONLINE' : 'OFFLINE'}`
-        ], style).setScrollFactor(0);
+        this.cooldownText = this.add.text(sx, sy, 'Cooldown: READY', style).setScrollFactor(0);
+        this.modeText = this.add.text(sx, sy + 26, `Mode: ${this.localSparkyMode.toUpperCase()}`, style).setScrollFactor(0);
+        items.push(this.cooldownText, this.modeText);
 
-        // Recall button (only visible when detached)
-        const recallBtn = this.add.text(x, y + 100, '[ RECALL SPARKY ]', {
+        const modeHeader = this.add.text(sx, sy + 60, 'Tactical Directive:', {
+            fontFamily: GameConfig.ui.fontFamily,
             fontSize: '13px',
+            color: '#c6b79f'
+        }).setScrollFactor(0);
+        items.push(modeHeader);
+
+        const modes: Array<{ mode: 'follow' | 'guard' | 'patrol'; label: string }> = [
+            { mode: 'follow', label: 'FOLLOW' },
+            { mode: 'guard', label: 'GUARD' },
+            { mode: 'patrol', label: 'PATROL' }
+        ];
+        modes.forEach((entry, i) => {
+            const btn = this.add.text(sx + i * 106, sy + 86, `[ ${entry.label} ]`, {
+                fontFamily: GameConfig.ui.fontFamily,
+                fontSize: '13px',
+                color: this.localSparkyMode === entry.mode ? '#fff2d6' : '#9c8f7d',
+                backgroundColor: this.localSparkyMode === entry.mode ? '#3d2d1d' : '#13101b',
+                padding: { x: 8, y: 5 }
+            }).setScrollFactor(0).setInteractive({ useHandCursor: true });
+
+            btn.on('pointerdown', () => {
+                this.localSparkyMode = entry.mode;
+                (this.spiderBot as any)?.setBehaviorMode?.(entry.mode);
+                this.refreshModeButtons();
+            });
+            this.modePillButtons.push({ mode: entry.mode, btn });
+            items.push(btn);
+        });
+
+        const specSummary = this.add.text(sx, sy + 136, [
+            `Leg Servos: Lv ${this.spiderBot?.upgrades.legServos ?? 0}`,
+            `Capacitor Tweak: Lv ${this.spiderBot?.upgrades.capacitorTweak ?? 0}/3`,
+            `Deep-Scan Array: ${this.spiderBot?.upgrades.deepScan ? 'ONLINE' : 'OFFLINE'}`
+        ], {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '13px',
+            color: '#bfb3a0',
+            lineSpacing: 8
+        }).setScrollFactor(0);
+        items.push(specSummary);
+
+        this.recallBtn = this.add.text(sx, sy + 230, '[ RECALL SPARKY ]', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '14px',
             color: '#ffcc00',
             fontStyle: 'bold',
-            backgroundColor: '#1a2a3a',
-            padding: { x: 8, y: 4 }
+            backgroundColor: '#2c2119',
+            padding: { x: 10, y: 6 }
         }).setScrollFactor(0).setInteractive({ useHandCursor: true });
-
-        recallBtn.on('pointerdown', () => {
+        this.recallBtn.on('pointerdown', () => {
             if (this.spiderBot?.isDetached) {
                 this.spiderBot.returnToPlayer();
             }
         });
+        this.recallBtn.on('pointerover', () => this.recallBtn?.setColor('#ffffff'));
+        this.recallBtn.on('pointerout', () => this.recallBtn?.setColor('#ffcc00'));
+        this.recallBtn.setVisible(this.spiderBot?.isDetached ?? false);
+        items.push(this.recallBtn);
 
-        recallBtn.on('pointerover', () => recallBtn.setColor('#ffffff'));
-        recallBtn.on('pointerout', () => recallBtn.setColor('#ffcc00'));
-
-        // Visibility managed in update
-        recallBtn.setVisible(this.spiderBot?.isDetached ?? false);
-        (this as any)._recallBtn = recallBtn;
+        items.push(...this.buildAutoLootFilterPanel(x + 402, y + 48));
+        return items;
     }
 
-    // ─── Trap Panel (color-coded availability) ────────────────────────────────
+    private refreshModeButtons(): void {
+        for (const entry of this.modePillButtons) {
+            const active = entry.mode === this.localSparkyMode;
+            entry.btn.setColor(active ? '#fff2d6' : '#9c8f7d');
+            (entry.btn as any).setBackgroundColor?.(active ? '#3d2d1d' : '#13101b');
+        }
+        if (this.modeText) {
+            const modeLabel = this.spiderBot?.isDetached ? 'LOOTING' : this.localSparkyMode.toUpperCase();
+            this.modeText.setText(`Mode: ${modeLabel}`);
+        }
+    }
 
-    private buildTrapPanel(x: number, y: number) {
+    // ─── Tab 1: [2] TRAPS & ARROWS ────────────────────────────────────────────
+
+    private buildTrapsArrowsTab(x: number, y: number): Array<{ setVisible?: (v: boolean) => any }> {
+        const items: Array<{ setVisible?: (v: boolean) => any }> = [];
+        items.push(...this.renderSectionBox(x + 12, y + 12, 356, 444, 'Field Traps [1/2/3 + T]'));
+        items.push(...this.renderSectionBox(x + 384, y + 12, 356, 444, 'Loom-Bow & Arrow Quiver [Q]'));
+
+        items.push(...this.buildTrapPanel(x + 28, y + 52));
+
+        const restockHint = this.add.text(x + 28, y + 168, [
+            'Deployment Tips:',
+            '• [1] Vine-Snare: Roots Soot-Walkers (5s)',
+            '• [2] Glass-Spikes: Permanent -40% speed',
+            '• [3] Noisemaker: Lures packs for 8s',
+            '',
+            `Restock at Heart-Stone or Beacon:`,
+            `[R] ${GameConfig.traps.restockCost} Threads per trap`
+        ], {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '13px',
+            color: '#c9beac',
+            lineSpacing: 6
+        }).setScrollFactor(0);
+        items.push(restockHint);
+
+        const arrowInfo = this.add.text(x + 402, y + 52, [
+            'WHITE-ROOT DAMAGE ARROW',
+            '• Infinite charges — hold draw to charge.',
+            '• Full draw (>= 700ms): 30 HOLY dmg + knockback.',
+            '',
+            'TRACKING ARROW (3/3)',
+            '• Tags target for 10 min (+25% dmg taken).',
+            '• Pulses on Map Table & triggers Sparky',
+            '  300px proximity ping.',
+            '• Free recharge at Heart-Stone / Beacons.'
+        ], {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '13px',
+            color: '#d8e6df',
+            lineSpacing: 6
+        }).setScrollFactor(0);
+        items.push(arrowInfo);
+
+        return items;
+    }
+
+    // ─── Tab 2: [3] MAP TABLE ─────────────────────────────────────────────────
+
+    private buildMapTableTab(x: number, y: number): Array<{ setVisible?: (v: boolean) => any }> {
+        const items: Array<{ setVisible?: (v: boolean) => any }> = [];
+        items.push(...this.renderSectionBox(x + 12, y + 12, 728, 444, 'Overworld Cartography & Heat Zones'));
+
+        const mapX = x + 32;
+        const mapY = y + 48;
+        const cellSize = 3;
+        this.mapPanelX = mapX;
+        this.mapPanelY = mapY;
+        this.mapCellSize = cellSize;
+        (this as any)._mapPanelX = mapX;
+        (this as any)._mapPanelY = mapY;
+        (this as any)._mapCellSize = cellSize;
+
+        if (typeof this.add.graphics === 'function') {
+            const map = this.add.graphics().setScrollFactor(0);
+            const grid = this.worldState.getGrid();
+
+            for (let r = 0; r < WorldState.GRID_SIZE; r++) {
+                for (let c = 0; c < WorldState.GRID_SIZE; c++) {
+                    const cell = grid[r][c];
+                    const color = cell.discovered
+                        ? (cell.owner === 'human' ? 0x54b878 : cell.owner === 'blight' ? 0x622a66 : 0x2c3645)
+                        : 0x0b1116;
+                    map.fillStyle(color, 1);
+                    map.fillRect(mapX + c * cellSize, mapY + r * cellSize, cellSize, cellSize);
+                }
+            }
+
+            // Heart-Stone core marker
+            const hc = GameConfig.world.baseCenterCell;
+            map.fillStyle(0x7be8ff, 1);
+            map.fillRect(mapX + hc * cellSize - 2, mapY + hc * cellSize - 2, 7, 7);
+
+            // Heart-Beacons
+            for (const beacon of this.worldState.getBeacons()) {
+                map.fillStyle(0xf2c14e, 1);
+                map.fillCircle(mapX + beacon.c * cellSize + 1, mapY + beacon.r * cellSize + 1, 3);
+            }
+
+            // Blight Arteries (Purified teal vs Unpurified magenta)
+            for (const tunnel of this.worldState.getTunnels()) {
+                const purified = this.worldState.isPurified(tunnel.r, tunnel.c);
+                map.fillStyle(purified ? 0x3fb6b0 : 0xff44aa, 1);
+                map.fillRect(mapX + tunnel.c * cellSize - 2, mapY + tunnel.r * cellSize - 2, 6, 6);
+            }
+            items.push(map);
+
+            this.heatZoneGraphics = this.add.graphics().setScrollFactor(0);
+            items.push(this.heatZoneGraphics);
+        }
+
+        this.heatZoneCountText = this.add.text(mapX, mapY + 312, 'Tagged Heat Zones: 0', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '13px',
+            color: '#eef7fb'
+        }).setScrollFactor(0);
+        items.push(this.heatZoneCountText);
+
+        const purifiedCount = this.worldState.getTunnels().filter(t => this.worldState.isPurified(t.r, t.c)).length;
+        const beaconCount = this.worldState.getBeacons().length;
+        const legend = this.add.text(mapX + 332, mapY + 4, [
+            'TERRITORY LEDGER',
+            `• Arteries Purified: ${purifiedCount} / ${this.worldState.getTunnels().length}`,
+            `• Heart-Beacons Active: ${beaconCount} / ${GameConfig.territory.maxBeacons}`,
+            `• Blight Population: ${this.worldState.getTotalBlightPopulation()}`,
+            '',
+            'CARTOGRAPHY KEY',
+            '• Green: Reclaimed Hollow Territory',
+            '• Violet: Steady Breath / Blight Creep',
+            '• Cyan Square: Heart-Stone / Purified Artery',
+            '• Magenta Square: Active Blight Artery',
+            '• Gold Dot: Forward Heart-Beacon',
+            '• Crimson Pulse: Tagged Prey Heat Zone'
+        ], {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '13px',
+            color: '#d9d0c1',
+            lineSpacing: 7
+        }).setScrollFactor(0);
+        items.push(legend);
+
+        return items;
+    }
+
+    // ─── Tab 3: [4] UPGRADES ──────────────────────────────────────────────────
+
+    private buildUpgradesTab(x: number, y: number): Array<{ setVisible?: (v: boolean) => any }> {
+        const items: Array<{ setVisible?: (v: boolean) => any }> = [];
+        items.push(...this.renderSectionBox(x + 12, y + 12, 728, 444, 'Sparky Brasswork Upgrades'));
+        items.push(...this.buildUpgradePanel(x + 32, y + 52));
+        return items;
+    }
+
+    // ─── Tab 4: [5] SANCTUARY & LOG ───────────────────────────────────────────
+
+    private buildSanctuaryLogTab(x: number, y: number): Array<{ setVisible?: (v: boolean) => any }> {
+        const items: Array<{ setVisible?: (v: boolean) => any }> = [];
+        items.push(...this.renderSectionBox(x + 12, y + 12, 728, 210, 'Echo-Mind Telemetry & Neural Skills'));
+        items.push(...this.renderSectionBox(x + 12, y + 236, 728, 220, 'Heart-Stone Scarf Mending'));
+
+        items.push(...this.buildTelemetryAndHeartStonePanel(x + 32, y + 48, x + 32, y + 272));
+        return items;
+    }
+
+    // ─── Preserved Builder Helpers (Tested by LoreCompliance & WeaversWatch.test) ──
+
+    private buildTrapPanel(x: number, y: number): Array<{ setVisible?: (v: boolean) => any }> {
         this.trapItemTexts = [];
         const traps: TrapCounts = this.trapInventory.getCounts();
         const items: [string, number][] = [
@@ -167,12 +503,14 @@ export class WeaversWatch extends Phaser.Scene {
         items.forEach(([name, count], i) => {
             const color = count > 0 ? '#66ffaa' : '#ff6666';
             const indicator = count > 0 ? '●' : '○';
-            const textObj = this.add.text(x, y + i * 22, `${indicator} ${name}: ${count}`, {
-                fontSize: '14px',
+            const textObj = this.add.text(x, y + i * 26, `${indicator} ${name}: ${count}`, {
+                fontFamily: GameConfig.ui.fontFamily,
+                fontSize: '15px',
                 color
             }).setScrollFactor(0);
             this.trapItemTexts.push(textObj);
         });
+        return [...this.trapItemTexts];
     }
 
     private refreshTrapPanel() {
@@ -193,76 +531,52 @@ export class WeaversWatch extends Phaser.Scene {
         });
     }
 
-    // ─── Map Table Panel (heat zones from tagged enemies) ─────────────────────
-
-    private buildMapPanel(x: number, y: number) {
-        // Static grid backdrop
-        const map = this.add.graphics().setScrollFactor(0);
-        const cellSize = 2;
-        const grid = this.worldState.getGrid();
-
-        for (let r = 0; r < WorldState.GRID_SIZE; r++) {
-            for (let c = 0; c < WorldState.GRID_SIZE; c++) {
-                const cell = grid[r][c];
-                const color = cell.discovered ? (cell.owner === 'human' ? 0x66ffaa : 0x552255) : 0x0b1116;
-                map.fillStyle(color, 1);
-                map.fillRect(x + c * cellSize, y + r * cellSize, cellSize, cellSize);
-            }
-        }
-
-        // Heat zone overlay (updated each frame)
-        this.heatZoneGraphics = this.add.graphics().setScrollFactor(0);
-        this.heatZoneCountText = this.add.text(x, y + 210, '', {
-            fontSize: '12px',
-            color: '#eef7fb'
-        }).setScrollFactor(0);
-
-        // Store layout position for update loop
-        (this as any)._mapPanelX = x;
-        (this as any)._mapPanelY = y;
-    }
-
-    // ─── Upgrade Panel (interactive spend buttons) ────────────────────────────
-
-    private buildUpgradePanel(x: number, y: number) {
-        const style = { fontSize: '13px', color: '#eef7fb' };
+    private buildUpgradePanel(x: number, y: number): Array<{ setVisible?: (v: boolean) => any }> {
+        const created: Array<{ setVisible?: (v: boolean) => any }> = [];
+        const style = { fontFamily: GameConfig.ui.fontFamily, fontSize: '14px', color: '#eef7fb' };
         const threads = this.worldState.getInventory().threads;
 
         this.threadsText = this.add.text(x, y, `Threads: ${threads}`, {
-            fontSize: '14px',
-            color: '#ffcc88',
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '16px',
+            color: '#f2c14e',
             fontStyle: 'bold'
         }).setScrollFactor(0);
+        created.push(this.threadsText);
 
-        const upgrades: { label: string; cost: number; action: () => void; statusFn: () => string }[] = [
+        const upgrades: { label: string; cost: number; desc: string; action: () => void; statusFn: () => string }[] = [
             {
                 label: 'Leg Servos +1',
                 cost: 100,
+                desc: 'Increases Sparky scuttle & salvage speed (+20 px/s per level)',
                 action: () => { if (this.spiderBot) this.spiderBot.upgrades.legServos++; },
                 statusFn: () => `Lv ${this.spiderBot?.upgrades.legServos ?? 0}`
             },
             {
                 label: 'Capacitor Tweak +1',
                 cost: 150,
+                desc: 'Reduces Ancient Light Panic Stun cooldown toward 5m floor',
                 action: () => { if (this.spiderBot && this.spiderBot.upgrades.capacitorTweak < 3) this.spiderBot.upgrades.capacitorTweak++; },
                 statusFn: () => `Lv ${this.spiderBot?.upgrades.capacitorTweak ?? 0}/3`
             },
             {
                 label: 'Deep-Scan',
                 cost: 200,
+                desc: 'Unlocks long-range Artery & hidden vent telemetry',
                 action: () => { if (this.spiderBot) this.spiderBot.upgrades.deepScan = true; },
                 statusFn: () => this.spiderBot?.upgrades.deepScan ? 'ONLINE' : 'OFFLINE'
             }
         ];
 
         upgrades.forEach((upg, i) => {
-            const btnY = y + 24 + i * 28;
+            const btnY = y + 36 + i * 72;
 
             const btn = this.add.text(x, btnY, `[ ${upg.label} — ${upg.cost} threads ]`, {
-                fontSize: '13px',
+                fontFamily: GameConfig.ui.fontFamily,
+                fontSize: '14px',
                 color: '#88ddff',
-                backgroundColor: '#0f1b24',
-                padding: { x: 6, y: 3 }
+                backgroundColor: '#13101b',
+                padding: { x: 10, y: 6 }
             }).setScrollFactor(0).setInteractive({ useHandCursor: true });
 
             btn.on('pointerdown', () => {
@@ -281,58 +595,96 @@ export class WeaversWatch extends Phaser.Scene {
             btn.on('pointerover', () => btn.setColor('#ffffff'));
             btn.on('pointerout', () => btn.setColor('#88ddff'));
 
-            const statusColX = x + 436;
-            const statusText = this.add.text(statusColX, btnY + 3, upg.statusFn(), style)
+            const statusColX = x + 620;
+            const statusText = this.add.text(statusColX, btnY + 6, upg.statusFn(), style)
                 .setOrigin(1, 0)
                 .setScrollFactor(0);
             this.upgradeStatusTexts.push(statusText);
-            // Store statusFn for update
             (statusText as any)._statusFn = upg.statusFn;
+
+            const descText = this.add.text(x + 8, btnY + 34, upg.desc, {
+                fontFamily: GameConfig.ui.fontFamily,
+                fontSize: '12px',
+                color: '#a3998a'
+            }).setScrollFactor(0);
+
+            created.push(btn, statusText, descText);
         });
+
+        return created;
     }
 
-    // ─── D14 & D15: Echo-Mind Telemetry + Heart-Stone Scarf Mending ───────────
-
-    private buildTelemetryAndHeartStonePanel(x: number, y: number) {
+    private buildTelemetryAndHeartStonePanel(
+        telemetryX: number,
+        telemetryY: number,
+        mendX: number = telemetryX,
+        mendY: number = telemetryY + 120
+    ): Array<{ setVisible?: (v: boolean) => any }> {
+        const created: Array<{ setVisible?: (v: boolean) => any }> = [];
         const dominant = TelemetryBuffer.getDominantAdaptationFrom(this.worldState.getTelemetry());
         const statusMsg = dominant
             ? `ECHO-MIND: ADAPTING TO ${dominant.type.toUpperCase()} (${dominant.percent}%)`
             : 'ECHO-MIND: NO ADAPTATION ACTIVE (<10%)';
 
-        this.echoMindStatusText = this.add.text(x, y, statusMsg, {
-            fontSize: '13px',
+        this.echoMindStatusText = this.add.text(telemetryX, telemetryY, statusMsg, {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '14px',
             color: dominant ? '#e08cff' : '#9ab0bf',
             fontStyle: 'bold'
         }).setScrollFactor(0);
 
-        this.add.text(x, y + 20, 'Counters: Tracking (+25%), White-Root (HOLY), Sparky, Traps', {
-            fontSize: '11px',
+        const countersInfo = this.add.text(telemetryX, telemetryY + 26, 'Counters: Tracking (+25%), White-Root (HOLY), Sparky, Traps', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '12px',
             color: '#93d5b2'
         }).setScrollFactor(0);
 
         const profile = this.worldState.getPlayerProfile();
+        const skills = new Set(profile?.neuralSkills ?? []);
+        const neuralLines = this.add.text(telemetryX, telemetryY + 60, [
+            'Permanent Neural Skills (Artery Unlocks):',
+            `• Momentum (+20% Speed): ${skills.has('momentum') ? 'UNLOCKED' : 'SEALED'}`,
+            `• Silent Thread (-50% Noise): ${skills.has('silentThread') ? 'UNLOCKED' : 'SEALED'}`
+        ], {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '13px',
+            color: '#d9d0c1',
+            lineSpacing: 6
+        }).setScrollFactor(0);
+
         const mendCost = GameConfig.player.scarfMendCostThreads;
         const mendAmt = GameConfig.player.scarfMendAmount;
 
         this.scarfMendStatusText = this.add.text(
-            x,
-            y + 46,
+            mendX,
+            mendY,
             `Heart-Stone Scarf: ${profile.currentMaxScarf}/${profile.maxScarf}`,
-            { fontSize: '12px', color: '#eef7fb' }
+            { fontFamily: GameConfig.ui.fontFamily, fontSize: '14px', color: '#eef7fb' }
         ).setScrollFactor(0);
 
-        const mendBtn = this.add.text(x, y + 70, `[ Mend Lost Scarf (+${mendAmt} Max) — ${mendCost} Threads ]`, {
-            fontSize: '12px',
-            color: '#ffdd88',
+        const mendLabel = this.nearHeartStone
+            ? `[ Mend Lost Scarf (+${mendAmt} Max) — ${mendCost} Threads ]`
+            : `[ Mend Lost Scarf (+${mendAmt} Max) — Return near Heart-Stone ]`;
+        this.mendBtn = this.add.text(mendX, mendY + 34, mendLabel, {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '13px',
+            color: this.nearHeartStone ? '#ffdd88' : '#7b7485',
             backgroundColor: '#1a2433',
-            padding: { x: 6, y: 4 }
-        }).setScrollFactor(0).setInteractive({ useHandCursor: true });
+            padding: { x: 10, y: 6 }
+        }).setScrollFactor(0).setInteractive({ useHandCursor: this.nearHeartStone });
 
-        mendBtn.on('pointerdown', () => {
+        this.mendBtn.on('pointerdown', () => {
             this.tryMendScarfFromWatch();
         });
-        mendBtn.on('pointerover', () => mendBtn.setColor('#ffffff'));
-        mendBtn.on('pointerout', () => mendBtn.setColor('#ffdd88'));
+        this.mendBtn.on('pointerover', () => {
+            if (this.nearHeartStone) this.mendBtn?.setColor('#ffffff');
+        });
+        this.mendBtn.on('pointerout', () => {
+            this.mendBtn?.setColor(this.nearHeartStone ? '#ffdd88' : '#7b7485');
+        });
+
+        created.push(this.echoMindStatusText, countersInfo, neuralLines, this.scarfMendStatusText, this.mendBtn);
+        return created;
     }
 
     public tryMendScarfFromWatch(): boolean {
@@ -362,14 +714,15 @@ export class WeaversWatch extends Phaser.Scene {
         return true;
     }
 
-    // ─── Phase 4.4: Sparky Idle Auto-Loot Filter Toggles ──────────────────────
-
-    private buildAutoLootFilterPanel(x: number, y: number) {
+    private buildAutoLootFilterPanel(x: number, y: number): Array<{ setVisible?: (v: boolean) => any }> {
+        const created: Array<{ setVisible?: (v: boolean) => any }> = [];
         this.filterToggleTexts.clear();
-        this.add.text(x, y, 'Idle Auto-Loot (<=150px):', {
-            fontSize: '12px',
-            color: '#b0cde0'
+        const header = this.add.text(x, y, 'Idle Auto-Loot (<=150px):', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '13px',
+            color: '#c6b79f'
         }).setScrollFactor(0);
+        created.push(header);
 
         const entries: Array<{ type: ResourceNodeType; label: string }> = [
             { type: 'scrap', label: 'Scrap' },
@@ -382,13 +735,14 @@ export class WeaversWatch extends Phaser.Scene {
             const enabled = filter[entry.type];
             const btn = this.add.text(
                 x,
-                y + 24 + idx * 28,
+                y + 30 + idx * 36,
                 this.formatFilterLabel(entry.label, enabled),
                 {
-                    fontSize: '13px',
+                    fontFamily: GameConfig.ui.fontFamily,
+                    fontSize: '14px',
                     color: enabled ? '#66ffaa' : '#ff6666',
-                    backgroundColor: '#111d28',
-                    padding: { x: 8, y: 4 }
+                    backgroundColor: '#13101b',
+                    padding: { x: 10, y: 6 }
                 }
             ).setScrollFactor(0).setInteractive({ useHandCursor: true });
 
@@ -403,7 +757,9 @@ export class WeaversWatch extends Phaser.Scene {
                 btn.setColor(curr ? '#66ffaa' : '#ff6666');
             });
             this.filterToggleTexts.set(entry.type, btn);
+            created.push(btn);
         });
+        return created;
     }
 
     private formatFilterLabel(label: string, enabled: boolean): string {
@@ -434,46 +790,47 @@ export class WeaversWatch extends Phaser.Scene {
 
         // Sparky mode
         if (this.modeText && this.spiderBot) {
-            this.modeText.setText(`Mode: ${this.spiderBot.isDetached ? 'LOOTING' : 'FOLLOWING'}`);
+            const modeLabel = this.spiderBot.isDetached ? 'LOOTING' : this.localSparkyMode.toUpperCase();
+            this.modeText.setText(`Mode: ${modeLabel}`);
         }
 
-        // Recall button visibility
-        const recallBtn = (this as any)._recallBtn;
-        if (recallBtn) {
-            recallBtn.setVisible(this.spiderBot?.isDetached ?? false);
+        // Recall button visibility (only on Tab 0 when detached)
+        if (this.recallBtn) {
+            this.recallBtn.setVisible(this.activeTab === 0 && (this.spiderBot?.isDetached ?? false));
         }
 
-        // Heat zone pulsing overlay (Phase 4.5: real-cell blurred heat zones fading over 10 min)
+        // Heat zone pulsing overlay (only rendered on Map Table Tab 2)
         if (this.heatZoneGraphics) {
             this.heatZoneGraphics.clear();
-            const mapX = (this as any)._mapPanelX ?? 516;
-            const mapY = (this as any)._mapPanelY ?? 104;
-            const cellSize = 2;
+            if (this.activeTab === 2) {
+                const mapX = this.mapPanelX || 78;
+                const mapY = this.mapPanelY || 154;
+                const cellSize = this.mapCellSize || 3;
 
-            const taggedLocations = typeof this.worldState.getTaggedLocations === 'function'
-                ? this.worldState.getTaggedLocations()
-                : [];
-            const pulse = (Math.sin(time / 400) + 1) / 2; // 0..1 oscillation
+                const taggedLocations = typeof this.worldState.getTaggedLocations === 'function'
+                    ? this.worldState.getTaggedLocations()
+                    : [];
+                const pulse = (Math.sin(time / 400) + 1) / 2;
 
-            let zoneCount = 0;
-            for (const loc of taggedLocations) {
-                const hx = mapX + loc.c * cellSize + cellSize / 2;
-                const hy = mapY + loc.r * cellSize + cellSize / 2;
-                const fade = Math.max(0.08, 1 - (loc.ageMs / GameConfig.world.tagDurationMs));
-                const alpha = fade * (0.3 + pulse * 0.4);
+                let zoneCount = 0;
+                for (const loc of taggedLocations) {
+                    const hx = mapX + loc.c * cellSize + cellSize / 2;
+                    const hy = mapY + loc.r * cellSize + cellSize / 2;
+                    const fade = Math.max(0.08, 1 - (loc.ageMs / GameConfig.world.tagDurationMs));
+                    const alpha = fade * (0.3 + pulse * 0.4);
 
-                // Layered soft circles create a blurred heat-zone read
-                this.heatZoneGraphics.fillStyle(0xff1144, alpha * 0.25);
-                this.heatZoneGraphics.fillCircle(hx, hy, 12);
-                this.heatZoneGraphics.fillStyle(0xff3355, alpha * 0.55);
-                this.heatZoneGraphics.fillCircle(hx, hy, 7);
-                this.heatZoneGraphics.fillStyle(0x3fb6b0, alpha * 0.85);
-                this.heatZoneGraphics.fillCircle(hx, hy, 3);
-                zoneCount++;
-            }
+                    this.heatZoneGraphics.fillStyle(0xff1144, alpha * 0.25);
+                    this.heatZoneGraphics.fillCircle(hx, hy, 12);
+                    this.heatZoneGraphics.fillStyle(0xff3355, alpha * 0.55);
+                    this.heatZoneGraphics.fillCircle(hx, hy, 7);
+                    this.heatZoneGraphics.fillStyle(0x3fb6b0, alpha * 0.85);
+                    this.heatZoneGraphics.fillCircle(hx, hy, 3);
+                    zoneCount++;
+                }
 
-            if (this.heatZoneCountText) {
-                this.heatZoneCountText.setText(`Tagged Heat Zones: ${zoneCount}`);
+                if (this.heatZoneCountText) {
+                    this.heatZoneCountText.setText(`Tagged Heat Zones: ${zoneCount}`);
+                }
             }
         }
 

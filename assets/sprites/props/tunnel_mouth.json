@@ -1,0 +1,23 @@
+{
+  "frameWidth": 64,
+  "frameHeight": 64,
+  "totalRows": 1,
+  "totalCols": 5,
+  "rows": [
+    "tunnel_mouth"
+  ],
+  "anims": {
+    "active": {
+      "start": 0,
+      "end": 3,
+      "frameRate": 5,
+      "repeat": -1
+    },
+    "purified": {
+      "start": 4,
+      "end": 4,
+      "frameRate": 1,
+      "repeat": 0
+    }
+  }
+}

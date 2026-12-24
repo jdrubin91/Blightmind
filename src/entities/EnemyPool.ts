@@ -16,8 +16,8 @@ export class EnemyPool extends Phaser.Physics.Arcade.Group {
         super(scene.physics.world, scene);
         this.resistanceProfile = resistanceProfile;
 
-        // Pre-allocate 100 Stalkers
-        for (let i = 0; i < 100; i++) {
+        // Pre-allocate pooled Stalkers
+        for (let i = 0; i < GameConfig.enemies.poolSize; i++) {
             const stalker = new Stalker(scene, 0, 0, player, resistanceProfile);
             stalker.setActive(false);
             stalker.setVisible(false);

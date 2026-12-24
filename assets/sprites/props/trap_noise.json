@@ -11,13 +11,13 @@
     "idle": {
       "start": 0,
       "end": 0,
-      "frameRate": 8,
+      "frameRate": 1,
       "repeat": -1
     },
     "ringing": {
       "start": 4,
       "end": 7,
-      "frameRate": 8,
+      "frameRate": 10,
       "repeat": -1
     }
   }

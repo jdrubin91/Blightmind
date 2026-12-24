@@ -365,4 +365,34 @@ describe('BlightNightSystem (Phase 5)', () => {
         expect(system.getIsActive()).toBe(true);
         expect(worldState.isBlightNightPending()).toBe(false);
     });
+
+    it('P2-10: findNearestBlightFrontiers prefers BLIGHT cells >= minWaveSpawnRadiusCells (9) and falls back if none remain far', () => {
+        const system = new BlightNightSystem(
+            mockScene,
+            worldState,
+            mockPlayer,
+            mockHeartStone,
+            mockLootSystem,
+            mockFortifications
+        );
+
+        // Corrupt a cell very close to base (dist = 4 < 9) while distant Blight also exists
+        worldState.updateCell(54, 50, 'blight' as any);
+        const preferred = system.findNearestBlightFrontiers(4);
+        expect(preferred.length).toBeGreaterThan(0);
+        for (const cell of preferred) {
+            const dist = Math.hypot(cell.r - 50, cell.c - 50);
+            expect(dist).toBeGreaterThanOrEqual(9);
+        }
+
+        // Convert entire grid to HUMAN except one close BLIGHT cell (dist = 4) -> graceful fallback
+        for (let r = 0; r < WorldState.GRID_SIZE; r++) {
+            for (let c = 0; c < WorldState.GRID_SIZE; c++) {
+                worldState.updateCell(r, c, 'human' as any);
+            }
+        }
+        worldState.updateCell(54, 50, 'blight' as any);
+        const fallback = system.findNearestBlightFrontiers(4);
+        expect(fallback).toEqual([{ r: 54, c: 50 }]);
+    });
 });

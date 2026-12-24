@@ -37,7 +37,7 @@ export class FortificationEntity {
     public static readonly SPIKE_PIT_COOLDOWN_MS = GameConfig.structures.spikePitCooldownMs;
     public static readonly PIT_ROOT_MS = GameConfig.structures.pitRootMs;
     public static readonly PIT_COOLDOWN_MS = GameConfig.structures.pitCooldownMs;
-    public static readonly HAZARD_TRIGGER_RADIUS = 24;
+    public static readonly HAZARD_TRIGGER_RADIUS = GameConfig.fortifications.hazardTriggerRadiusPx;
 
     constructor(
         scene: Phaser.Scene,
@@ -93,14 +93,18 @@ export class FortificationEntity {
         if (this.record.type === 'wall') {
             const wall = this.scene.physics.add.staticSprite(this.x, this.y, 'fortifications', 8);
             wall.setVisible(false);
-            if (typeof wall.setSize === 'function') wall.setSize(38, 38);
+            if (typeof wall.setSize === 'function') {
+                wall.setSize(GameConfig.fortifications.wallBodySizePx, GameConfig.fortifications.wallBodySizePx);
+            }
             if (typeof wall.refreshBody === 'function') wall.refreshBody();
             this.wallBody = wall;
         } else if (this.record.type === 'spikePit' || this.record.type === 'pit') {
             const frame = this.record.type === 'spikePit' ? 5 : 0;
             const hazard = this.scene.physics.add.staticSprite(this.x, this.y, 'fortifications', frame);
             hazard.setVisible(false);
-            if (typeof hazard.setSize === 'function') hazard.setSize(36, 36);
+            if (typeof hazard.setSize === 'function') {
+                hazard.setSize(GameConfig.fortifications.hazardBodySizePx, GameConfig.fortifications.hazardBodySizePx);
+            }
             if (typeof hazard.refreshBody === 'function') hazard.refreshBody();
             this.hazardBody = hazard;
         }
@@ -194,7 +198,7 @@ export class FortificationEntity {
                 } else if (typeof enemy.setSpeed === 'function' && typeof enemy.getSpeed === 'function') {
                     enemy.setSpeed(enemy.getSpeed() * FortificationEntity.SPIKE_PIT_SLOW_MULTIPLIER);
                 }
-                this.takeDamage(2);
+                this.takeDamage(GameConfig.fortifications.spikePitSelfDamage);
             }
         } else if (this.record.type === 'pit') {
             if (lastStep === undefined || now - lastStep >= FortificationEntity.PIT_COOLDOWN_MS) {
@@ -215,7 +219,7 @@ export class FortificationEntity {
                         });
                     }
                 }
-                this.takeDamage(3);
+                this.takeDamage(GameConfig.fortifications.pitSelfDamage);
             }
         }
     }
@@ -236,9 +240,9 @@ export class FortificationEntity {
         const ratio = this.record.hp / this.record.maxHp;
         let stateOffset = 0; // 0: intact, 1: damaged 66%, 2: crumbled 33%
 
-        if (ratio <= 0.33) {
+        if (ratio <= GameConfig.fortifications.crumbledRatio) {
             stateOffset = 2;
-        } else if (ratio <= 0.66) {
+        } else if (ratio <= GameConfig.fortifications.damagedRatio) {
             stateOffset = 1;
         }
 
@@ -284,7 +288,7 @@ export class FortificationEntity {
         }
     }
 
-    public isPlayerNearby(px: number, py: number, radius = 50): boolean {
+    public isPlayerNearby(px: number, py: number, radius: number = GameConfig.fortifications.nearbyRadiusPx): boolean {
         return Math.hypot(this.x - px, this.y - py) <= radius;
     }
 

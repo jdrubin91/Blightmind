@@ -214,4 +214,59 @@ describe('LootSystem (Phase 4.4)', () => {
             expect(src).not.toMatch(adHocDirectPattern);
         }
     });
+
+    it('ART-04: renders resource_nodes sprites and swaps full/half/depleted frames on loot', () => {
+        const spriteFrames: number[] = [];
+        const customScene = buildMockScene();
+        customScene.add.sprite = vi.fn((_x: number, _y: number, _key: string, frame: number) => {
+            spriteFrames.push(frame);
+            const obj: any = {
+                frame,
+                setDepth: vi.fn().mockReturnThis(),
+                setPosition: vi.fn().mockReturnThis(),
+                setFrame: vi.fn((f: number) => { obj.frame = f; return obj; }),
+                setAlpha: vi.fn().mockReturnThis(),
+                play: vi.fn().mockReturnThis(),
+                destroy: vi.fn()
+            };
+            return obj;
+        });
+
+        const bot = new SpiderBot(customScene, 480, 500, player);
+        const customLoot = new LootSystem(customScene, ws, player, bot);
+        const nodes = customLoot.getResourceNodes();
+        const woodNode = nodes.find(n => n.type === 'wood') ?? nodes[0];
+        const row = woodNode.type === 'scrap' ? 0 : woodNode.type === 'wood' ? 1 : 2;
+
+        // Starts at full (col 0)
+        expect((woodNode.sprite as any).frame).toBe(row * 3 + 0);
+
+        // Loot twice -> charges 1 (half, col 1)
+        customLoot.commandSparkyToNode(woodNode);
+        customScene.events.emit(Events.SPARKY_NODE_LOOTED);
+        expect(woodNode.charges).toBe(2);
+        expect((woodNode.sprite as any).setFrame).toHaveBeenLastCalledWith(row * 3 + 0);
+
+        customLoot.commandSparkyToNode(woodNode);
+        customScene.events.emit(Events.SPARKY_NODE_LOOTED);
+        expect(woodNode.charges).toBe(1);
+        expect((woodNode.sprite as any).setFrame).toHaveBeenLastCalledWith(row * 3 + 1);
+
+        // Loot 3rd -> charges 0 (depleted, col 2)
+        customLoot.commandSparkyToNode(woodNode);
+        customScene.events.emit(Events.SPARKY_NODE_LOOTED);
+        expect(woodNode.charges).toBe(0);
+        expect((woodNode.sprite as any).setFrame).toHaveBeenLastCalledWith(row * 3 + 2);
+    });
+
+    it('Polish: enforces at least 2-cell spacing between generated resource nodes so labels never overlap', () => {
+        const nodes = lootSystem.getResourceNodes();
+        for (let i = 0; i < nodes.length; i++) {
+            for (let j = i + 1; j < nodes.length; j++) {
+                const dr = Math.abs(nodes[i].r - nodes[j].r);
+                const dc = Math.abs(nodes[i].c - nodes[j].c);
+                expect(dr > 1 || dc > 1).toBe(true);
+            }
+        }
+    });
 });

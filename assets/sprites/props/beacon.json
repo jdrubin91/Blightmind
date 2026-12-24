@@ -1,0 +1,23 @@
+{
+  "frameWidth": 32,
+  "frameHeight": 64,
+  "totalRows": 1,
+  "totalCols": 5,
+  "rows": [
+    "beacon"
+  ],
+  "anims": {
+    "lit": {
+      "start": 0,
+      "end": 3,
+      "frameRate": 6,
+      "repeat": -1
+    },
+    "unlit": {
+      "start": 4,
+      "end": 4,
+      "frameRate": 1,
+      "repeat": 0
+    }
+  }
+}

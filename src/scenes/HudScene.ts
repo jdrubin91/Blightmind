@@ -5,37 +5,66 @@ import { Events } from '../config/Events';
 import { GameConfig } from '../config/GameConfig';
 import { TelemetryBuffer } from '../core/TelemetryBuffer';
 import { Minimap } from '../ui/Minimap';
+import { GameSettingsData, loadGameSettings, saveGameSettings } from '../core/GameSettings';
+import { TouchOverlaySnapshot } from '../core/TouchInput';
 
 export type HudToastPayload = string | { message: string; durationMs?: number };
 
 /**
  * HudScene
  * 
- * Crisp, non-zoomed overlay scene (zoom 1.0) providing diegetic and tactical status:
- * - Scarf Integrity (Health)
- * - Active Arrow Type & Tracking Charges
- * - Thread balance
- * - Active Trap & inventory counts
- * - Sparky Ancient Light (Panic Stun) readiness
- * - Top-right Overworld Minimap (unclipped at zoom 1.0)
- * - Contextual Interaction Prompt (`[E] ...` via HUD_INTERACT_PROMPT)
- * - Timed Toast Banner (`HUD_PROMPT`)
- * - Debug telemetry when `?debug=1`
+ * Crisp, non-zoomed overlay scene (zoom 1.0) providing diegetic weathered-brass tactical status:
+ * - Top-left weathered-brass & dark-glass status card:
+ *     - Scarf Integrity visual bar (crimson >= 35%, slate ash < 35%) + numeric readout
+ *     - Active Arrow chip & Tracking Charges
+ *     - 3-slot Trap selector pills (1:VINE, 2:GLASS, 3:NOISE)
+ *     - D15 Echo-Mind adaptation chip & D11 Sparky 300px tracking pulse chip
+ * - Top-right brass card:
+ *     - Thread balance, Sparky readiness badge/ring, framed Minimap (depth 10), [SETTINGS / ESC] button
+ * - Pause / Settings Modal (ESC when Watch is closed) with persistent `blightmind_settings`
+ * - Contextual Interaction Prompt (hidden when Watch or Settings is open)
+ * - Timed Toast Banner spaced cleanly below Dusk Threat (y = 44)
+ * - Touch twin-stick & right-arc overlay when touch mode is active
  */
 export class HudScene extends Phaser.Scene {
     private scarfText!: Phaser.GameObjects.Text;
+    private scarfBarGraphics?: Phaser.GameObjects.Graphics;
     private arrowText!: Phaser.GameObjects.Text;
     private threadText!: Phaser.GameObjects.Text;
     private trapText!: Phaser.GameObjects.Text;
+    private trapHeaderText?: Phaser.GameObjects.Text;
+    private trapPillTexts: Phaser.GameObjects.Text[] = [];
+    private trapPillGraphics?: Phaser.GameObjects.Graphics;
     private sparkyText!: Phaser.GameObjects.Text;
+    private sparkyRingGraphics?: Phaser.GameObjects.Graphics;
     private echoMindText!: Phaser.GameObjects.Text;
     private trackingPulseText!: Phaser.GameObjects.Text;
     private duskThreatText!: Phaser.GameObjects.Text;
     private promptText!: Phaser.GameObjects.Text;
     private toastText!: Phaser.GameObjects.Text;
+    private settingsButton?: Phaser.GameObjects.Text;
     private minimap?: Minimap;
     private debugText?: Phaser.GameObjects.Text;
+    private touchOverlayGraphics?: Phaser.GameObjects.Graphics;
+    private touchButtonLabels: Phaser.GameObjects.Text[] = [];
+
     private toastTimer?: Phaser.Time.TimerEvent;
+    private activeInteractPrompt: string = '';
+    private lastScarfKey: string = '';
+    private lastTrapKey: string = '';
+    private lastWatchClosedAt: number = 0;
+
+    // Pause / Settings Modal state
+    private settingsOpen: boolean = false;
+    private pausedGameplaySceneKey: string | null = null;
+    private settingsModalObjects: Array<{ setVisible?: (v: boolean) => any }> = [];
+    private currentSettings: GameSettingsData = loadGameSettings();
+    private masterValText?: Phaser.GameObjects.Text;
+    private sfxValText?: Phaser.GameObjects.Text;
+    private ambienceValText?: Phaser.GameObjects.Text;
+    private shakeToggleText?: Phaser.GameObjects.Text;
+    private aimSnapToggleText?: Phaser.GameObjects.Text;
+
     private onInteractPromptHandler?: (prompt: string) => void;
     private onHudToastHandler?: (payload: HudToastPayload) => void;
     private onTerritoryUpdatedHandler?: () => void;
@@ -43,6 +72,7 @@ export class HudScene extends Phaser.Scene {
     private onBlightNightWarningHandler?: (payload: { pending?: boolean; active?: boolean; remainingMs?: number }) => void;
     private onBlightNightStartedHandler?: () => void;
     private onBlightNightEndedHandler?: () => void;
+    private onWatchClosedHandler?: () => void;
 
     constructor() {
         super('HudScene');
@@ -53,74 +83,133 @@ export class HudScene extends Phaser.Scene {
         const height = this.cameras?.main?.height ?? 720;
         this.cameras?.main?.setZoom?.(1);
 
-        // Top Left: Status block
-        this.scarfText = this.add.text(20, 20, 'SCARF: 100 / 100', {
-            fontFamily: 'monospace',
-            fontSize: '16px',
-            color: '#e2d7c5',
-            backgroundColor: '#13101bcc',
-            padding: { x: 8, y: 4 }
-        });
+        this.settingsOpen = false;
+        this.pausedGameplaySceneKey = null;
+        this.settingsModalObjects = [];
+        this.trapPillTexts = [];
+        this.touchButtonLabels = [];
+        this.activeInteractPrompt = '';
+        this.lastScarfKey = '';
+        this.lastTrapKey = '';
+        this.currentSettings = loadGameSettings(this.registry);
 
-        this.arrowText = this.add.text(20, 52, 'ARROW: DAMAGE [Q]', {
-            fontFamily: 'monospace',
-            fontSize: '14px',
-            color: '#93b589',
-            backgroundColor: '#13101bcc',
-            padding: { x: 8, y: 4 }
-        });
+        // Top-Left Weathered-Brass & Dark-Glass Tactical Status Card
+        const topLeftBg = this.add.graphics?.();
+        if (topLeftBg) {
+            topLeftBg.setDepth?.(1);
+            topLeftBg.setScrollFactor?.(0);
+            topLeftBg.fillStyle(GameConfig.ui.darkGlass, 0.88);
+            topLeftBg.fillRect(12, 12, 368, 96);
+            topLeftBg.lineStyle?.(2, GameConfig.ui.brassLight, 0.95);
+            topLeftBg.strokeRect?.(12, 12, 368, 96);
+            topLeftBg.lineStyle?.(1, GameConfig.ui.brassDark, 0.75);
+            topLeftBg.strokeRect?.(15, 15, 362, 90);
+        }
 
-        this.trapText = this.add.text(20, 84, 'TRAPS [T]: [1:VINE(3)] 2:GLASS(3) 3:NOISE(3)', {
-            fontFamily: 'monospace',
+        this.scarfText = this.add.text(20, 18, 'SCARF: 100 / 100', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '15px',
+            color: '#e2d7c5'
+        }).setDepth(3);
+
+        this.scarfBarGraphics = this.add.graphics?.();
+        this.scarfBarGraphics?.setDepth?.(3);
+        this.scarfBarGraphics?.setScrollFactor?.(0);
+        this.drawScarfBar(100, 100);
+
+        this.arrowText = this.add.text(20, 44, 'ARROW: WHITE-ROOT DAMAGE [Q]', {
+            fontFamily: GameConfig.ui.fontFamily,
             fontSize: '13px',
-            color: '#b0a6bf',
-            backgroundColor: '#13101bcc',
-            padding: { x: 8, y: 4 }
+            color: '#93b589',
+            backgroundColor: '#1b1626cc',
+            padding: { x: 6, y: 3 }
+        }).setDepth(3);
+
+        this.trapHeaderText = this.add.text(20, 74, 'TRAPS [T]:', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '12px',
+            color: '#d9ccb8'
+        }).setDepth(3);
+
+        // Kept synced for HudScene/TrapSystem contract while 3-slot brass pills render visually
+        this.trapText = this.add.text(20, 74, 'TRAPS [T]: [1:VINE(3)] 2:GLASS(3) 3:NOISE(3)', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '12px',
+            color: '#d9ccb8'
+        }).setDepth(3).setVisible(false);
+
+        this.trapPillGraphics = this.add.graphics?.();
+        this.trapPillGraphics?.setDepth?.(2);
+        this.trapPillGraphics?.setScrollFactor?.(0);
+
+        const pillDefaults = ['1:VINE(3)', '2:GLASS(3)', '3:NOISE(3)'];
+        pillDefaults.forEach((label, idx) => {
+            const px = 98 + idx * 92;
+            const pill = this.add.text(px, 73, label, {
+                fontFamily: GameConfig.ui.fontFamily,
+                fontSize: '12px',
+                color: idx === 0 ? '#fff2d6' : '#9c8f7d'
+            }).setDepth(3);
+            this.trapPillTexts.push(pill);
         });
+        this.drawTrapPills('vineSnare');
 
         // D15: Telegraphed Echo-Mind Adaptive Resistance Chip
         this.echoMindText = this.add.text(20, 114, '', {
-            fontFamily: 'monospace',
+            fontFamily: GameConfig.ui.fontFamily,
             fontSize: '12px',
             color: '#e08cff',
             backgroundColor: '#1d1029dd',
             padding: { x: 8, y: 4 }
-        }).setVisible(false);
+        }).setDepth(5).setVisible(false);
 
         // D11: Sparky 300px Tracking Proximity Indicator
         this.trackingPulseText = this.add.text(20, 140, '', {
-            fontFamily: 'monospace',
+            fontFamily: GameConfig.ui.fontFamily,
             fontSize: '12px',
             color: '#3fb6b0',
             backgroundColor: '#101d22dd',
             padding: { x: 8, y: 4 }
-        }).setVisible(false);
+        }).setDepth(5).setVisible(false);
 
         // D13: Dusk Threat / Blight Night Countdown Banner
         this.duskThreatText = this.add.text(width / 2, 10, '', {
-            fontFamily: 'monospace',
+            fontFamily: GameConfig.ui.fontFamily,
             fontSize: '13px',
             color: '#ff9a3c',
             backgroundColor: '#1c1020e6',
             padding: { x: 10, y: 4 }
         }).setOrigin(0.5, 0).setDepth(28).setVisible(false);
 
-        // Top Right: Economy, Companion & Minimap
-        this.threadText = this.add.text(width - 20, 20, 'THREADS: 0', {
-            fontFamily: 'monospace',
-            fontSize: '16px',
-            color: '#d0c8b0',
-            backgroundColor: '#13101bcc',
-            padding: { x: 8, y: 4 }
-        }).setOrigin(1, 0);
+        // Top-Right Weathered-Brass Card: Economy, Sparky Readiness, Minimap
+        const topRightBg = this.add.graphics?.();
+        if (topRightBg) {
+            topRightBg.setDepth?.(1);
+            topRightBg.setScrollFactor?.(0);
+            topRightBg.fillStyle(GameConfig.ui.darkGlass, 0.88);
+            topRightBg.fillRect(width - 252, 12, 240, 190);
+            topRightBg.lineStyle?.(2, GameConfig.ui.brassLight, 0.95);
+            topRightBg.strokeRect?.(width - 252, 12, 240, 190);
+            topRightBg.lineStyle?.(1, GameConfig.ui.brassDark, 0.75);
+            topRightBg.strokeRect?.(width - 249, 15, 234, 184);
+        }
 
-        this.sparkyText = this.add.text(width - 20, 52, 'SPARKY: READY', {
-            fontFamily: 'monospace',
-            fontSize: '14px',
-            color: '#ffdd66',
-            backgroundColor: '#13101bcc',
-            padding: { x: 8, y: 4 }
-        }).setOrigin(1, 0);
+        this.threadText = this.add.text(width - 20, 18, 'THREADS: 0', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '15px',
+            color: '#f2c14e'
+        }).setOrigin(1, 0).setDepth(3);
+
+        this.sparkyText = this.add.text(width - 42, 48, 'SPARKY: READY', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '13px',
+            color: '#ffdd66'
+        }).setOrigin(1, 0).setDepth(3);
+
+        this.sparkyRingGraphics = this.add.graphics?.();
+        this.sparkyRingGraphics?.setDepth?.(3);
+        this.sparkyRingGraphics?.setScrollFactor?.(0);
+        this.drawSparkyBadge(true);
 
         const worldState: WorldState | undefined = this.registry?.get?.('worldState');
         if (worldState) {
@@ -132,9 +221,22 @@ export class HudScene extends Phaser.Scene {
             this.minimap.setDepth(10);
         }
 
-        // Top Center: Timed Lore / Status Toast Banner
-        this.toastText = this.add.text(width / 2, 36, '', {
-            fontFamily: 'monospace',
+        // Settings / Pause button neatly below top-right card
+        this.settingsButton = this.add.text(width - 14, 210, '[SETTINGS / ESC]', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '12px',
+            color: '#e5bc73',
+            backgroundColor: '#1a1424ee',
+            padding: { x: 8, y: 4 }
+        }).setOrigin(1, 0).setDepth(20);
+        this.settingsButton.setInteractive?.({ useHandCursor: true });
+        this.settingsButton.on?.('pointerup', () => this.toggleSettingsModal());
+        this.settingsButton.on?.('pointerover', () => this.settingsButton?.setColor('#ffffff'));
+        this.settingsButton.on?.('pointerout', () => this.settingsButton?.setColor('#e5bc73'));
+
+        // Top Center: Timed Lore / Status Toast Banner spaced cleanly below duskThreatText (y = 44)
+        this.toastText = this.add.text(width / 2, GameConfig.ui.toastY, '', {
+            fontFamily: GameConfig.ui.fontFamily,
             fontSize: '15px',
             color: '#f3e5c8',
             backgroundColor: '#1b1426e6',
@@ -146,7 +248,7 @@ export class HudScene extends Phaser.Scene {
 
         // Bottom Center: Persistent Contextual Interaction Prompt
         this.promptText = this.add.text(width / 2, height - 70, '', {
-            fontFamily: 'monospace',
+            fontFamily: GameConfig.ui.fontFamily,
             fontSize: '18px',
             color: '#ffffaa',
             backgroundColor: '#231d30ee',
@@ -159,18 +261,37 @@ export class HudScene extends Phaser.Scene {
         // Debug overlay
         if (DebugFlags.enabled) {
             this.debugText = this.add.text(20, height - 40, 'DEBUG MODE ACTIVE', {
-                fontFamily: 'monospace',
+                fontFamily: GameConfig.ui.fontFamily,
                 fontSize: '12px',
                 color: '#66ff88',
                 backgroundColor: '#0b0a10cc',
                 padding: { x: 6, y: 4 }
-            });
+            }).setDepth(20);
         }
+
+        // Touch twin-stick overlay graphics (visible only when TouchInput is enabled)
+        this.touchOverlayGraphics = this.add.graphics?.();
+        this.touchOverlayGraphics?.setDepth?.(18);
+        this.touchOverlayGraphics?.setScrollFactor?.(0);
+
+        // Build Pause / Settings Modal (initially hidden)
+        this.buildSettingsModal(width, height);
+
+        // ESC toggles Pause/Settings when Watch is not open
+        this.input?.keyboard?.on?.('keydown-ESC', () => {
+            const watchOpen = Boolean(this.scene?.isActive?.('WeaversWatch'));
+            const endingOpen = Boolean(this.scene?.isActive?.('EndingScene'));
+            if (watchOpen || endingOpen) return;
+            if (Date.now() - this.lastWatchClosedAt < 100) return;
+            this.toggleSettingsModal();
+        });
 
         // Global event listeners
         this.onInteractPromptHandler = (prompt: string) => {
-            if (prompt) {
-                this.promptText.setText(prompt);
+            this.activeInteractPrompt = prompt || '';
+            const watchOpen = Boolean(this.scene?.isActive?.('WeaversWatch'));
+            if (this.activeInteractPrompt && !watchOpen && !this.settingsOpen) {
+                this.promptText.setText(this.activeInteractPrompt);
                 this.promptText.setVisible(true);
             } else {
                 this.promptText.setVisible(false);
@@ -224,6 +345,9 @@ export class HudScene extends Phaser.Scene {
         this.onBlightNightEndedHandler = () => {
             this.duskThreatText?.setVisible(false);
         };
+        this.onWatchClosedHandler = () => {
+            this.lastWatchClosedAt = Date.now();
+        };
 
         this.game.events.on(Events.HUD_INTERACT_PROMPT, this.onInteractPromptHandler);
         this.game.events.on(Events.HUD_PROMPT, this.onHudToastHandler);
@@ -232,33 +356,305 @@ export class HudScene extends Phaser.Scene {
         this.game.events.on(Events.BLIGHT_NIGHT_WARNING, this.onBlightNightWarningHandler);
         this.game.events.on(Events.BLIGHT_NIGHT_STARTED, this.onBlightNightStartedHandler);
         this.game.events.on(Events.BLIGHT_NIGHT_ENDED, this.onBlightNightEndedHandler);
+        this.game.events.on(Events.WATCH_CLOSED, this.onWatchClosedHandler);
 
         this.events?.on?.('shutdown', () => {
-            if (this.onInteractPromptHandler) {
-                this.game?.events?.off?.(Events.HUD_INTERACT_PROMPT, this.onInteractPromptHandler);
-            }
-            if (this.onHudToastHandler) {
-                this.game?.events?.off?.(Events.HUD_PROMPT, this.onHudToastHandler);
-            }
-            if (this.onTerritoryUpdatedHandler) {
-                this.game?.events?.off?.(Events.TERRITORY_UPDATED, this.onTerritoryUpdatedHandler);
-            }
-            if (this.onTaggedPulseHandler) {
-                this.game?.events?.off?.(Events.TAGGED_ENEMY_PULSE, this.onTaggedPulseHandler);
-            }
-            if (this.onBlightNightWarningHandler) {
-                this.game?.events?.off?.(Events.BLIGHT_NIGHT_WARNING, this.onBlightNightWarningHandler);
-            }
-            if (this.onBlightNightStartedHandler) {
-                this.game?.events?.off?.(Events.BLIGHT_NIGHT_STARTED, this.onBlightNightStartedHandler);
-            }
-            if (this.onBlightNightEndedHandler) {
-                this.game?.events?.off?.(Events.BLIGHT_NIGHT_ENDED, this.onBlightNightEndedHandler);
-            }
+            if (this.onInteractPromptHandler) this.game?.events?.off?.(Events.HUD_INTERACT_PROMPT, this.onInteractPromptHandler);
+            if (this.onHudToastHandler) this.game?.events?.off?.(Events.HUD_PROMPT, this.onHudToastHandler);
+            if (this.onTerritoryUpdatedHandler) this.game?.events?.off?.(Events.TERRITORY_UPDATED, this.onTerritoryUpdatedHandler);
+            if (this.onTaggedPulseHandler) this.game?.events?.off?.(Events.TAGGED_ENEMY_PULSE, this.onTaggedPulseHandler);
+            if (this.onBlightNightWarningHandler) this.game?.events?.off?.(Events.BLIGHT_NIGHT_WARNING, this.onBlightNightWarningHandler);
+            if (this.onBlightNightStartedHandler) this.game?.events?.off?.(Events.BLIGHT_NIGHT_STARTED, this.onBlightNightStartedHandler);
+            if (this.onBlightNightEndedHandler) this.game?.events?.off?.(Events.BLIGHT_NIGHT_ENDED, this.onBlightNightEndedHandler);
+            if (this.onWatchClosedHandler) this.game?.events?.off?.(Events.WATCH_CLOSED, this.onWatchClosedHandler);
             this.toastTimer?.remove?.(false);
             this.toastTimer = undefined;
         });
     }
+
+    private drawScarfBar(hp: number, maxHp: number): void {
+        if (!this.scarfBarGraphics) return;
+        const key = `${hp}/${maxHp}`;
+        if (key === this.lastScarfKey) return;
+        this.lastScarfKey = key;
+
+        const barX = 186;
+        const barY = 20;
+        const barW = 182;
+        const barH = 12;
+        const ratio = maxHp > 0 ? Math.max(0, Math.min(1, hp / maxHp)) : 0;
+        const fillColor = ratio >= GameConfig.ui.scarfLowThreshold
+            ? GameConfig.ui.scarfHealthyColor
+            : GameConfig.ui.scarfLowColor;
+
+        this.scarfBarGraphics.clear();
+        this.scarfBarGraphics.fillStyle(0x0b0910, 1);
+        this.scarfBarGraphics.fillRect(barX, barY, barW, barH);
+        this.scarfBarGraphics.fillStyle(fillColor, 1);
+        this.scarfBarGraphics.fillRect(barX + 1, barY + 1, Math.max(0, Math.round((barW - 2) * ratio)), barH - 2);
+        this.scarfBarGraphics.lineStyle?.(1, GameConfig.ui.brassLight, 0.95);
+        this.scarfBarGraphics.strokeRect?.(barX, barY, barW, barH);
+    }
+
+    private drawTrapPills(selected: string): void {
+        if (!this.trapPillGraphics) return;
+        this.trapPillGraphics.clear();
+        const slots = ['vineSnare', 'glassSpikes', 'noisemaker'];
+        slots.forEach((slot, idx) => {
+            const px = 94 + idx * 92;
+            const py = 70;
+            const isSel = selected === slot;
+            this.trapPillGraphics!.fillStyle(isSel ? 0x2d2118 : 0x171322, 0.95);
+            this.trapPillGraphics!.fillRect(px, py, 88, 22);
+            this.trapPillGraphics!.lineStyle?.(isSel ? 2 : 1, isSel ? GameConfig.ui.brassLight : GameConfig.ui.brassDark, 1);
+            this.trapPillGraphics!.strokeRect?.(px, py, 88, 22);
+        });
+    }
+
+    private drawSparkyBadge(ready: boolean): void {
+        if (!this.sparkyRingGraphics) return;
+        const width = this.cameras?.main?.width ?? 1280;
+        const cx = width - 26;
+        const cy = 56;
+        this.sparkyRingGraphics.clear();
+        this.sparkyRingGraphics.fillStyle(ready ? 0x3fb6b0 : 0x3a3245, 0.9);
+        this.sparkyRingGraphics.fillCircle?.(cx, cy, 7);
+        this.sparkyRingGraphics.lineStyle?.(2, ready ? 0xffdd66 : GameConfig.ui.brassDark, 1);
+        this.sparkyRingGraphics.strokeCircle?.(cx, cy, 9);
+    }
+
+    // ─── Pause / Settings Modal ───────────────────────────────────────────────
+
+    private buildSettingsModal(width: number, height: number): void {
+        this.settingsModalObjects = [];
+        const cx = width / 2;
+        const cy = height / 2;
+        const modalW = 560;
+        const modalH = 440;
+        const left = cx - modalW / 2;
+        const top = cy - modalH / 2;
+
+        const backdrop = this.add.rectangle(cx, cy, width, height, 0x050408, 0.78)
+            .setOrigin?.(0.5)
+            ?.setDepth?.(48);
+        const panel = this.add.rectangle(cx, cy, modalW, modalH, GameConfig.ui.darkGlass, 0.98)
+            .setOrigin?.(0.5)
+            ?.setDepth?.(49);
+        (panel as any)?.setStrokeStyle?.(2, GameConfig.ui.brassLight, 1);
+
+        const title = this.add.text(cx, top + 28, "WEAVER'S SETTINGS", {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '20px',
+            color: '#f2d9a2',
+            fontStyle: 'bold'
+        }).setOrigin(0.5).setDepth(50);
+
+        this.settingsModalObjects.push(backdrop, panel, title);
+
+        const addVolumeRow = (
+            rowY: number,
+            label: string,
+            key: 'masterVolume' | 'sfxVolume' | 'ambienceVolume'
+        ): Phaser.GameObjects.Text => {
+            const lbl = this.add.text(left + 32, rowY, label, {
+                fontFamily: GameConfig.ui.fontFamily,
+                fontSize: '14px',
+                color: '#d9ccb8'
+            }).setDepth(50);
+
+            const minus = this.add.text(left + 250, rowY - 2, '[-]', {
+                fontFamily: GameConfig.ui.fontFamily,
+                fontSize: '14px',
+                color: '#e5bc73',
+                backgroundColor: '#231a16',
+                padding: { x: 8, y: 2 }
+            }).setDepth(50);
+            minus.setInteractive?.({ useHandCursor: true });
+            minus.on?.('pointerup', () => this.adjustVolume(key, -0.1));
+
+            const val = this.add.text(left + 318, rowY, `${Math.round(this.currentSettings[key] * 100)}%`, {
+                fontFamily: GameConfig.ui.fontFamily,
+                fontSize: '14px',
+                color: '#fff2d6'
+            }).setOrigin(0.5, 0).setDepth(50);
+
+            const plus = this.add.text(left + 356, rowY - 2, '[+]', {
+                fontFamily: GameConfig.ui.fontFamily,
+                fontSize: '14px',
+                color: '#e5bc73',
+                backgroundColor: '#231a16',
+                padding: { x: 8, y: 2 }
+            }).setDepth(50);
+            plus.setInteractive?.({ useHandCursor: true });
+            plus.on?.('pointerup', () => this.adjustVolume(key, 0.1));
+
+            this.settingsModalObjects.push(lbl, minus, val, plus);
+            return val;
+        };
+
+        this.masterValText = addVolumeRow(top + 66, 'Master Volume', 'masterVolume');
+        this.sfxValText = addVolumeRow(top + 100, 'SFX Volume', 'sfxVolume');
+        this.ambienceValText = addVolumeRow(top + 134, 'Ambience Volume', 'ambienceVolume');
+
+        const shakeLbl = this.add.text(left + 32, top + 174, 'Screen Shake', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '14px',
+            color: '#d9ccb8'
+        }).setDepth(50);
+        this.shakeToggleText = this.add.text(left + 250, top + 172, this.formatBoolBadge(this.currentSettings.screenShake), {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '14px',
+            color: this.currentSettings.screenShake ? '#66ffaa' : '#ff8888',
+            backgroundColor: '#231a16',
+            padding: { x: 10, y: 2 }
+        }).setDepth(50);
+        this.shakeToggleText.setInteractive?.({ useHandCursor: true });
+        this.shakeToggleText.on?.('pointerup', () => this.toggleSettingFlag('screenShake'));
+
+        const snapLbl = this.add.text(left + 32, top + 208, 'Mobile Aim-Snap Assist', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '14px',
+            color: '#d9ccb8'
+        }).setDepth(50);
+        this.aimSnapToggleText = this.add.text(left + 250, top + 206, this.formatBoolBadge(this.currentSettings.mobileAimSnap), {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '14px',
+            color: this.currentSettings.mobileAimSnap ? '#66ffaa' : '#ff8888',
+            backgroundColor: '#231a16',
+            padding: { x: 10, y: 2 }
+        }).setDepth(50);
+        this.aimSnapToggleText.setInteractive?.({ useHandCursor: true });
+        this.aimSnapToggleText.on?.('pointerup', () => this.toggleSettingFlag('mobileAimSnap'));
+
+        const controlsHeader = this.add.text(left + 32, top + 250, 'EXPEDITION CONTROLS', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '13px',
+            color: '#e5bc73',
+            fontStyle: 'bold'
+        }).setDepth(50);
+
+        const controlsBody = this.add.text(left + 32, top + 272, [
+            '• Move: WASD | Aim/Bow: Mouse/F | Dodge: Space | Interact: E',
+            '• Arrows: Q / Wheel | Watch: TAB | Traps: 1/2/3 + T',
+            '• Hollow Haven Build: Z Wall, X Sentry, C Spikes, V Pit, B Repair'
+        ].join('\n'), {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '12px',
+            color: '#bfb3a0',
+            lineSpacing: 6
+        }).setDepth(50);
+
+        const resumeBtn = this.add.text(cx, top + modalH - 36, '[ RESUME EXPEDITION (ESC) ]', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '15px',
+            color: '#fff2d6',
+            backgroundColor: '#3d2d1d',
+            padding: { x: 16, y: 7 }
+        }).setOrigin(0.5).setDepth(50);
+        resumeBtn.setInteractive?.({ useHandCursor: true });
+        resumeBtn.on?.('pointerup', () => this.closeSettingsModal());
+
+        this.settingsModalObjects.push(
+            shakeLbl,
+            this.shakeToggleText,
+            snapLbl,
+            this.aimSnapToggleText,
+            controlsHeader,
+            controlsBody,
+            resumeBtn
+        );
+
+        this.setSettingsModalVisible(false);
+    }
+
+    private formatBoolBadge(val: boolean): string {
+        return val ? '[ ON ]' : '[ OFF ]';
+    }
+
+    private setSettingsModalVisible(visible: boolean): void {
+        for (const obj of this.settingsModalObjects) {
+            obj?.setVisible?.(visible);
+        }
+    }
+
+    public adjustVolume(key: 'masterVolume' | 'sfxVolume' | 'ambienceVolume', delta: number): GameSettingsData {
+        const nextVal = Math.max(0, Math.min(1, Math.round((this.currentSettings[key] + delta) * 10) / 10));
+        this.currentSettings = saveGameSettings({ [key]: nextVal }, this.registry);
+        this.refreshSettingsModalTexts();
+        this.game?.events?.emit?.(Events.SETTINGS_CHANGED, this.currentSettings);
+        return this.currentSettings;
+    }
+
+    public toggleSettingFlag(key: 'screenShake' | 'mobileAimSnap'): GameSettingsData {
+        this.currentSettings = saveGameSettings({ [key]: !this.currentSettings[key] }, this.registry);
+        this.refreshSettingsModalTexts();
+        this.game?.events?.emit?.(Events.SETTINGS_CHANGED, this.currentSettings);
+        return this.currentSettings;
+    }
+
+    private refreshSettingsModalTexts(): void {
+        this.masterValText?.setText(`${Math.round(this.currentSettings.masterVolume * 100)}%`);
+        this.sfxValText?.setText(`${Math.round(this.currentSettings.sfxVolume * 100)}%`);
+        this.ambienceValText?.setText(`${Math.round(this.currentSettings.ambienceVolume * 100)}%`);
+        this.shakeToggleText?.setText(this.formatBoolBadge(this.currentSettings.screenShake));
+        this.shakeToggleText?.setColor(this.currentSettings.screenShake ? '#66ffaa' : '#ff8888');
+        this.aimSnapToggleText?.setText(this.formatBoolBadge(this.currentSettings.mobileAimSnap));
+        this.aimSnapToggleText?.setColor(this.currentSettings.mobileAimSnap ? '#66ffaa' : '#ff8888');
+    }
+
+    public isSettingsOpen(): boolean {
+        return this.settingsOpen;
+    }
+
+    public getSettings(): GameSettingsData {
+        return { ...this.currentSettings };
+    }
+
+    public openSettingsModal(): void {
+        if (this.settingsOpen) return;
+        this.settingsOpen = true;
+        this.currentSettings = loadGameSettings(this.registry);
+        this.refreshSettingsModalTexts();
+        this.setSettingsModalVisible(true);
+        this.promptText?.setVisible(false);
+        this.registry?.set?.('settingsOpen', true);
+
+        const dungeonActive = Boolean(this.scene?.isActive?.('DungeonScene'));
+        const mainActive = Boolean(this.scene?.isActive?.('MainScene'));
+        this.pausedGameplaySceneKey = dungeonActive ? 'DungeonScene' : mainActive ? 'MainScene' : null;
+        if (this.pausedGameplaySceneKey) {
+            this.scene?.pause?.(this.pausedGameplaySceneKey);
+        }
+        this.game?.events?.emit?.(Events.SETTINGS_MODAL_TOGGLED, true);
+    }
+
+    public closeSettingsModal(): void {
+        if (!this.settingsOpen) return;
+        this.settingsOpen = false;
+        this.setSettingsModalVisible(false);
+        this.registry?.set?.('settingsOpen', false);
+
+        if (this.pausedGameplaySceneKey) {
+            this.scene?.resume?.(this.pausedGameplaySceneKey);
+            this.pausedGameplaySceneKey = null;
+        }
+        const watchOpen = Boolean(this.scene?.isActive?.('WeaversWatch'));
+        if (this.activeInteractPrompt && !watchOpen) {
+            this.promptText?.setText(this.activeInteractPrompt);
+            this.promptText?.setVisible(true);
+        }
+        this.game?.events?.emit?.(Events.SETTINGS_MODAL_TOGGLED, false);
+    }
+
+    public toggleSettingsModal(): void {
+        if (this.settingsOpen) {
+            this.closeSettingsModal();
+        } else {
+            this.openSettingsModal();
+        }
+    }
+
+    // ─── Toast & Minimap ──────────────────────────────────────────────────────
 
     public showToast(message: string, durationMs: number = GameConfig.ui.toastDurationMs): void {
         if (!this.toastText) return;
@@ -278,7 +674,7 @@ export class HudScene extends Phaser.Scene {
             this.toastText.setPosition?.(this.toastText.x, height - 24);
             this.toastText.setOrigin?.(0.5, 1);
         } else {
-            this.toastText.setPosition?.(this.toastText.x, 36);
+            this.toastText.setPosition?.(this.toastText.x, GameConfig.ui.toastY);
             this.toastText.setOrigin?.(0.5, 0);
         }
 
@@ -305,8 +701,63 @@ export class HudScene extends Phaser.Scene {
         }
     }
 
+    public getTrapPillTexts(): Phaser.GameObjects.Text[] {
+        return this.trapPillTexts;
+    }
+
+    public getTrapHeaderText(): Phaser.GameObjects.Text | undefined {
+        return this.trapHeaderText;
+    }
+
     public getMinimap(): Minimap | undefined {
         return this.minimap;
+    }
+
+    private renderTouchOverlay(snapshot: TouchOverlaySnapshot | null, hidden: boolean): void {
+        if (!this.touchOverlayGraphics) return;
+        this.touchOverlayGraphics.clear();
+
+        if (!snapshot || !snapshot.enabled || hidden) {
+            this.touchButtonLabels.forEach(lbl => lbl.setVisible(false));
+            return;
+        }
+
+        // Left & right joystick visualization
+        if (snapshot.leftStick.active) {
+            this.touchOverlayGraphics.lineStyle?.(2, GameConfig.ui.brassLight, 0.7);
+            this.touchOverlayGraphics.strokeCircle?.(snapshot.leftStick.originX, snapshot.leftStick.originY, GameConfig.touch.stickMaxRadiusPx);
+            this.touchOverlayGraphics.fillStyle(0xe5bc73, 0.55);
+            this.touchOverlayGraphics.fillCircle?.(snapshot.leftStick.currentX, snapshot.leftStick.currentY, 16);
+        }
+        if (snapshot.rightStick.active) {
+            this.touchOverlayGraphics.lineStyle?.(2, snapshot.rightStick.outsideDeadzone ? 0x3fb6b0 : GameConfig.ui.brassDark, 0.75);
+            this.touchOverlayGraphics.strokeCircle?.(snapshot.rightStick.originX, snapshot.rightStick.originY, GameConfig.touch.stickMaxRadiusPx);
+            this.touchOverlayGraphics.lineStyle?.(1, 0xff8888, 0.55);
+            this.touchOverlayGraphics.strokeCircle?.(snapshot.rightStick.originX, snapshot.rightStick.originY, GameConfig.touch.aimDeadzonePx);
+            this.touchOverlayGraphics.fillStyle(snapshot.rightStick.outsideDeadzone ? 0x3fb6b0 : 0x8a7d72, 0.6);
+            this.touchOverlayGraphics.fillCircle?.(snapshot.rightStick.currentX, snapshot.rightStick.currentY, 15);
+        }
+
+        // Right-arc buttons
+        snapshot.buttons.forEach((btn, idx) => {
+            this.touchOverlayGraphics!.fillStyle(GameConfig.ui.darkGlass, 0.72);
+            this.touchOverlayGraphics!.fillCircle?.(btn.x, btn.y, btn.radius);
+            this.touchOverlayGraphics!.lineStyle?.(2, GameConfig.ui.brassLight, 0.9);
+            this.touchOverlayGraphics!.strokeCircle?.(btn.x, btn.y, btn.radius);
+
+            if (!this.touchButtonLabels[idx]) {
+                const lbl = this.add.text(btn.x, btn.y, btn.label, {
+                    fontFamily: GameConfig.ui.fontFamily,
+                    fontSize: '11px',
+                    color: '#f2d9a2',
+                    fontStyle: 'bold'
+                }).setOrigin(0.5).setDepth(19);
+                this.touchButtonLabels[idx] = lbl;
+            } else {
+                this.touchButtonLabels[idx].setPosition(btn.x, btn.y);
+                this.touchButtonLabels[idx].setVisible(true);
+            }
+        });
     }
 
     public update(): void {
@@ -318,9 +769,9 @@ export class HudScene extends Phaser.Scene {
         this.threadText.setText(`THREADS: ${inv.threads}`);
 
         // Try reading player & trap state from active scenes
-        const mainScene: any = this.scene.get('MainScene');
-        const dungeonScene: any = this.scene.get('DungeonScene');
-        const inDungeon = Boolean(dungeonScene?.scene?.isActive());
+        const mainScene: any = this.scene?.get?.('MainScene');
+        const dungeonScene: any = this.scene?.get?.('DungeonScene');
+        const inDungeon = Boolean(dungeonScene?.scene?.isActive?.());
         const activeScene = inDungeon ? dungeonScene : mainScene;
 
         this.minimap?.setVisible?.(!inDungeon);
@@ -332,9 +783,15 @@ export class HudScene extends Phaser.Scene {
                 this.toastText.setPosition?.(this.toastText.x, hudHeight - 24);
                 this.toastText.setOrigin?.(0.5, 1);
             } else {
-                this.toastText.setPosition?.(this.toastText.x, 36);
+                this.toastText.setPosition?.(this.toastText.x, GameConfig.ui.toastY);
                 this.toastText.setOrigin?.(0.5, 0);
             }
+        }
+
+        // Hide contextual prompt while WeaversWatch or Settings modal is open
+        if (this.promptText) {
+            const shouldShowPrompt = Boolean(this.activeInteractPrompt) && !watchOpen && !this.settingsOpen;
+            this.promptText.setVisible(shouldShowPrompt);
         }
 
         const profile = worldState.getPlayerProfile();
@@ -349,7 +806,29 @@ export class HudScene extends Phaser.Scene {
             const noise = selected === 'noisemaker'
                 ? `[3:NOISE(${profile.traps.noisemaker})]`
                 : `3:NOISE(${profile.traps.noisemaker})`;
-            this.trapText.setText(`TRAPS [T]: ${vine} ${glass} ${noise}`);
+            this.trapText?.setText?.(`TRAPS [T]: ${vine} ${glass} ${noise}`);
+
+            const trapKey = `${selected}:${profile.traps.vineSnare}:${profile.traps.glassSpikes}:${profile.traps.noisemaker}`;
+            if (trapKey !== this.lastTrapKey) {
+                this.lastTrapKey = trapKey;
+                this.drawTrapPills(selected);
+                const labels = [
+                    `1:VINE(${profile.traps.vineSnare})`,
+                    `2:GLASS(${profile.traps.glassSpikes})`,
+                    `3:NOISE(${profile.traps.noisemaker})`
+                ];
+                labels.forEach((lbl, i) => {
+                    const pill = this.trapPillTexts[i];
+                    if (pill) {
+                        const isSel =
+                            (i === 0 && selected === 'vineSnare') ||
+                            (i === 1 && selected === 'glassSpikes') ||
+                            (i === 2 && selected === 'noisemaker');
+                        pill.setText(lbl);
+                        pill.setColor(isSel ? '#fff2d6' : '#9c8f7d');
+                    }
+                });
+            }
         }
 
         if (activeScene && activeScene.player) {
@@ -357,6 +836,7 @@ export class HudScene extends Phaser.Scene {
             const hp = player.getHealth ? player.getHealth() : 100;
             const maxHp = player.getMaxHealth ? player.getMaxHealth() : 100;
             this.scarfText.setText(`SCARF: ${hp} / ${maxHp}`);
+            this.drawScarfBar(hp, maxHp);
 
             const arrowType = player.getArrowType ? player.getArrowType() : 'damage';
             const trackingRemaining = player.getTrackingArrows ? player.getTrackingArrows() : 3;
@@ -364,7 +844,7 @@ export class HudScene extends Phaser.Scene {
                 this.arrowText.setText(`ARROW: TRACKING (${trackingRemaining}/3) [Q]`);
                 this.arrowText.setColor('#88ddff');
             } else {
-                this.arrowText.setText(`ARROW: WHITE-ROOT DAMAGE [Q]`);
+                this.arrowText.setText('ARROW: WHITE-ROOT DAMAGE [Q]');
                 this.arrowText.setColor('#93b589');
             }
         }
@@ -374,16 +854,18 @@ export class HudScene extends Phaser.Scene {
             if (spiderBot.isStunReady && spiderBot.isStunReady()) {
                 this.sparkyText.setText('SPARKY: ANCIENT LIGHT READY');
                 this.sparkyText.setColor('#ffdd66');
+                this.drawSparkyBadge(true);
             } else if (spiderBot.getCooldownRemainingMs) {
                 const remainingSec = Math.ceil(spiderBot.getCooldownRemainingMs() / 1000);
                 const hours = Math.floor(remainingSec / 3600);
                 const mins = Math.floor((remainingSec % 3600) / 60);
                 const secs = remainingSec % 60;
                 const label = hours > 0
-                    ? `${hours}h ${mins}m`
+                    ? `${hours}h ${mins.toString().padStart(2, '0')}m`
                     : `${mins}m ${secs.toString().padStart(2, '0')}s`;
                 this.sparkyText.setText(`SPARKY: RECHARGING (${label})`);
                 this.sparkyText.setColor('#887d99');
+                this.drawSparkyBadge(false);
             }
         }
 
@@ -402,6 +884,10 @@ export class HudScene extends Phaser.Scene {
         if (!inDungeon && this.minimap) {
             this.minimap.updateTaggedOverlay?.(Date.now());
         }
+
+        // Touch twin-stick overlay
+        const touchSnapshot: TouchOverlaySnapshot | null = activeScene?.getTouchInput?.()?.getOverlaySnapshot?.() ?? null;
+        this.renderTouchOverlay(touchSnapshot, watchOpen || this.settingsOpen);
 
         if (this.debugText && activeScene && activeScene.player) {
             const px = inDungeon

@@ -257,9 +257,9 @@ describe('HudScene Regression Tests (P1-1, P1-2, P1-3)', () => {
         };
         hud.create();
 
-        // While Watch is closed -> top-center y = 36, originY = 0
+        // While Watch is closed -> top-center y = 44 (below duskThreatText), originY = 0
         hud.game.events.emit(Events.HUD_PROMPT, 'Test toast');
-        expect(hud.toastText.y).toBe(36);
+        expect(hud.toastText.y).toBe(GameConfig.ui.toastY);
         expect(hud.toastText.originY).toBe(0);
 
         // Open Watch -> shifts toast to bottom (height - 24 = 696, originY = 1)
@@ -268,10 +268,136 @@ describe('HudScene Regression Tests (P1-1, P1-2, P1-3)', () => {
         expect(hud.toastText.y).toBe(696);
         expect(hud.toastText.originY).toBe(1);
 
-        // Close Watch -> restores top-center y = 36, originY = 0
+        // Close Watch -> restores top-center y = 44, originY = 0
         watchActive = false;
         hud.update();
-        expect(hud.toastText.y).toBe(36);
+        expect(hud.toastText.y).toBe(GameConfig.ui.toastY);
         expect(hud.toastText.originY).toBe(0);
+    });
+
+    it('M2: suppresses promptText while WeaversWatch or Settings modal is open, persists blightmind_settings, and updates Scarf bar threshold', () => {
+        const mockStorage: Record<string, string> = {};
+        vi.stubGlobal('localStorage', {
+            getItem: vi.fn((k: string) => mockStorage[k] ?? null),
+            setItem: vi.fn((k: string, v: string) => { mockStorage[k] = v; }),
+            removeItem: vi.fn((k: string) => { delete mockStorage[k]; }),
+            clear: vi.fn(() => { for (const k of Object.keys(mockStorage)) delete mockStorage[k]; })
+        });
+        try {
+            const worldState = new WorldState(42);
+            const { hud } = buildHudHarness(worldState);
+
+            let watchActive = false;
+            const paused: string[] = [];
+            const resumed: string[] = [];
+            const kbHandlers = new Map<string, Function>();
+            const fillStyleCalls: Array<[number, number]> = [];
+            const origGraphics = hud.add.graphics;
+            hud.add.graphics = vi.fn(() => {
+                const g = origGraphics();
+                g.fillStyle = vi.fn((color: number, alpha: number) => {
+                    fillStyleCalls.push([color, alpha]);
+                    return g;
+                });
+                g.lineStyle = vi.fn().mockReturnValue(g);
+                g.strokeRect = vi.fn().mockReturnValue(g);
+                g.strokeCircle = vi.fn().mockReturnValue(g);
+                g.fillCircle = vi.fn().mockReturnValue(g);
+                g.setDepth = vi.fn().mockReturnValue(g);
+                g.setScrollFactor = vi.fn().mockReturnValue(g);
+                return g;
+            });
+            const origText = hud.add.text;
+            hud.add.text = vi.fn((x: number, y: number, txt: string) => {
+                const t = origText(x, y, txt);
+                t.setInteractive = vi.fn().mockReturnValue(t);
+                t.on = vi.fn().mockReturnValue(t);
+                return t;
+            });
+            const origRect = hud.add.rectangle;
+            hud.add.rectangle = vi.fn(() => {
+                const r: any = origRect();
+                r.setOrigin = vi.fn().mockReturnValue(r);
+                r.setDepth = vi.fn().mockReturnValue(r);
+                r.setVisible = vi.fn().mockReturnValue(r);
+                return r;
+            });
+            hud.input = {
+                keyboard: {
+                    on: vi.fn((ev: string, fn: Function) => kbHandlers.set(ev, fn))
+                }
+            };
+            let playerHp = 100;
+            hud.scene = {
+                isActive: (key: string) => {
+                    if (key === 'WeaversWatch') return watchActive;
+                    if (key === 'MainScene') return true;
+                    return false;
+                },
+                pause: vi.fn((k: string) => paused.push(k)),
+                resume: vi.fn((k: string) => resumed.push(k)),
+                get: (key: string) => key === 'MainScene'
+                    ? {
+                        scene: { isActive: () => true },
+                        player: {
+                            getHealth: () => playerHp,
+                            getMaxHealth: () => 100,
+                            getArrowType: () => 'damage',
+                            getTrackingArrows: () => 3
+                        }
+                    }
+                    : null
+            };
+
+            hud.create();
+
+            // Contextual prompt shows normally
+            hud.game.events.emit(Events.HUD_INTERACT_PROMPT, '[E] Descend into the Artery');
+            expect(hud.promptText.visible).toBe(true);
+
+            // Prompt hides while WeaversWatch is open
+            watchActive = true;
+            hud.update();
+            expect(hud.promptText.visible).toBe(false);
+
+            // ESC does NOT open Settings while WeaversWatch is open
+            kbHandlers.get('keydown-ESC')?.();
+            expect(hud.isSettingsOpen()).toBe(false);
+
+            // Watch closes -> prompt restores on update
+            watchActive = false;
+            hud.update();
+            expect(hud.promptText.visible).toBe(true);
+
+            // ESC opens Settings when Watch is closed -> pauses MainScene & hides promptText
+            hud.lastWatchClosedAt = 0;
+            kbHandlers.get('keydown-ESC')?.();
+            expect(hud.isSettingsOpen()).toBe(true);
+            expect(paused).toEqual(['MainScene']);
+            expect(hud.promptText.visible).toBe(false);
+
+            // Persist settings changes in localStorage under blightmind_settings
+            hud.adjustVolume('masterVolume', -0.2);
+            hud.toggleSettingFlag('screenShake');
+            hud.toggleSettingFlag('mobileAimSnap');
+            const persisted = JSON.parse(mockStorage[GameConfig.ui.settingsStorageKey]);
+            expect(persisted.masterVolume).toBe(0.6);
+            expect(persisted.screenShake).toBe(false);
+            expect(persisted.mobileAimSnap).toBe(false);
+
+            // ESC again closes Settings -> resumes MainScene & restores promptText
+            kbHandlers.get('keydown-ESC')?.();
+            expect(hud.isSettingsOpen()).toBe(false);
+            expect(resumed).toEqual(['MainScene']);
+            expect(hud.promptText.visible).toBe(true);
+
+            // Scarf bar switches from crimson (>=35%) to slate ash (<35%)
+            fillStyleCalls.length = 0;
+            playerHp = 25;
+            hud.update();
+            expect(fillStyleCalls.some(([color]) => color === GameConfig.ui.scarfLowColor)).toBe(true);
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 });

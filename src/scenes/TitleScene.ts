@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { WorldState } from '../core/WorldState';
 import { HostManager } from '../core/HostManager';
 import { TrapInventory } from '../traps/TrapInventory';
+import { GameConfig } from '../config/GameConfig';
 
 /**
  * TitleScene
@@ -40,7 +41,7 @@ export class TitleScene extends Phaser.Scene {
 
         // Title text
         this.add.text(width / 2, height * 0.28, 'BLIGHTMIND', {
-            fontFamily: 'serif',
+            fontFamily: GameConfig.ui.fontFamily,
             fontSize: '56px',
             color: '#e2d7c5',
             stroke: '#181425',
@@ -49,7 +50,7 @@ export class TitleScene extends Phaser.Scene {
 
         // Subtitle
         this.add.text(width / 2, height * 0.36, 'The Loom is Broken. The Blight Remembers.', {
-            fontFamily: 'monospace',
+            fontFamily: GameConfig.ui.fontFamily,
             fontSize: '16px',
             color: '#938499'
         }).setOrigin(0.5);
@@ -84,7 +85,7 @@ export class TitleScene extends Phaser.Scene {
 
         // Footer version / tip
         this.add.text(width / 2, height * 0.92, 'Single-player Tactical Survival RPG • V2.0 Vertical Slice', {
-            fontFamily: 'monospace',
+            fontFamily: GameConfig.ui.fontFamily,
             fontSize: '13px',
             color: '#5a4f66'
         }).setOrigin(0.5);
@@ -115,7 +116,7 @@ export class TitleScene extends Phaser.Scene {
         onClick: () => void
     ): Phaser.GameObjects.Text {
         const btn = this.add.text(x, y, label, {
-            fontFamily: 'monospace',
+            fontFamily: GameConfig.ui.fontFamily,
             fontSize: '20px',
             color: enabled ? '#d0c8b0' : '#494452',
             backgroundColor: enabled ? '#181425' : '#0e0b14',
@@ -134,7 +135,7 @@ export class TitleScene extends Phaser.Scene {
                 btn.setColor('#d0c8b0');
                 btn.setBackgroundColor('#181425');
             });
-            btn.on('pointerdown', onClick);
+            btn.on('pointerup', onClick);
         }
 
         return btn;
@@ -180,7 +181,7 @@ export class TitleScene extends Phaser.Scene {
         panel.strokeRoundedRect(width / 2 - 300, height / 2 - 220, 600, 440, 10);
 
         const modalTitle = this.add.text(width / 2, height / 2 - 185, 'EXPEDITION CONTROLS', {
-            fontFamily: 'serif',
+            fontFamily: GameConfig.ui.fontFamily,
             fontSize: '26px',
             color: '#e2d7c5'
         }).setOrigin(0.5);
@@ -196,18 +197,18 @@ export class TitleScene extends Phaser.Scene {
             '• WEAVER\'S WATCH: TAB  or  Pad Select (ESC closes)',
             '• SELECT TRAPS: 1 Vine-Snare, 2 Glass-Spikes, 3 Noisemaker',
             '• PLACE TRAP: T  or  Pad X (Deploy selected trap at your feet)',
-            '• HOLLOW HAVEN BUILD: E/Z Wall, X Sentry, C Spikes, V Pit'
+            '• HOLLOW HAVEN BUILD: Z Wall, X Sentry, C Spikes, V Pit, B Repair'
         ].join('\n');
 
         const details = this.add.text(width / 2, height / 2 - 140, controlsText, {
-            fontFamily: 'monospace',
+            fontFamily: GameConfig.ui.fontFamily,
             fontSize: '14px',
             color: '#b0a6bf',
             lineSpacing: 8
         }).setOrigin(0.5, 0);
 
         const closeBtn = this.add.text(width / 2, height / 2 + 180, '[ CLOSE (ESC) ]', {
-            fontFamily: 'monospace',
+            fontFamily: GameConfig.ui.fontFamily,
             fontSize: '16px',
             color: '#e2d7c5',
             backgroundColor: '#2e2547',
@@ -216,7 +217,7 @@ export class TitleScene extends Phaser.Scene {
             .setOrigin(0.5)
             .setInteractive({ useHandCursor: true });
 
-        closeBtn.on('pointerdown', () => {
+        closeBtn.on('pointerup', () => {
             this.controlsContainer?.setVisible(false);
         });
 

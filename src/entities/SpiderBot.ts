@@ -58,6 +58,9 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
     public lootingTarget: { x: number; y: number } | null = null;
     public lootProgressMs: number = 0;
     public heldLootThreads: number = 0;
+    public behaviorMode: 'follow' | 'guard' | 'patrol' = 'follow';
+    private guardAnchor: { x: number; y: number } | null = null;
+    private patrolAngle: number = 0;
     private lastTaggedPulseCheckTime: number = 0;
     private isTagPulsing: boolean = false;
     private pulseColorPhase: boolean = false;
@@ -107,12 +110,67 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
             this.handleLootingUpdate(delta);
         } else if (this.isDetached) {
             this.handleReturningUpdate();
+        } else if (this.behaviorMode === 'guard') {
+            this.guardUpdate();
+        } else if (this.behaviorMode === 'patrol') {
+            this.patrolUpdate(delta);
         } else {
             this.followTarget();
         }
 
         // Request the scene to find us a nearby attack target
         this.scene.events?.emit?.(Events.SPIDER_BOT_REQUEST_TARGET, this);
+    }
+
+    public setBehaviorMode(mode: 'follow' | 'guard' | 'patrol'): void {
+        this.behaviorMode = mode;
+        if (mode === 'guard') {
+            this.guardAnchor = { x: this.x, y: this.y };
+            this.isPerched = false;
+        } else {
+            this.guardAnchor = null;
+        }
+    }
+
+    public getBehaviorMode(): 'follow' | 'guard' | 'patrol' {
+        return this.behaviorMode;
+    }
+
+    private guardUpdate(): void {
+        const anchor = this.guardAnchor ?? { x: this.target.x, y: this.target.y };
+        const dx = anchor.x - this.x;
+        const dy = anchor.y - this.y;
+        const dist = Math.hypot(dx, dy);
+        const speed = GameConfig.sparky.baseSpeed + this.upgrades.legServos * GameConfig.sparky.legServoSpeedBonus;
+        if (dist > 16) {
+            const angle = Math.atan2(dy, dx);
+            this.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
+        } else {
+            this.setVelocity(0, 0);
+        }
+        this.syncShadow(this.active && this.visible);
+    }
+
+    private patrolUpdate(delta: number): void {
+        this.isPerched = false;
+        this.patrolAngle = (this.patrolAngle + (delta / 1000) * 1.4) % (Math.PI * 2);
+        const orbitRadius = this.followDistance * 1.35;
+        const goalX = this.target.x + Math.cos(this.patrolAngle) * orbitRadius;
+        const goalY = this.target.y + Math.sin(this.patrolAngle) * orbitRadius;
+        const dx = goalX - this.x;
+        const dy = goalY - this.y;
+        const dist = Math.hypot(dx, dy);
+        const speed = GameConfig.sparky.baseSpeed + this.upgrades.legServos * GameConfig.sparky.legServoSpeedBonus;
+        if (dist > 10) {
+            const angle = Math.atan2(dy, dx);
+            this.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
+        } else {
+            this.setVelocity(0, 0);
+        }
+        if (typeof this.setDepth === 'function') {
+            this.setDepth(this.y);
+        }
+        this.syncShadow(this.active && this.visible);
     }
 
     private syncShadow(visible: boolean) {

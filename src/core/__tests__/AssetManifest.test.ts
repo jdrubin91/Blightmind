@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { AssetManifest } from '../../config/AssetManifest';
+import { describe, it, expect, vi } from 'vitest';
+import { AssetManifest, registerAnimations } from '../../config/AssetManifest';
 import fs from 'fs';
 import path from 'path';
 
@@ -24,5 +24,37 @@ describe('AssetManifest (Phase 1.1 / Phase 2.5)', () => {
             }
             expect(fs.existsSync(fullPath), `Missing file for asset key "${entry.key}": ${entry.path}`).toBe(true);
         }
+    });
+
+    it('ART-04: registers all 5 overworld sheets and beacon/tunnel animations', () => {
+        const expected = [
+            { key: 'blight_creep', frameWidth: 40, frameHeight: 40 },
+            { key: 'fog', frameWidth: 40, frameHeight: 40 },
+            { key: 'beacon', frameWidth: 32, frameHeight: 64 },
+            { key: 'tunnel_mouth', frameWidth: 64, frameHeight: 64 },
+            { key: 'resource_nodes', frameWidth: 32, frameHeight: 32 }
+        ];
+        for (const spec of expected) {
+            const found = AssetManifest.find(e => e.key === spec.key);
+            expect(found).toMatchObject({ type: 'spritesheet', ...spec });
+        }
+
+        const createdAnims = new Map<string, any>();
+        const mockScene: any = {
+            textures: { exists: () => true },
+            anims: {
+                exists: () => false,
+                generateFrameNumbers: vi.fn((key: string, cfg: { start: number; end: number }) =>
+                    Array.from({ length: cfg.end - cfg.start + 1 }, (_, i) => ({ key, frame: cfg.start + i }))
+                ),
+                create: vi.fn((cfg: any) => createdAnims.set(cfg.key, cfg))
+            }
+        };
+        registerAnimations(mockScene);
+
+        expect(createdAnims.get('beacon_lit')).toMatchObject({ frameRate: 6, repeat: -1 });
+        expect(createdAnims.get('beacon_unlit')).toMatchObject({ frames: [{ key: 'beacon', frame: 4 }] });
+        expect(createdAnims.get('tunnel_active')).toMatchObject({ frameRate: 5, repeat: -1 });
+        expect(createdAnims.get('tunnel_purified')).toMatchObject({ frames: [{ key: 'tunnel_mouth', frame: 4 }] });
     });
 });

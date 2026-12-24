@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { GameConfig } from './GameConfig';
 
 export interface DebugInstallOptions {
     onTriggerBlightNight?: () => void;
@@ -50,9 +51,13 @@ export class DebugFlags {
 
         console.log('[DebugFlags] Installing debug hotkeys (F1-F6, F9)...');
         const handlers: Array<{ event: string; fn: (...args: any[]) => void }> = [];
-        const bind = (event: string, fn: (...args: any[]) => void) => {
-            scene.input.keyboard!.on(event, fn);
-            handlers.push({ event, fn });
+        const bind = (event: string, fn: (event?: KeyboardEvent, ...args: any[]) => void) => {
+            const wrapped = (ev?: KeyboardEvent, ...args: any[]) => {
+                ev?.preventDefault?.();
+                fn(ev, ...args);
+            };
+            scene.input.keyboard!.on(event, wrapped);
+            handlers.push({ event, fn: wrapped });
         };
 
         // F1: Trigger Blight Night (only if callback provided; BlightNightSystem also gates F1 on DebugFlags.enabled)
@@ -96,7 +101,9 @@ export class DebugFlags {
         // F9: Wipe save & reload
         bind('keydown-F9', () => {
             console.log('[DEBUG] F9: Wiping localStorage save and reloading.');
-            localStorage.clear();
+            if (typeof localStorage !== 'undefined' && typeof localStorage.clear === 'function') {
+                localStorage.clear();
+            }
             window.location.reload();
         });
 
@@ -124,6 +131,7 @@ export class DebugFlags {
         if (!this.isDebug) return null;
 
         const text = scene.add.text(10, 10, 'DEBUG', {
+            fontFamily: GameConfig.ui.fontFamily,
             fontSize: '12px',
             color: '#00ff88',
             backgroundColor: '#000000aa',

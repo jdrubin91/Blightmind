@@ -41,6 +41,8 @@ export const Events = Object.freeze({
     BLIGHT_NIGHT_STARTED: 'blight_night_started',
     BLIGHT_NIGHT_ENDED: 'blight_night_ended',
     SCARF_MENDED: 'scarf_mended',
+    SETTINGS_CHANGED: 'settings_changed',
+    SETTINGS_MODAL_TOGGLED: 'settings_modal_toggled',
 
     // Noise & Stealth
     PLAYER_DODGE: 'player_dodge',

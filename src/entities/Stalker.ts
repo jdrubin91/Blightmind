@@ -59,6 +59,7 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
     public packRecordId?: string;
     private nextTagReportTime: number = 0;
     private alertText: Phaser.GameObjects.Text | null = null;
+    private alertSprite: Phaser.GameObjects.Sprite | null = null;
 
     constructor(scene: Phaser.Scene, x: number, y: number, target: Phaser.GameObjects.Sprite, resistanceProfile: any) {
         const textureKey = scene.textures?.exists && scene.textures.exists('sootwalker') ? 'sootwalker' : 'stalker';
@@ -138,6 +139,14 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
             });
         }
 
+        if (this.alertSprite) {
+            if (!this.active || !this.visible) {
+                this.alertSprite.setVisible(false);
+            } else {
+                this.alertSprite.setPosition(this.x, this.y - 28);
+                this.alertSprite.setDepth(this.depth + 2);
+            }
+        }
         if (this.alertText) {
             if (!this.active || !this.visible) {
                 this.alertText.setVisible(false);
@@ -395,6 +404,10 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
             this.shadow.destroy();
             this.shadow = undefined;
         }
+        if (this.alertSprite) {
+            this.alertSprite.destroy();
+            this.alertSprite = null;
+        }
         if (this.alertText) {
             this.alertText.destroy();
             this.alertText = null;
@@ -416,29 +429,53 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
             this.investigatePoint = null;
             this.lostTargetAt = 0;
             this.showStateIndicator('!');
+        } else if (state === 'return') {
+            this.showStateIndicator('zZ');
         } else {
             this.hideStateIndicator();
         }
     }
 
-    private showStateIndicator(symbol: '!' | '?') {
+    private showStateIndicator(symbol: '!' | '?' | 'zZ') {
         if (!this.scene) return;
+        const frameIdx = symbol === '!' ? 0 : symbol === '?' ? 1 : 2;
+        const hasAlertSheet =
+            Boolean(this.scene.textures?.exists?.('alert_icons')) &&
+            typeof this.scene.add?.sprite === 'function';
+
+        if (hasAlertSheet) {
+            if (!this.alertSprite) {
+                this.alertSprite = this.scene.add.sprite(this.x, this.y - 28, 'alert_icons', frameIdx);
+            } else if (typeof this.alertSprite.setFrame === 'function') {
+                this.alertSprite.setFrame(frameIdx);
+            }
+            this.alertSprite.setPosition?.(this.x, this.y - 28);
+            this.alertSprite.setDepth?.(this.depth + 2);
+            this.alertSprite.setVisible?.(true);
+            this.alertText?.setVisible(false);
+            return;
+        }
+
+        const color = symbol === '!' ? '#ff9a3c' : symbol === '?' ? '#ffd36b' : '#8aa0b8';
         if (!this.alertText && typeof this.scene.add?.text === 'function') {
             this.alertText = this.scene.add.text(this.x, this.y - 28, symbol, {
-                fontFamily: 'monospace',
+                fontFamily: GameConfig.ui.fontFamily,
                 fontSize: '14px',
                 fontStyle: 'bold',
-                color: symbol === '!' ? '#ff9a3c' : '#ffd36b'
+                color
             }).setOrigin(0.5);
             this.alertText.setDepth(this.depth + 2);
         } else if (this.alertText) {
             this.alertText.setText(symbol);
-            this.alertText.setColor(symbol === '!' ? '#ff9a3c' : '#ffd36b');
+            this.alertText.setColor(color);
             this.alertText.setVisible(true);
         }
     }
 
     private hideStateIndicator() {
+        if (this.alertSprite) {
+            this.alertSprite.setVisible(false);
+        }
         if (this.alertText) {
             this.alertText.setVisible(false);
         }
@@ -508,7 +545,7 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
     private performShadowStep() {
         const angle = Phaser.Math.Angle.Between(this.x, this.y, this.target.x, this.target.y);
         const sidestepAngle = angle + Math.PI / 2;
-        const dashSpeed = this.speed * 1.25;
+        const dashSpeed = this.speed * GameConfig.enemies.shadowStepMultiplier;
         this.setVelocity(Math.cos(sidestepAngle) * dashSpeed, Math.sin(sidestepAngle) * dashSpeed);
     }
 
@@ -527,7 +564,7 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
     public addMutator(mutator: StalkerMutator) {
         this.mutatorAbilities.add(mutator);
         if (mutator === 'hardenedBark') {
-            this.hitBuffer = Math.max(this.hitBuffer, 2);
+            this.hitBuffer = Math.max(this.hitBuffer, GameConfig.enemies.hardenedBarkHits);
         }
     }
 
@@ -580,16 +617,23 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
 
     public lureTo(x: number, y: number, durationMs: number, now: number = Date.now()) {
         this.luredTo = { x, y, until: now + durationMs };
+        this.showStateIndicator('?');
     }
 
     public clearLure() {
         this.luredTo = null;
+        if (this.awarenessState === 'roam') {
+            this.hideStateIndicator();
+        }
     }
 
     public isLured(now: number = Date.now()): boolean {
         if (!this.luredTo) return false;
         if (now >= this.luredTo.until) {
             this.luredTo = null;
+            if (this.awarenessState === 'roam') {
+                this.hideStateIndicator();
+            }
             return false;
         }
         return true;
@@ -693,6 +737,10 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
         if (this.tagPingRing) {
             this.tagPingRing.destroy();
             this.tagPingRing = null;
+        }
+        if (this.alertSprite) {
+            this.alertSprite.destroy();
+            this.alertSprite = null;
         }
         if (this.alertText) {
             this.alertText.destroy();

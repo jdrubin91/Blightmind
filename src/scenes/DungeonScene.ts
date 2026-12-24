@@ -6,6 +6,7 @@ import { Stalker } from '../entities/Stalker';
 import { Alpha } from '../entities/Alpha';
 import { CombatEngine } from '../core/CombatEngine';
 import { InputManager } from '../core/InputManager';
+import { TouchInput } from '../core/TouchInput';
 import { TelemetryBuffer } from '../core/TelemetryBuffer';
 import { WorldState } from '../core/WorldState';
 import { DungeonSession } from '../dungeons/DungeonSession';
@@ -19,6 +20,7 @@ import { DungeonGenerator, DungeonLayout, DungeonTileType, DungeonRoom } from '.
 import { StrainHeartBoss } from '../entities/StrainHeartBoss';
 import { Events } from '../config/Events';
 import { InputState, Owner } from '../types';
+import { triggerCameraShake } from '../utils/GameFeel';
 
 interface DungeonSceneInitData {
     artery?: { r: number; c: number };
@@ -91,6 +93,10 @@ export class DungeonScene extends Phaser.Scene {
         super('DungeonScene');
     }
 
+    public getTouchInput(): TouchInput | null {
+        return this.inputManager?.getTouchInput?.() ?? null;
+    }
+
     public init(data: DungeonSceneInitData = {}) {
         this.artery = data.artery ?? data.tunnel ?? this.artery;
         this.isBaseReclaim = data.isBaseReclaim ?? false;
@@ -115,7 +121,7 @@ export class DungeonScene extends Phaser.Scene {
         this.activeStrainHeart = null;
 
         this.combatEngine = new CombatEngine(this);
-        this.inputManager = new InputManager(this);
+        this.inputManager = new InputManager(this, new TouchInput(this));
         this.worldState = this.registry.get('worldState');
         this.telemetryBuffer = new TelemetryBuffer(this.worldState?.getTelemetry() ?? {});
         this.dungeonSession = new DungeonSession(data.playerCount ?? 1);
@@ -719,7 +725,7 @@ export class DungeonScene extends Phaser.Scene {
             const dist = Phaser.Math.Distance.Between(px, py, this.corruptedHeartStoneSprite.x, this.corruptedHeartStoneSprite.y);
             if (dist < 48) {
                 this.corruptedHeartStoneHp--;
-                this.cameras.main.shake(100, 0.01);
+                triggerCameraShake(this, 100, 0.01);
                 console.log(`[DungeonScene] Corrupted Heart-Stone struck! Remaining resilience: ${this.corruptedHeartStoneHp}`);
                 if (this.corruptedHeartStoneHp <= 0) {
                     this.handleBaseReclaimVictory();

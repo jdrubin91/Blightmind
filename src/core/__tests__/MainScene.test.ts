@@ -500,4 +500,109 @@ describe('MainScene Regression Tests', () => {
         expect(currentMax).toBe(80);
         expect(ws.getInventory().threads).toBe(60);
     });
+
+    it('P2-11: DebugFlags.install calls event.preventDefault() on F1-F6 and F9 handlers', () => {
+        try {
+            DebugFlags.setDebugOverride(true);
+            const kbHandlers = new Map<string, (ev?: any) => void>();
+            const mockScene: any = {
+                input: {
+                    keyboard: {
+                        on: vi.fn((ev: string, fn: (e?: any) => void) => kbHandlers.set(ev, fn)),
+                        off: vi.fn()
+                    }
+                }
+            };
+            // Avoid window.location.reload throwing in happy-dom on F9
+            const reloadMock = vi.fn();
+            const origLocation = window.location;
+            Object.defineProperty(window, 'location', {
+                configurable: true,
+                value: { ...origLocation, reload: reloadMock }
+            });
+
+            DebugFlags.install(mockScene, {
+                onTriggerBlightNight: vi.fn(),
+                onAddThreads: vi.fn(),
+                onRevealMap: vi.fn(),
+                onTeleportToTunnel: vi.fn(),
+                onKillVisibleEnemies: vi.fn()
+            });
+
+            for (const key of ['keydown-F1', 'keydown-F2', 'keydown-F3', 'keydown-F4', 'keydown-F5', 'keydown-F6', 'keydown-F9']) {
+                const ev = { preventDefault: vi.fn() };
+                kbHandlers.get(key)?.(ev);
+                expect(ev.preventDefault).toHaveBeenCalledTimes(1);
+            }
+
+            DebugFlags.uninstall(mockScene);
+            Object.defineProperty(window, 'location', { configurable: true, value: origLocation });
+        } finally {
+            DebugFlags.setDebugOverride(null);
+            DebugFlags.isGodMode = false;
+        }
+    });
+
+    it('ART-04: autotiles blight_creep & fog with pooled sprites and updates tunnel_mouth active -> purified anims', () => {
+        const ws = new WorldState(9);
+        const scene = new MainScene() as any;
+        scene.worldState = ws;
+        scene.margin = 80;
+        scene.cellSize = 40;
+        scene.cameras = { main: { scrollX: 1400, scrollY: 1400, width: 1280, height: 720 } };
+        scene.gridGraphics = { clear: vi.fn(), fillStyle: vi.fn(), fillRect: vi.fn() };
+        scene.structureGraphics = { clear: vi.fn(), lineStyle: vi.fn(), strokeRect: vi.fn(), fillStyle: vi.fn(), fillRect: vi.fn(), strokeCircle: vi.fn(), fillCircle: vi.fn(), lineBetween: vi.fn() };
+        scene.textures = { exists: (k: string) => ['blight_creep', 'fog', 'tunnel_mouth', 'beacon'].includes(k) };
+        scene.anims = { exists: (k: string) => k === 'tunnel_active' || k === 'tunnel_purified' };
+        scene.time = { now: 1000 };
+
+        const createdByKey = new Map<string, any[]>();
+        scene.add = {
+            image: vi.fn(() => ({ setDepth: vi.fn().mockReturnThis(), setPosition: vi.fn().mockReturnThis(), setTexture: vi.fn().mockReturnThis(), setDisplaySize: vi.fn().mockReturnThis(), setVisible: vi.fn().mockReturnThis() })),
+            sprite: vi.fn((_x: number, _y: number, key: string, frame: number) => {
+                const spr: any = {
+                    key,
+                    frame,
+                    visible: true,
+                    setDepth: vi.fn().mockReturnThis(),
+                    setPosition: vi.fn().mockReturnThis(),
+                    setFrame: vi.fn(function (this: any, f: number) { this.frame = f; return this; }),
+                    setDisplaySize: vi.fn().mockReturnThis(),
+                    setVisible: vi.fn(function (this: any, v: boolean) { this.visible = v; return this; }),
+                    play: vi.fn().mockReturnThis(),
+                    destroy: vi.fn()
+                };
+                if (!createdByKey.has(key)) createdByKey.set(key, []);
+                createdByKey.get(key)!.push(spr);
+                return spr;
+            })
+        };
+
+        // Discover center cells around [50, 50] and mark one BLIGHT island so mask=0 and interior fog mask=15 -> frame 16
+        for (let r = 48; r <= 52; r++) {
+            for (let c = 48; c <= 52; c++) {
+                ws.discoverCell(r, c);
+            }
+        }
+        ws.updateCell(49, 49, 'blight' as any);
+
+        scene.renderTerritory(true);
+        const firstCreepCount = createdByKey.get('blight_creep')?.length ?? 0;
+        const firstFogCount = createdByKey.get('fog')?.length ?? 0;
+        const tunnelSprites = createdByKey.get('tunnel_mouth') ?? [];
+        expect(firstCreepCount).toBeGreaterThan(0);
+        expect(firstFogCount).toBeGreaterThan(0);
+        expect(tunnelSprites.length).toBe(scene.tunnelSprites.size);
+        expect(tunnelSprites.length).toBeGreaterThanOrEqual(2);
+        expect(tunnelSprites[0].play).toHaveBeenCalledWith('tunnel_active');
+
+        // Purify first tunnel and re-render -> pooled sprite counts stay flat (no unbounded allocations) and tunnel switches to tunnel_purified
+        const t0 = ws.getTunnels()[0];
+        ws.purifyArtery(t0.r, t0.c, 2);
+        scene.renderTerritory(true);
+
+        expect(createdByKey.get('blight_creep')?.length ?? 0).toBe(firstCreepCount);
+        expect(createdByKey.get('fog')?.length ?? 0).toBeLessThanOrEqual(firstFogCount);
+        expect(tunnelSprites[0].play).toHaveBeenCalledWith('tunnel_purified');
+    });
 });

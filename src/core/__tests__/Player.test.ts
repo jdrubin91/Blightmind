@@ -300,5 +300,38 @@ describe('Player — Bow & Arrows (V2.0)', () => {
         player.restockTrackingArrows(3);
         expect(player.getTrackingArrows()).toBe(3);
     });
+
+    it('P1-Touch: cancelling draw without release (drawHeld=false, drawRelease=false) clears isDrawing, charge tint, restores full speed, and fires 0 arrows', () => {
+        const scene = buildMockScene();
+        const combatMock: any = { applyVelocity: vi.fn() };
+        const mockProjectiles: any = { fire: vi.fn() };
+        const player = new Player(scene, 0, 0, combatMock, neutralInput() as any, mockProjectiles);
+        const setTintSpy = vi.spyOn(player, 'setTint');
+        const clearTintSpy = vi.spyOn(player, 'clearTint');
+
+        // Frame 1: start drawing while moving -> slowed to 0.55x and charge tinted
+        player.update({
+            moveX: 1, moveY: 0, aimX: 1, aimY: 0,
+            drawHeld: true, drawRelease: false,
+            dodge: false, interact: false, watch: false, map: false,
+            switchArrow: false, selectTrap: null, placeTrap: false
+        });
+        expect((player as any).isDrawing).toBe(true);
+        expect(setTintSpy).toHaveBeenCalledWith(0x9ef0e6);
+        expect(combatMock.applyVelocity).toHaveBeenLastCalledWith(expect.anything(), 1, 0, 160 * 0.55);
+
+        // Frame 2: deadzone cancel (drawHeld=false, drawRelease=false) -> resets draw state, clears tint, restores full speed (160), fires 0 arrows
+        clearTintSpy.mockClear();
+        player.update({
+            moveX: 1, moveY: 0, aimX: 1, aimY: 0,
+            drawHeld: false, drawRelease: false,
+            dodge: false, interact: false, watch: false, map: false,
+            switchArrow: false, selectTrap: null, placeTrap: false
+        });
+        expect((player as any).isDrawing).toBe(false);
+        expect(clearTintSpy).toHaveBeenCalled();
+        expect(combatMock.applyVelocity).toHaveBeenLastCalledWith(expect.anything(), 1, 0, 160);
+        expect(mockProjectiles.fire).not.toHaveBeenCalled();
+    });
 });
 

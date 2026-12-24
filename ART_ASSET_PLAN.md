@@ -246,27 +246,27 @@ Frame counts are targets. Use the §2.4 fallbacks if needed and record what ship
 | ✅ | `tag_marker` | 16 | `64×16` (4×1 pulse) | P1 | `assets/sprites/fx/tag_marker.png` (red-thread diamond/eye reticle, Palette v2). `qa_sheet.py --allow-fx` PASS. |
 | ✅ | `particles` (`particle_blight`, `particle_ash`, `particle_ember`, `particle_thread`, `particle_dust`) | 4×4 | 5 single-frame PNGs (2×2 core + 1px padding) | P1 | `assets/sprites/fx/particle_*.png` quantized to Palette v2 (`0/255` alpha). `qa_sheet.py --allow-fx` PASS. |
 | ✅ | `shadow` | 24×12 | 1 | P1 | `assets/sprites/fx/shadow.png` (Palette v2 `#0b0a10` + `#120c18` grounded ellipse, `0/255` alpha). `qa_sheet.py --allow-fx` PASS. |
-| ☐ | `pickups` | 16 | threads (3f shimmer), pure scarf-thread (gold 3f), tracking-arrow bundle | P1 | |
-| ☐ | `scarf_fragment` | 32 | 1 × 4 flutter | P1 | Torn red scarf piece, floating, rim pulse. |
+| ✅ | `pickups` (`threads_pickup`, `pure_thread_pickup`) | 16 | `48×16` (3×1 shimmer) each | P1 | `assets/sprites/props/threads_pickup.png` (crimson spool 3f) & `pure_thread_pickup.png` (antique gold spool 3f) in Palette v2 (`ART-04`, `[AWAITING FEEDBACK]`). `qa_sheet.py --allow-fx` PASS. |
+| ✅ | `scarf_fragment` | 32 | `128×32` (4×1 flutter) | P1 | `assets/sprites/props/scarf_fragment.png` (torn crimson scarf piece 4f flutter in Palette v2, `ART-04`, `[AWAITING FEEDBACK]`). `qa_sheet.py --allow-fx` PASS. |
 
-### 5.6 Traps
+### 5.6 Traps — Style Board v2 (`ART-04` built via `tools/art/build_art04_world.py`, `[AWAITING FEEDBACK]`)
 | ✓ | Key / file | Frame | Layout | Pri | Notes |
 |---|---|---|---|---|---|
-| ☐ | `trap_vine` | 32 | armed 2f, trigger/grab 4f | P1 | Coiled White-Root snare. On trigger, vines whip up and bind. |
-| ☐ | `trap_glass` | 32 | armed 1f (glint 2f), shatter 4f | P1 | Scattered teal glass shards. |
-| ☐ | `trap_noise` | 32 | idle 1f, ringing 4f | P1 | Old Engineer brass clockwork bell. Add a procedural expanding sound-ring circle. |
+| ✅ | `trap_vine` | 32 | `128×64` (4×2): armed 2f (`0..1`), trigger 4f (`4..7`) | P1 | `assets/sprites/props/trap_vine.png` (Coiled White-Root snare + whipping bind trigger in Palette v2). `qa_sheet.py --allow-fx` PASS. |
+| ✅ | `trap_glass` | 32 | `128×64` (4×2): armed 2f (`0..1`), shatter 4f (`4..7`) | P1 | `assets/sprites/props/trap_glass.png` (Teal glass shard cluster + glint + shatter in Palette v2). `qa_sheet.py --allow-fx` PASS. |
+| ✅ | `trap_noise` | 32 | `128×64` (4×2): idle 1f (`0`), ringing 4f (`4..7`) | P1 | `assets/sprites/props/trap_noise.png` (Brass clockwork bell + cyan sonic arcs in Palette v2). `qa_sheet.py --allow-fx` PASS. |
 
 ### 5.7 World props & base
 | ✓ | Key / file | Frame | Layout | Pri | Notes |
 |---|---|---|---|---|---|
 | ☐ | `heart_stone` | 64×96 | rows: healthy 6f glow, damaged 6f, critical 6f, shattered 1f | P2 | "monolith of pale crystal wrapped in brass bands and cables, cream-teal inner light". Plus a separate additive glow sprite. |
-| ☐ | `beacon` | 32×64 | lit 4f flicker, unlit 1f | P2 | Old Engineer lamp post with a White-Root sapling in a glass jar. Additive light cone. |
-| ☐ | `tunnel_mouth` | 64 | active 4f breathe, purified 1f | P2 | Ground fissure ringed by veins, magenta glow. Purified = cracked stone with white roots. |
+| ✅ | `beacon` | 32×64 | `160×64` (5×1): lit 4f flicker (`0..3`), unlit 1f (`4`) | P2 | `assets/sprites/props/beacon.png` + `.json` (Old Engineer brass lamp post with White-Root sapling in teal glass, `ART-04`, `[AWAITING FEEDBACK]`). `qa_sheet.py` PASS. |
+| ✅ | `tunnel_mouth` | 64 | `320×64` (5×1): active 4f pulse (`0..3`), purified 1f (`4`) | P2 | `assets/sprites/props/tunnel_mouth.png` + `.json` (Cracked ruin fissure + pulsing magenta Blight vs White-Root purified crater, `ART-04`, `[AWAITING FEEDBACK]`). `qa_sheet.py` PASS. |
 | ☐ | `fortifications` | 40 | wall (3 damage states), spike pit (3), pit (2), turret base (3) | P2 | Scrap-metal barricade, sharpened rebar spikes, dug pit with planks, brass turret pedestal. |
 | ☐ | `turret_head` | 32 | E, NE, N × 2f (idle/fire) → flip for the rest | P2 | Brass turret with a teal lens. Fires an orange `turret_bolt` (8 px). |
-| ☐ | `resource_nodes` | 32 | scrap pile, dead tree, rubble: full/half/depleted each | P2 | |
-| ☐ | `blight_creep` | 40 | 16-tile edge set (4-bit NESW mask) + 4 interior variants | P2 | Semi-opaque violet vine mats overlaid on map.png cells. Mask index = N1|E2|S4|W8 of blight neighbours. Interior variants are chosen by a hash. |
-| ☐ | `fog` | 40 | 16-tile edge set (same mask scheme) + full | P2 | Near-black `#0b0a10` with dithered soft edges toward discovered cells. |
+| ✅ | `resource_nodes` | 32 | `96×96` (3×3): `scrap`, `wood`, `rubble` × full/half/depleted | P2 | `assets/sprites/props/resource_nodes.png` + `.json` (Palette v2, `ART-04`, `[AWAITING FEEDBACK]`). `qa_sheet.py --allow-fx` PASS. |
+| ✅ | `blight_creep` | 40 | `160×200` (4×5): 16-tile NESW mask (`0..15`) + 4 interior (`16..19`) | P2 | `assets/sprites/tiles/blight_creep.png` + `.json` (Semi-opaque dark-plum/violet mats, `N1\|E2\|S4\|W8` autotile, `ART-04`, `[AWAITING FEEDBACK]`). |
+| ✅ | `fog` | 40 | `160×200` (4×5): 16-tile NESW mask (`0..15`) + full (`16..19`) | P2 | `assets/sprites/tiles/fog.png` + `.json` (Palette v2 `#0b0a10` / `#120c18` Bayer 4×4 dithered soft edges, `ART-04`, `[AWAITING FEEDBACK]`). |
 
 ### 5.8 Dungeon tileset (`dungeon_tiles.png`, 32×32, 8 cols)
 | ✓ | Tiles | Pri | Notes |

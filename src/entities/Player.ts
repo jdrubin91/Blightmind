@@ -9,6 +9,7 @@ import { ProjectileSystem } from '../systems/ProjectileSystem';
 import { BowOverlay } from './BowOverlay';
 import {
     triggerHitStop,
+    triggerCameraShake,
     triggerWhiteHitFlash,
     applyDirectionalKnockback,
     stepEntityKnockback,
@@ -292,6 +293,12 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
                     this.setTint(0x9ef0e6); // Charge tint while drawing
                 }
             }
+        } else if (!input.drawRelease && this.isDrawing) {
+            // Cancelled draw (e.g. touch aim dragged back into center deadzone) without releasing an arrow
+            this.isDrawing = false;
+            if (!(this as any)._isHitFlashing) {
+                this.clearTint();
+            }
         }
 
         // 2. Movement (blocked during stumble, roll, or active hurt knockback)
@@ -331,7 +338,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         // 4. Bow — fire on release (uses AIM direction, not movement direction)
         if (input.drawRelease && this.isDrawing) {
             const duration = now - this.drawStartTime;
-            this.clearTint();
+            if (!(this as any)._isHitFlashing) {
+                this.clearTint();
+            }
             this.isDrawing = false;
 
             if (duration < GameConfig.bow.minDrawMs) {
@@ -339,6 +348,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
             } else {
                 const releaseCharge01 = Math.min(1.0, duration / GameConfig.bow.fullDrawMs);
                 this.fireArrow(releaseCharge01);
+            }
+        } else if (!input.drawHeld && this.isDrawing) {
+            this.isDrawing = false;
+            if (!(this as any)._isHitFlashing) {
+                this.clearTint();
             }
         }
 
@@ -792,9 +806,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
                 );
             }
         }
-        if (this.scene?.cameras?.main?.shake) {
-            this.scene.cameras.main.shake(100, 0.01);
-        }
+        triggerCameraShake(this.scene, 100, 0.01);
         if (this.health <= 0) {
             this.onDeath();
         }

@@ -31,25 +31,25 @@
 
 ### M1: Overworld Completion & Audit (Phase 4 Reconciliation)
 - **Owner**: `lead-engineer` + `art-ux-director` | **Gate**: `qa-playtest-lead`
-- **Status**: `IN PROGRESS` (Phase 4.1–4.5 systems, **`D10–D15` gameplay cohesion**, M1 Game-Feel Juice, `ART-01..03` `[APPROVED]`, & M1 15m Chrome Playtest **`PASS`** complete; only `ART-04` overworld territory/props art remains in M1)
+- **Status**: `DONE` (Phase 4.1–4.5 systems, **`D10–D15` gameplay cohesion**, M1 Game-Feel Juice, `ART-01..03` `[APPROVED]`, `ART-04` `[AWAITING FEEDBACK]` wired live, & Chrome `PASS` `5/5/5/5/4` complete!)
 - **Key Deliverables**:
   - [x] Audit Phases 4.1, 4.2, 4.4 (`AwarenessSystem`, `SpawnSystem`, `LootSystem`) wiring in `MainScene.ts` and reconcile `VERTICAL_SLICE_PLAN.md` checkboxes (`2026-12-18`).
   - [x] Implement `src/systems/TerritorySystem.ts` (pack-clear radius-4 reclamation, 90s Unravelling ticks + `1s` alpha pulse, Heart-Beacon protection up to 8 beacons + `D11` forward supply/free Tracking Arrow recharge, `D12` capped offline drift `<= 8` unprotected cells + zero offline Heart-Stone damage) + `TerritorySystem.test.ts` + `P2-8` piercing-arrow dedupe (`2026-12-18`, Chrome `PASS`).
   - [x] Complete 4.5 Map Table real-cell heat zones + Sparky 300px tagged-enemy pulse + fog/on-screen tag pulse (D11) + Watch node-type auto-loot filter toggle (`2026-12-21`, Chrome `PASS`).
   - [x] Implement Predator Burst wild enemy pacing (D10), session-friendly 12m→5m Panic Stun & return-to-Hollow-Haven 4m Blight Night prep trigger (D12/D13), Heart-Stone/Watch scarf mending + permanent Neural Skills + boss-room-only Panic Stun lock (D14), and telegraphed 35% Echo-Mind resistance (D15) (`2026-12-21`, Chrome `PASS`).
-  - [ ] Remaining P2 overworld art (`blight_creep`, `fog`, `beacon`, `tunnel_mouth`, `resource_nodes`, `traps`, `pickups`, `scarf_fragment`) + slow-drip placeholder art replacement per `D18–D21` (**`ART-00`, `ART-01`, `ART-02`, `ART-03` all `[APPROVED]` by CEO `2026-12-22`**; `ART-04` queued next).
-  - [x] `qa-playtest-lead` 15-minute overworld browser playtest. *(Completed `2026-12-22`: live Chrome `1280×720` + `?debug=1` + `390×844` mobile sanity + `DungeonScene`/`Stalker` `P1` fixes re-verified -> **`PASS`**, rubric `5/5/5/4/4`, `60 FPS`, `0` errors.)*
+  - [x] Remaining P2 overworld art (`blight_creep`, `fog`, `beacon`, `tunnel_mouth`, `resource_nodes`, `traps`, `pickups`, `scarf_fragment`) + slow-drip placeholder art replacement per `D18–D21` (**`ART-00..03` `[APPROVED]`; `ART-04` delivered & wired live `2026-12-23` as `[AWAITING FEEDBACK]` in `UX_ART_LOG.md`**).
+  - [x] `qa-playtest-lead` 15-minute overworld browser playtest. *(Completed `2026-12-22`, re-verified with `ART-04` + `?touch=1` `2026-12-23` -> **`PASS`**, rubric `5/5/5/5/4`, `60–61 FPS`, `0` errors.)*
 
 ### M2: UI/UX, Onboarding & Mobile Touch (Phase 7)
 - **Owner**: `art-ux-director` + `lead-engineer` | **Gate**: `qa-playtest-lead`
-- **Status**: `QUEUED` (`assets/ui/` currently empty; `TitleScene`, `HudScene`, `EndingScene` have functional placeholder text UI; **full Mobile Touch 7.8 locked inside M1 release per D8**)
+- **Status**: `IN PROGRESS` (`Pixelify Sans` OFL fonts, weathered-brass `HudScene` + Pause/Settings, 5-tab `WeaversWatch`, and per-pointer twin-stick `TouchInput` shipped & Chrome-verified `2026-12-23`; UI art pack `ART-07`, `TutorialSystem`, charge reticle & mobile portrait scaling remain)
 - **Key Deliverables**:
-  - [ ] Bundle local OFL **`Pixelify Sans`** (`D22`) in `public/fonts/` and wire `document.fonts.load`.
+  - [x] Bundle local OFL **`Pixelify Sans`** (`D22`) in `public/fonts/` and wire `document.fonts.load` (`2026-12-23`).
   - [ ] Phase 7 UI art pack (`assets/ui/`: `watch_frame`, `panel_9slice`, `buttons`, `icons`, `reticle`, `joystick`, `title_bg`, `logo`, `ending_bg`, `favicon`) — paced via `D18–D21` with `[AWAITING FEEDBACK]` proof cards.
-  - [ ] Diegetic weathered-brass & dark-glass tactical `HudScene` (`D22`, including Echo-Mind resistance chip per `D15`), custom charge reticle, Pause menu (`ESC`/Start), and Settings (volumes, screen shake, controls, mobile aim-snap toggle).
-  - [ ] `WeaversWatch` 5-tab brass redesign with live trap counts & gamepad navigation.
+  - [ ] Diegetic weathered-brass & dark-glass tactical `HudScene` (`D22`, including Echo-Mind resistance chip per `D15`), custom charge reticle, Pause menu (`ESC`/Start), and Settings (volumes, screen shake, controls, mobile aim-snap toggle). *(Brass `HudScene` + `ESC` Pause/Settings complete `2026-12-23`; custom charge reticle remaining.)*
+  - [x] `WeaversWatch` 5-tab brass redesign with live trap counts & keyboard/mouse navigation (`2026-12-23`, Chrome `PASS`).
   - [ ] `TutorialSystem` (ordered first-time contextual prompts, persisted, skippable).
-  - [ ] Multi-touch `TouchInput` (`D8`/`D23`): per-pointer twin-stick draw-and-release (center-deadzone cancel), right-arc thumb buttons (Dodge, Interact, Trap, Arrow Toggle), optional gentle aim-snap assist, and mobile emulation QA (`390×844`).
+  - [ ] Multi-touch `TouchInput` (`D8`/`D23`): per-pointer twin-stick draw-and-release (center-deadzone cancel), right-arc thumb buttons (Dodge, Interact, Trap, Arrow Toggle), optional gentle aim-snap assist, and mobile emulation QA (`390×844`). *(Multi-pointer twin-stick + right-arc buttons + aim-snap verified live `2026-12-23`; `P2-12` `390×844` portrait responsive scaling & UI joystick art remaining.)*
 
 ### M3: Audio & Atmosphere (Phase 8)
 - **Owner**: `art-ux-director` + `lead-engineer` | **Gate**: `qa-playtest-lead`
@@ -76,11 +76,10 @@
 
 ## Next Autopilot Safe-Lane Queue (Active — `2026-W52` @ `weekly_budget_pct: 40`)
 
-> *Shipped `2026-12-21` (`8/40` units):* **ART-01 Weaver 4-dir + `bow_overlay` (`[APPROVED]`)**, **Phase 4.5 + `D10–D15` + Watch Auto-Loot Filter (`263/263` tests, Chrome `PASS`)**, and **`docs/company/MARKETING.md` Storefront & GIF Capture Brief**.
-> *Shipped `2026-12-22` (`9/40` units, `17/40` weekly spent):* **ART-02 Sparky + `panic_ring` & ART-03 Soot-Walker/Horned Alpha/Combat FX (`[APPROVED]`)**, **M1 Game-Feel Juice (`UX_ART_LOG.md §4`) + `P2-9` Watch Overlap Fixes + `P2-1` Event Hygiene + `P1-8` `DungeonScene` Bounds & `P1-9` `Stalker` Tag Damage Fixes (`275/275` tests)**, and **M1 15-Minute Overworld Browser Playtest (`PASS`, `5/5/5/4/4`, `60 FPS`, `0` errors)**.
+> *Shipped `2026-12-23` (`9/40` units, `26/40` weekly spent):* **ART-04 Overworld Territory/Props/Traps (`[AWAITING FEEDBACK]`) + Live Wiring**, **M2 Kickoff (`Pixelify Sans` OFL, Brass `HudScene` + `ESC` Pause/Settings, 5-tab `WeaversWatch`, Twin-Stick `TouchInput`)**, **`alert_icons` + `P2-1`/`P2-4`/`P2-10`/`P2-11` + `?touch=1` Fixes (`294/294` tests)**, completing **M1 (`100%`)** with **Chrome `PASS` (`5/5/5/5/4`, `60–61 FPS`, `0` errors)**.
 
-1. **[2 units | `art-ux-director`]** **ART-04: Overworld Territory & Props (Phase 4)** (`blight_creep` 40×40 autotile, `fog` 40×40 soft edges, `beacon`, `tunnel_mouth`, `resource_nodes`, `traps`, `pickups`, `scarf_fragment`) (`D18–D21`).
-2. **[3 units | `lead-engineer` + `art-ux-director`]** **M2 Kickoff — Phase 7 Typography (`Pixelify Sans` OFL) & Diegetic Brass `HudScene` / `WeaversWatch` 5-Tab Redesign (`D22`)** + wire approved `ART-03` `alert_icons.png`.
-3. **[2 units | `art-ux-director`]** **ART-05: Blight Night Threats & Dungeon Boss Art (Phase 5/6)** (`horde`, `signal_alpha`, `turret`, `barricade`, `wall`, `strain_heart`, `dungeon_tiles`) (`D18–D21`).
-4. **[2 units | `lead-engineer`]** **M1/M2 Polish & Touch Controls Kickoff (`D8`/`D23`)**: finish `P2-1` drifted balance constants (`MainScene`, `EnemyPool`, `FortificationEntity`, `BlightNightSystem`), `P2-10` Wave 1 minimum spawn radius, `P2-11` `DebugFlags` `preventDefault()` + pointer/toast polish, and begin Phase 7.8 mobile scaling & virtual sticks (`P1-6`).
-5. **[2 units | `lead-engineer` + `art-ux-director`]** **M3 Kickoff — Moody DSP / WebAudio Soundscape (`SoundManager` Phase 8)**: bow draw tension, arrow impact, ambient wind/drone, Blight Night horn, and Sparky chirps.
+1. **[2 units | `art-ux-director`]** **ART-05: Blight Night Threats & Dungeon Boss Art (Phase 5/6)** (`heart_stone`, `fortifications`, `turret_head`, `horde`, `signal_alpha`, `strain_heart`, `dungeon_tiles`) (`D18–D21`), plus any CEO `ART-04` revisions.
+2. **[3 units | `lead-engineer`]** **M2 Completion — `TutorialSystem`, Custom Charge Reticle, Title/Ending Polish & Portrait `390×844` Mobile Scaling (`P2-12`)**: first-time contextual HUD tutorial (`7.4`), live cursor charge arc (`7.5`), Save & Quit confirm (`7.1/7.6`), and portrait landscape/scale UX (`P2-12`).
+3. **[2 units | `lead-engineer` + `art-ux-director`]** **M3 Kickoff — Moody DSP / WebAudio Soundscape (`SoundManager` Phase 8)**: `tools/audio/make_sfx.mjs` (`D24`), browser autoplay unlock, bow draw tension, arrow impact, ambient wind/drone, Blight Night horn, and Sparky chirps.
+4. **[2 units | `art-ux-director`]** **ART-07: Phase 7 Brass UI & Key Art Pack (`assets/ui/`)** (`watch_frame`, `panel_9slice`, `buttons`, `icons`, `reticle`, `joystick`, `title_bg`, `logo`, `ending_bg`).
+5. **[1 unit | `qa-playtest-lead`]** **M2 Tutorial (<5m First-Time Flow) & `M3` Audio Live Chrome Audit**.

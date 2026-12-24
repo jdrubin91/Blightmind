@@ -32,7 +32,7 @@ const config: Phaser.Types.Core.GameConfig = {
         }
     },
     scene: [BootScene, PreloadScene, TitleScene, MainScene, HudScene, DungeonScene, WeaversWatch, EndingScene],
-    input: { gamepad: true }
+    input: { gamepad: true, activePointers: 4 }
 };
 
 async function initGame() {

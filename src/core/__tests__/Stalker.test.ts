@@ -185,4 +185,44 @@ describe('Stalker Regression Tests', () => {
         expect(stalker.active).toBe(true);
         expect(stalker.getHealth()).toBe(5);
     });
+
+    it('ART-03: renders alert_icons spritesheet frames (0=!, 1=?, 2=zZ) above Stalker/Alpha when texture exists', () => {
+        const createdSprites: Array<{ key: string; frame: number; visible: boolean; setFrame: ReturnType<typeof vi.fn> }> = [];
+        const spriteScene: any = {
+            ...mockScene,
+            textures: { exists: (k: string) => k === 'alert_icons' },
+            add: {
+                ...mockScene.add,
+                sprite: vi.fn((_x: number, _y: number, key: string, frame: number) => {
+                    const spr = {
+                        key,
+                        frame,
+                        visible: true,
+                        setFrame: vi.fn(function (this: any, f: number) { this.frame = f; return this; }),
+                        setPosition: vi.fn().mockReturnThis(),
+                        setDepth: vi.fn().mockReturnThis(),
+                        setVisible: vi.fn(function (this: any, v: boolean) { this.visible = v; return this; }),
+                        destroy: vi.fn()
+                    };
+                    createdSprites.push(spr);
+                    return spr;
+                })
+            }
+        };
+
+        const alpha = new Alpha(spriteScene, 50, 60, mockTarget, {});
+        alpha.setAwarenessState('suspicious'); // '?' -> frame 1
+        expect(createdSprites.length).toBe(1);
+        expect(createdSprites[0].key).toBe('alert_icons');
+        expect(createdSprites[0].frame).toBe(1);
+
+        alpha.setAwarenessState('hunt'); // '!' -> frame 0
+        expect(createdSprites[0].setFrame).toHaveBeenCalledWith(0);
+
+        alpha.setAwarenessState('return'); // 'zZ' -> frame 2
+        expect(createdSprites[0].setFrame).toHaveBeenCalledWith(2);
+
+        alpha.lureTo(120, 120, 3000, 1000); // lured -> '?' frame 1
+        expect(createdSprites[0].setFrame).toHaveBeenCalledWith(1);
+    });
 });

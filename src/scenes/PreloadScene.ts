@@ -3,6 +3,7 @@ import { WorldState } from '../core/WorldState';
 import { HostManager } from '../core/HostManager';
 import { TextureGenerator } from '../utils/TextureGenerator';
 import { loadAssetManifest, registerAnimations } from '../config/AssetManifest';
+import { GameConfig } from '../config/GameConfig';
 
 /**
  * PreloadScene
@@ -32,13 +33,13 @@ export class PreloadScene extends Phaser.Scene {
         this.progressBox.fillRect(width / 2 - 160, height / 2 - 25, 320, 50);
 
         this.loadingText = this.add.text(width / 2, height / 2 - 55, 'Awakening the Loom...', {
-            fontFamily: 'monospace',
+            fontFamily: GameConfig.ui.fontFamily,
             fontSize: '18px',
             color: '#bfae98'
         }).setOrigin(0.5);
 
         this.percentText = this.add.text(width / 2, height / 2, '0%', {
-            fontFamily: 'monospace',
+            fontFamily: GameConfig.ui.fontFamily,
             fontSize: '14px',
             color: '#d0c8b0'
         }).setOrigin(0.5);

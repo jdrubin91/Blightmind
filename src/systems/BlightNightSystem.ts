@@ -12,6 +12,7 @@ import { Owner } from '../types';
 import { Events } from '../config/Events';
 import { GameConfig } from '../config/GameConfig';
 import { DebugFlags } from '../config/DebugFlags';
+import { triggerCameraShake } from '../utils/GameFeel';
 
 export interface FlowCell {
     cost: number;
@@ -63,10 +64,10 @@ export class BlightNightSystem {
     public static readonly WARNING_DURATION_MS = GameConfig.blightNight.prepCountdownMs;
     public static readonly WAVE_INTERVAL_MS = GameConfig.blightNight.waveIntervalMs;
     public static readonly TOTAL_WAVES = GameConfig.blightNight.waveCount;
-    public static readonly HORDE_WALL_ATTACK_DAMAGE = 10;
-    public static readonly HORDE_WALL_ATTACK_INTERVAL_MS = 1500;
-    public static readonly HORDE_STONE_ATTACK_DAMAGE = 5;
-    public static readonly HORDE_STONE_ATTACK_INTERVAL_MS = 1500;
+    public static readonly HORDE_WALL_ATTACK_DAMAGE = GameConfig.blightNight.hordeWallAttackDamage;
+    public static readonly HORDE_WALL_ATTACK_INTERVAL_MS = GameConfig.blightNight.hordeWallAttackIntervalMs;
+    public static readonly HORDE_STONE_ATTACK_DAMAGE = GameConfig.blightNight.hordeStoneAttackDamage;
+    public static readonly HORDE_STONE_ATTACK_INTERVAL_MS = GameConfig.blightNight.hordeStoneAttackIntervalMs;
 
     constructor(
         scene: Phaser.Scene,
@@ -182,7 +183,7 @@ export class BlightNightSystem {
         this.scene.game?.events?.emit?.(Events.HUD_PROMPT, 'BLIGHT NIGHT: Defend the Heart-Stone!');
 
         if (this.scene.cameras?.main) {
-            this.scene.cameras.main.shake(400, 0.02);
+            triggerCameraShake(this.scene, 400, 0.02);
             this.scene.cameras.main.setBackgroundColor('#06020a');
         }
 
@@ -191,8 +192,8 @@ export class BlightNightSystem {
 
     public computeFlowField(): void {
         const size = WorldState.GRID_SIZE;
-        const targetR = 50;
-        const targetC = 50;
+        const targetR = GameConfig.world.baseCenterCell;
+        const targetC = GameConfig.world.baseCenterCell;
 
         // Initialize cost matrix
         const costs: number[][] = Array.from({ length: size }, () => Array(size).fill(Infinity));
@@ -224,7 +225,7 @@ export class BlightNightSystem {
             for (const [nr, nc] of neighbors) {
                 if (nr < 0 || nr >= size || nc < 0 || nc >= size) continue;
 
-                const stepCost = wallCells.has(`${nr}:${nc}`) ? 50 : 1;
+                const stepCost = wallCells.has(`${nr}:${nc}`) ? GameConfig.blightNight.wallFlowCost : 1;
                 const newCost = currentCost + stepCost;
 
                 if (newCost < costs[nr][nc]) {
@@ -301,7 +302,10 @@ export class BlightNightSystem {
 
     public static calculateWaveSize(worldAgeMs: number): number {
         const worldAgeDays = worldAgeMs / (24 * 60 * 60 * 1000);
-        return Math.min(30, Math.max(4, 4 + Math.floor(worldAgeDays)));
+        return Math.min(
+            GameConfig.blightNight.maxWaveSize,
+            Math.max(GameConfig.blightNight.baseWaveSize, GameConfig.blightNight.baseWaveSize + Math.floor(worldAgeDays))
+        );
     }
 
     public spawnWave(): void {
@@ -310,7 +314,7 @@ export class BlightNightSystem {
 
         console.log(`[BlightNightSystem] Spawning Wave ${this.wavesSpawned}/${BlightNightSystem.TOTAL_WAVES} (Size: ${waveSize}).`);
 
-        const frontiers = this.findNearestBlightFrontiers(4);
+        const frontiers = this.findNearestBlightFrontiers(GameConfig.blightNight.waveSpawnFrontierCount);
         const target = { x: this.heartStone.x, y: this.heartStone.y };
 
         for (let i = 0; i < waveSize; i++) {
@@ -326,7 +330,10 @@ export class BlightNightSystem {
         }
 
         // 1-2 Signal-Alphas per wave
-        const signalAlphaCount = Math.min(2, 1 + Math.floor(waveSize / 8));
+        const signalAlphaCount = Math.min(
+            GameConfig.blightNight.maxSignalAlphasPerWave,
+            1 + Math.floor(waveSize / GameConfig.blightNight.signalAlphaWaveStep)
+        );
         for (let i = 0; i < signalAlphaCount; i++) {
             const spawnCell = frontiers[(i + 1) % frontiers.length];
             const sx = this.margin + spawnCell.c * this.cellSize + this.cellSize / 2;
@@ -341,9 +348,10 @@ export class BlightNightSystem {
         }
     }
 
-    private findNearestBlightFrontiers(count: number = 4): { r: number; c: number }[] {
+    public findNearestBlightFrontiers(count: number = GameConfig.blightNight.waveSpawnFrontierCount): { r: number; c: number }[] {
         const grid = this.worldState.getGrid();
-        const baseCenter = 50;
+        const baseCenter = GameConfig.world.baseCenterCell;
+        const minDist = GameConfig.blightNight.minWaveSpawnRadiusCells;
         const candidates: { r: number; c: number; dist: number }[] = [];
 
         for (let r = 0; r < WorldState.GRID_SIZE; r++) {
@@ -356,7 +364,9 @@ export class BlightNightSystem {
         }
 
         candidates.sort((a, b) => a.dist - b.dist);
-        return candidates.slice(0, count).map(c => ({ r: c.r, c: c.c }));
+        const preferred = candidates.filter(c => c.dist >= minDist);
+        const selected = preferred.length > 0 ? preferred : candidates;
+        return selected.slice(0, count).map(c => ({ r: c.r, c: c.c }));
     }
 
     public update(time: number, delta: number): void {
@@ -483,7 +493,7 @@ export class BlightNightSystem {
 
             // Attack Heart-Stone (5 dmg / 1.5s)
             const distToStone = Math.hypot(enemy.x - this.heartStone.x, enemy.y - this.heartStone.y);
-            if (distToStone <= 42) {
+            if (distToStone <= GameConfig.blightNight.stoneAttackRadiusPx) {
                 if (now - (enemy.lastAttackTime || 0) >= BlightNightSystem.HORDE_STONE_ATTACK_INTERVAL_MS) {
                     enemy.lastAttackTime = now;
                     const remainingHp = this.heartStone.takeDamage(BlightNightSystem.HORDE_STONE_ATTACK_DAMAGE);
@@ -505,8 +515,8 @@ export class BlightNightSystem {
 
     public onWeaverHitHorde(enemy: BlightNightHorde | SignalAlpha, weaverX: number, weaverY: number): void {
         const dist = Math.hypot(enemy.x - weaverX, enemy.y - weaverY);
-        if (dist <= 200) {
-            enemy.lureTo(weaverX, weaverY, 4000);
+        if (dist <= GameConfig.blightNight.kiteAggroRadiusPx) {
+            enemy.lureTo(weaverX, weaverY, GameConfig.blightNight.kiteLureDurationMs);
         }
     }
 
@@ -529,35 +539,38 @@ export class BlightNightSystem {
         }
 
         const inv = this.worldState.getInventory();
-        inv.threads += 100;
+        inv.threads += GameConfig.blightNight.dawnVictoryThreads;
 
         this.scene.game?.events?.emit?.(Events.BLIGHT_NIGHT_ENDED);
-        this.scene.game?.events?.emit?.(Events.HUD_PROMPT, 'The dawn holds. Hollow Haven survives the night. (+100 Threads)');
+        this.scene.game?.events?.emit?.(
+            Events.HUD_PROMPT,
+            `The dawn holds. Hollow Haven survives the night. (+${GameConfig.blightNight.dawnVictoryThreads} Threads)`
+        );
         this.saveSystem?.save();
     }
 
     public handleSoftGameOver(): void {
         this.isActive = false;
         this.worldState.setIsHeartStoneFallen(true);
-        this.worldState.corruptBaseZone(2);
+        this.worldState.corruptBaseZone(GameConfig.world.baseSafeRadius);
 
         console.log('[BlightNightSystem] The Heart-Stone shatters. Base fallen.');
 
         if (this.scene.cameras?.main) {
-            this.scene.cameras.main.shake(800, 0.04);
+            triggerCameraShake(this.scene, 800, 0.04);
             this.scene.cameras.main.flash(1000, 255, 255, 255);
         }
 
         this.scene.game?.events?.emit?.(Events.HUD_PROMPT, 'The Heart-Stone shatters. Hollow Haven has fallen.');
 
         // Respawn far away
-        const respawn = this.worldState.findRespawnCellFarFromBase(30);
+        const respawn = this.worldState.findRespawnCellFarFromBase(GameConfig.blightNight.softGameOverRespawnCells);
         const rx = respawn ? this.margin + respawn.col * this.cellSize + this.cellSize / 2 : this.margin + 10 * this.cellSize;
         const ry = respawn ? this.margin + respawn.row * this.cellSize + this.cellSize / 2 : this.margin + 10 * this.cellSize;
 
         this.scene.time?.delayedCall(2000, () => {
             this.player.respawn(rx, ry);
-            this.player.setHealth(30);
+            this.player.setHealth(GameConfig.player.minMaxHealth);
             this.scene.cameras?.main?.centerOn(rx, ry);
             this.scene.cameras?.main?.fadeIn(800, 20, 10, 30);
         });
@@ -570,8 +583,8 @@ export class BlightNightSystem {
         const now = Date.now();
         const elapsedHours = (now - lastSaved) / (3600 * 1000);
 
-        if (elapsedHours >= 24) {
-            const rawDamage = 35;
+        if (elapsedHours >= GameConfig.blightNight.offlineSiegeHours) {
+            const rawDamage = GameConfig.blightNight.offlineSiegeRawDamage;
             const mitigatedDamage = this.hostManager.calculateFortificationMitigation(rawDamage);
             const currentHp = this.worldState.getHeartStoneHp();
             const newHp = Math.max(0, currentHp - mitigatedDamage);

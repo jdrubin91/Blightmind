@@ -1,0 +1,33 @@
+{
+  "tileWidth": 40,
+  "tileHeight": 40,
+  "frameWidth": 40,
+  "frameHeight": 40,
+  "columns": 4,
+  "rows": 5,
+  "totalCols": 4,
+  "totalRows": 5,
+  "maskScheme": "N1_E2_S4_W8",
+  "tileMapping": {
+    "mask_00": 0,
+    "mask_01": 1,
+    "mask_02": 2,
+    "mask_03": 3,
+    "mask_04": 4,
+    "mask_05": 5,
+    "mask_06": 6,
+    "mask_07": 7,
+    "mask_08": 8,
+    "mask_09": 9,
+    "mask_10": 10,
+    "mask_11": 11,
+    "mask_12": 12,
+    "mask_13": 13,
+    "mask_14": 14,
+    "mask_15": 15,
+    "full": 16,
+    "full_1": 17,
+    "full_2": 18,
+    "full_3": 19
+  }
+}

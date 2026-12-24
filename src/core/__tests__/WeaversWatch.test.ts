@@ -50,10 +50,19 @@ describe('WeaversWatch', () => {
 
         const fillCircleCalls: Array<{ x: number; y: number; r: number }> = [];
         scene.add = {
-            rectangle: vi.fn(() => ({ setScrollFactor: vi.fn().mockReturnThis(), setOrigin: vi.fn().mockReturnThis() })),
+            rectangle: vi.fn(() => ({
+                setScrollFactor: vi.fn().mockReturnThis(),
+                setOrigin: vi.fn().mockReturnThis(),
+                setVisible: vi.fn().mockReturnThis(),
+                setFillStyle: vi.fn().mockReturnThis(),
+                setStrokeStyle: vi.fn().mockReturnThis()
+            })),
             text: vi.fn((x: number, y: number, txt: string) => mockText(x, y, Array.isArray(txt) ? txt.join('\n') : txt)),
             graphics: vi.fn(() => ({
                 setScrollFactor: vi.fn().mockReturnThis(),
+                setVisible: vi.fn().mockReturnThis(),
+                lineStyle: vi.fn(),
+                strokeRect: vi.fn(),
                 fillStyle: vi.fn(),
                 fillRect: vi.fn(),
                 fillCircle: vi.fn((x: number, y: number, r: number) => fillCircleCalls.push({ x, y, r })),
@@ -69,7 +78,7 @@ describe('WeaversWatch', () => {
             main: { flash: vi.fn() }
         };
         scene.scene = { stop: vi.fn() };
-        return { scene, worldState, createdTextMap, fillCircleCalls, gameEmit };
+        return { scene, worldState, createdTextMap, fillCircleCalls, gameEmit, listeners };
     }
 
     it('renders panel scaffolding with trap and sparky data', () => {
@@ -102,13 +111,56 @@ describe('WeaversWatch', () => {
             }
         });
         scene.create();
+        scene.setActiveTab(2); // [3] MAP TABLE
         fillCircleCalls.length = 0;
 
         scene.update(1000);
 
-        // mapX = 516, mapY = 104, cellSize = 2 -> [25, 40] maps to x = 516 + 40*2 + 1 = 597, y = 104 + 25*2 + 1 = 155
+        // At 800x600: mapX = 56, mapY = 154, cellSize = 3 -> [25, 40] maps to x = 56 + 40*3 + 1.5 = 177.5, y = 154 + 25*3 + 1.5 = 230.5
         expect(fillCircleCalls.length).toBe(3); // 3 layered blur circles for the 1 real-cell tagged enemy
-        expect(fillCircleCalls.every(c => c.x === 597 && c.y === 155)).toBe(true);
+        expect(fillCircleCalls.every(c => c.x === 177.5 && c.y === 230.5)).toBe(true);
+    });
+
+    it('M2 5-Tab Navigation: switches across all 5 tabs via clicks, 1-5 keys, and LEFT/RIGHT arrows with non-overlapping tab bar', () => {
+        const { scene, listeners } = buildScene();
+        scene.scale = { width: 1280, height: 720 };
+        scene.init({
+            spiderBot: {
+                isDetached: false,
+                upgrades: { legServos: 0, capacitorTweak: 0, deepScan: false },
+                getCooldownRemainingMs: () => 0
+            }
+        });
+        scene.create();
+
+        expect(scene.getTabCount()).toBe(5);
+        expect(scene.getActiveTab()).toBe(0);
+
+        // Verify 5 tab buttons are strictly horizontal and non-overlapping
+        const tabs = scene.getTabButtons();
+        expect(tabs.length).toBe(5);
+        for (let i = 1; i < tabs.length; i++) {
+            expect(tabs[i].x).toBeGreaterThan(tabs[i - 1].x + 140);
+            expect(tabs[i].y).toBe(tabs[i - 1].y);
+        }
+
+        // Switch via 1-5 hotkeys
+        listeners.get('keydown-FOUR')?.();
+        expect(scene.getActiveTab()).toBe(3);
+        listeners.get('keydown-TWO')?.();
+        expect(scene.getActiveTab()).toBe(1);
+
+        // Switch via LEFT/RIGHT with wrap-around
+        listeners.get('keydown-LEFT')?.();
+        expect(scene.getActiveTab()).toBe(0);
+        listeners.get('keydown-LEFT')?.();
+        expect(scene.getActiveTab()).toBe(4);
+        listeners.get('keydown-RIGHT')?.();
+        expect(scene.getActiveTab()).toBe(0);
+
+        // Switch via tab click
+        tabs[2].handlers.get('pointerdown')?.();
+        expect(scene.getActiveTab()).toBe(2);
     });
 
     it('Phase 4.4 & D14 & D15: toggles autoLootFilter, mends Scarf at Heart-Stone, and shows Echo-Mind adaptation', () => {

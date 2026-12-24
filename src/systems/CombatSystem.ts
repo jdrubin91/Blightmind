@@ -8,6 +8,7 @@ import { Events } from '../config/Events';
 import { DamageType } from '../types';
 import {
     triggerHitStop,
+    triggerCameraShake,
     applyDirectionalKnockback,
     spawnBurstParticles
 } from '../utils/GameFeel';
@@ -156,7 +157,8 @@ export class CombatSystem {
         }
 
         if (isFullDrawWhiteRoot) {
-            this.scene?.cameras?.main?.shake?.(
+            triggerCameraShake(
+                this.scene,
                 GameConfig.juice.fullDrawShakeMs,
                 GameConfig.juice.fullDrawShakeIntensity
             );

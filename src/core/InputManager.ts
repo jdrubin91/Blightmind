@@ -21,8 +21,8 @@ export class InputManager {
     private wasd: { [key: string]: Phaser.Input.Keyboard.Key } | null = null;
     private touchInput: TouchInput | null = null;
 
-    /** Tracks the previous frame's draw key state to detect release edge. */
-    private wasDrawHeld: boolean = false;
+    /** Tracks the previous frame's non-touch draw key state to detect release edge. */
+    private wasNonTouchDrawHeld: boolean = false;
 
     /** Last known movement direction — used as aim fallback when no aim source is active. */
     private lastMoveX: number = 0;
@@ -98,7 +98,12 @@ export class InputManager {
         }
     }
 
+    public getTouchInput(): TouchInput | null {
+        return this.touchInput;
+    }
+
     public destroy(): void {
+        this.touchInput?.destroy();
         if (this.scene.input?.keyboard && typeof (this.scene.input.keyboard as any).off === 'function') {
             for (const { event, handler } of this.keyHandlers) {
                 this.scene.input.keyboard.off(event, handler);
@@ -143,6 +148,8 @@ export class InputManager {
             placeTrap:   false
         };
 
+        let nonTouchDrawHeld = false;
+
         // 1. Keyboard Polling
         if (this.wasd) {
             if (this.wasd.left?.isDown)     state.moveX = -1;
@@ -151,12 +158,14 @@ export class InputManager {
             if (this.wasd.up?.isDown)       state.moveY = -1;
             else if (this.wasd.down?.isDown)  state.moveY = 1;
 
-            // Bow draw: held vs released (via F key or left mouse button)
+            // Bow draw: held vs released (via F key or left mouse button; skipped when active touch pointers own sticks or pointer is touch)
+            const touchOwnsPointer = Boolean(this.touchInput?.isEnabled() && this.touchInput?.hasActivePointers());
             const pointer = this.scene.input.activePointer;
-            const pointerDown = pointer?.leftButtonDown ? pointer.leftButtonDown() : (pointer?.isDown ?? false);
+            const pointerIsTouch = Boolean((pointer as any)?.wasTouch || (pointer as any)?.pointerType === 'touch');
+            const pointerDown = !touchOwnsPointer && !pointerIsTouch && (pointer?.leftButtonDown ? pointer.leftButtonDown() : (pointer?.isDown ?? false));
             const drawIsDown = (this.wasd.draw?.isDown ?? false) || pointerDown;
-            state.drawHeld    = drawIsDown;
-            state.drawRelease = !drawIsDown && this.wasDrawHeld;
+            nonTouchDrawHeld = nonTouchDrawHeld || drawIsDown;
+            state.drawHeld   = drawIsDown;
 
             // Single-frame actions (edge-triggered + sub-frame keydown latches)
             state.dodge       = Boolean(this.wasd.dodge && Phaser.Input.Keyboard.JustDown(this.wasd.dodge)) || this.queuedDodge;
@@ -186,8 +195,8 @@ export class InputManager {
             this.queuedPlaceTrap = false;
 
             // Mouse Aim: compute aim vector from pointer world position
-            // Only active when a pointer exists (keyboard+mouse mode)
-            if (this.scene.input?.activePointer && this.scene.cameras?.main) {
+            // Only active when a pointer exists (keyboard+mouse mode) and touch isn't overriding
+            if (!touchOwnsPointer && !pointerIsTouch && this.scene.input?.activePointer && this.scene.cameras?.main) {
                 const pointer = this.scene.input.activePointer;
                 const cam = this.scene.cameras.main;
                 const worldPoint = cam.getWorldPoint(pointer.x, pointer.y);
@@ -220,8 +229,8 @@ export class InputManager {
 
             // A button: bow draw hold
             const padDrawDown = pad.buttons[0]?.pressed ?? false;
-            state.drawHeld    = state.drawHeld || padDrawDown;
-            state.drawRelease = state.drawRelease || (!padDrawDown && this.wasDrawHeld);
+            nonTouchDrawHeld = nonTouchDrawHeld || padDrawDown;
+            state.drawHeld   = state.drawHeld || padDrawDown;
 
             // Right stick aim (overrides mouse aim when active)
             const rsX = pad.rightStick.x;
@@ -265,6 +274,15 @@ export class InputManager {
             this.touchInput.poll(state);
         }
 
+        // Reconcile bow draw & release across keyboard/mouse, gamepad, and touch
+        // so touch hold never leaks a false drawRelease frame and deadzone cancel stays cancelled.
+        state.drawHeld = state.drawHeld || nonTouchDrawHeld;
+        if (state.drawHeld) {
+            state.drawRelease = false;
+        } else if (this.wasNonTouchDrawHeld && !nonTouchDrawHeld) {
+            state.drawRelease = true;
+        }
+
         // Track last movement direction for aim fallback
         if (state.moveX !== 0 || state.moveY !== 0) {
             this.lastMoveX = state.moveX;
@@ -277,8 +295,8 @@ export class InputManager {
             state.aimY = this.lastMoveY;
         }
 
-        // Persist draw state for release-edge detection next frame
-        this.wasDrawHeld = state.drawHeld;
+        // Persist non-touch draw state for release-edge detection next frame
+        this.wasNonTouchDrawHeld = nonTouchDrawHeld;
 
         if (currentFrame !== undefined && currentFrame >= 0) {
             this.lastPolledFrame = currentFrame;
