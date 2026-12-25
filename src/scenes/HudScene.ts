@@ -6,7 +6,10 @@ import { GameConfig } from '../config/GameConfig';
 import { TelemetryBuffer } from '../core/TelemetryBuffer';
 import { Minimap } from '../ui/Minimap';
 import { GameSettingsData, loadGameSettings, saveGameSettings } from '../core/GameSettings';
-import { TouchOverlaySnapshot } from '../core/TouchInput';
+import { TouchOverlaySnapshot, isCompactPortraitViewport } from '../core/TouchInput';
+import { TutorialStateSnapshot } from '../systems/TutorialSystem';
+import { ChargeReticle } from '../ui/ChargeReticle';
+import { HostManager } from '../core/HostManager';
 
 export type HudToastPayload = string | { message: string; durationMs?: number };
 
@@ -47,6 +50,12 @@ export class HudScene extends Phaser.Scene {
     private debugText?: Phaser.GameObjects.Text;
     private touchOverlayGraphics?: Phaser.GameObjects.Graphics;
     private touchButtonLabels: Phaser.GameObjects.Text[] = [];
+    private tutorialBg?: Phaser.GameObjects.Graphics;
+    private tutorialText?: Phaser.GameObjects.Text;
+    private tutorialState: TutorialStateSnapshot | null = null;
+    private portraitTipText?: Phaser.GameObjects.Text;
+    private portraitTipDismissed: boolean = false;
+    private isCompactPortrait: boolean = false;
 
     private toastTimer?: Phaser.Time.TimerEvent;
     private activeInteractPrompt: string = '';
@@ -64,6 +73,7 @@ export class HudScene extends Phaser.Scene {
     private ambienceValText?: Phaser.GameObjects.Text;
     private shakeToggleText?: Phaser.GameObjects.Text;
     private aimSnapToggleText?: Phaser.GameObjects.Text;
+    private tutorialToggleText?: Phaser.GameObjects.Text;
 
     private onInteractPromptHandler?: (prompt: string) => void;
     private onHudToastHandler?: (payload: HudToastPayload) => void;
@@ -73,6 +83,8 @@ export class HudScene extends Phaser.Scene {
     private onBlightNightStartedHandler?: () => void;
     private onBlightNightEndedHandler?: () => void;
     private onWatchClosedHandler?: () => void;
+    private onTutorialUpdatedHandler?: (state: TutorialStateSnapshot) => void;
+    private onEscKeyHandler?: () => void;
 
     constructor() {
         super('HudScene');
@@ -91,7 +103,13 @@ export class HudScene extends Phaser.Scene {
         this.activeInteractPrompt = '';
         this.lastScarfKey = '';
         this.lastTrapKey = '';
+        this.tutorialState = null;
+        this.portraitTipDismissed = false;
+        this.isCompactPortrait = isCompactPortraitViewport() || isCompactPortraitViewport(width, height);
         this.currentSettings = loadGameSettings(this.registry);
+
+        const compactScale = this.isCompactPortrait ? GameConfig.ui.hudCompactScale : 1;
+        const px = (n: number) => Math.round(n * compactScale);
 
         // Top-Left Weathered-Brass & Dark-Glass Tactical Status Card
         const topLeftBg = this.add.graphics?.();
@@ -99,16 +117,16 @@ export class HudScene extends Phaser.Scene {
             topLeftBg.setDepth?.(1);
             topLeftBg.setScrollFactor?.(0);
             topLeftBg.fillStyle(GameConfig.ui.darkGlass, 0.88);
-            topLeftBg.fillRect(12, 12, 368, 96);
+            topLeftBg.fillRect(12, 12, px(368), px(96));
             topLeftBg.lineStyle?.(2, GameConfig.ui.brassLight, 0.95);
-            topLeftBg.strokeRect?.(12, 12, 368, 96);
+            topLeftBg.strokeRect?.(12, 12, px(368), px(96));
             topLeftBg.lineStyle?.(1, GameConfig.ui.brassDark, 0.75);
-            topLeftBg.strokeRect?.(15, 15, 362, 90);
+            topLeftBg.strokeRect?.(15, 15, px(368) - 6, px(96) - 6);
         }
 
         this.scarfText = this.add.text(20, 18, 'SCARF: 100 / 100', {
             fontFamily: GameConfig.ui.fontFamily,
-            fontSize: '15px',
+            fontSize: `${px(15)}px`,
             color: '#e2d7c5'
         }).setDepth(3);
 
@@ -117,24 +135,24 @@ export class HudScene extends Phaser.Scene {
         this.scarfBarGraphics?.setScrollFactor?.(0);
         this.drawScarfBar(100, 100);
 
-        this.arrowText = this.add.text(20, 44, 'ARROW: WHITE-ROOT DAMAGE [Q]', {
+        this.arrowText = this.add.text(20, 12 + px(32), 'ARROW: WHITE-ROOT DAMAGE [Q]', {
             fontFamily: GameConfig.ui.fontFamily,
-            fontSize: '13px',
+            fontSize: `${px(13)}px`,
             color: '#93b589',
             backgroundColor: '#1b1626cc',
             padding: { x: 6, y: 3 }
         }).setDepth(3);
 
-        this.trapHeaderText = this.add.text(20, 74, 'TRAPS [T]:', {
+        this.trapHeaderText = this.add.text(20, 12 + px(62), 'TRAPS [T]:', {
             fontFamily: GameConfig.ui.fontFamily,
-            fontSize: '12px',
+            fontSize: `${px(12)}px`,
             color: '#d9ccb8'
         }).setDepth(3);
 
         // Kept synced for HudScene/TrapSystem contract while 3-slot brass pills render visually
-        this.trapText = this.add.text(20, 74, 'TRAPS [T]: [1:VINE(3)] 2:GLASS(3) 3:NOISE(3)', {
+        this.trapText = this.add.text(20, 12 + px(62), 'TRAPS [T]: [1:VINE(3)] 2:GLASS(3) 3:NOISE(3)', {
             fontFamily: GameConfig.ui.fontFamily,
-            fontSize: '12px',
+            fontSize: `${px(12)}px`,
             color: '#d9ccb8'
         }).setDepth(3).setVisible(false);
 
@@ -144,10 +162,10 @@ export class HudScene extends Phaser.Scene {
 
         const pillDefaults = ['1:VINE(3)', '2:GLASS(3)', '3:NOISE(3)'];
         pillDefaults.forEach((label, idx) => {
-            const px = 98 + idx * 92;
-            const pill = this.add.text(px, 73, label, {
+            const pillX = 12 + px(86 + idx * 92);
+            const pill = this.add.text(pillX, 12 + px(61), label, {
                 fontFamily: GameConfig.ui.fontFamily,
-                fontSize: '12px',
+                fontSize: `${px(12)}px`,
                 color: idx === 0 ? '#fff2d6' : '#9c8f7d'
             }).setDepth(3);
             this.trapPillTexts.push(pill);
@@ -155,18 +173,18 @@ export class HudScene extends Phaser.Scene {
         this.drawTrapPills('vineSnare');
 
         // D15: Telegraphed Echo-Mind Adaptive Resistance Chip
-        this.echoMindText = this.add.text(20, 114, '', {
+        this.echoMindText = this.add.text(20, 12 + px(102), '', {
             fontFamily: GameConfig.ui.fontFamily,
-            fontSize: '12px',
+            fontSize: `${px(12)}px`,
             color: '#e08cff',
             backgroundColor: '#1d1029dd',
             padding: { x: 8, y: 4 }
         }).setDepth(5).setVisible(false);
 
         // D11: Sparky 300px Tracking Proximity Indicator
-        this.trackingPulseText = this.add.text(20, 140, '', {
+        this.trackingPulseText = this.add.text(20, 12 + px(128), '', {
             fontFamily: GameConfig.ui.fontFamily,
-            fontSize: '12px',
+            fontSize: `${px(12)}px`,
             color: '#3fb6b0',
             backgroundColor: '#101d22dd',
             padding: { x: 8, y: 4 }
@@ -175,34 +193,36 @@ export class HudScene extends Phaser.Scene {
         // D13: Dusk Threat / Blight Night Countdown Banner
         this.duskThreatText = this.add.text(width / 2, 10, '', {
             fontFamily: GameConfig.ui.fontFamily,
-            fontSize: '13px',
+            fontSize: `${px(13)}px`,
             color: '#ff9a3c',
             backgroundColor: '#1c1020e6',
             padding: { x: 10, y: 4 }
         }).setOrigin(0.5, 0).setDepth(28).setVisible(false);
 
         // Top-Right Weathered-Brass Card: Economy, Sparky Readiness, Minimap
+        const cardW = px(240);
+        const cardH = px(190);
         const topRightBg = this.add.graphics?.();
         if (topRightBg) {
             topRightBg.setDepth?.(1);
             topRightBg.setScrollFactor?.(0);
             topRightBg.fillStyle(GameConfig.ui.darkGlass, 0.88);
-            topRightBg.fillRect(width - 252, 12, 240, 190);
+            topRightBg.fillRect(width - cardW - 12, 12, cardW, cardH);
             topRightBg.lineStyle?.(2, GameConfig.ui.brassLight, 0.95);
-            topRightBg.strokeRect?.(width - 252, 12, 240, 190);
+            topRightBg.strokeRect?.(width - cardW - 12, 12, cardW, cardH);
             topRightBg.lineStyle?.(1, GameConfig.ui.brassDark, 0.75);
-            topRightBg.strokeRect?.(width - 249, 15, 234, 184);
+            topRightBg.strokeRect?.(width - cardW - 9, 15, cardW - 6, cardH - 6);
         }
 
         this.threadText = this.add.text(width - 20, 18, 'THREADS: 0', {
             fontFamily: GameConfig.ui.fontFamily,
-            fontSize: '15px',
+            fontSize: `${px(15)}px`,
             color: '#f2c14e'
         }).setOrigin(1, 0).setDepth(3);
 
-        this.sparkyText = this.add.text(width - 42, 48, 'SPARKY: READY', {
+        this.sparkyText = this.add.text(width - 12 - px(30), 12 + px(36), 'SPARKY: READY', {
             fontFamily: GameConfig.ui.fontFamily,
-            fontSize: '13px',
+            fontSize: `${px(13)}px`,
             color: '#ffdd66'
         }).setOrigin(1, 0).setDepth(3);
 
@@ -215,16 +235,17 @@ export class HudScene extends Phaser.Scene {
         if (worldState) {
             const minimapSize = GameConfig.ui.minimapSize;
             const pad = GameConfig.ui.minimapPadding;
-            const minimapX = width - pad - minimapSize / 2 - 2;
-            const minimapY = 92 + minimapSize / 2 + 2;
+            const minimapX = width - pad * compactScale - (minimapSize * compactScale) / 2 - 2;
+            const minimapY = 12 + px(80) + (minimapSize * compactScale) / 2 + 2;
             this.minimap = new Minimap(this, minimapX, minimapY, worldState);
+            this.minimap.setScale?.(compactScale);
             this.minimap.setDepth(10);
         }
 
         // Settings / Pause button neatly below top-right card
-        this.settingsButton = this.add.text(width - 14, 210, '[SETTINGS / ESC]', {
+        this.settingsButton = this.add.text(width - 14, 12 + cardH + 8, '[SETTINGS / ESC]', {
             fontFamily: GameConfig.ui.fontFamily,
-            fontSize: '12px',
+            fontSize: `${px(12)}px`,
             color: '#e5bc73',
             backgroundColor: '#1a1424ee',
             padding: { x: 8, y: 4 }
@@ -234,10 +255,24 @@ export class HudScene extends Phaser.Scene {
         this.settingsButton.on?.('pointerover', () => this.settingsButton?.setColor('#ffffff'));
         this.settingsButton.on?.('pointerout', () => this.settingsButton?.setColor('#e5bc73'));
 
+        // Portrait orientation dismissible brass tip (positioned below top-left card bottom edge at y=148)
+        this.portraitTipText = this.add.text(width / 2, 148, 'Rotate device for wider view  [✕]', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: `${px(12)}px`,
+            color: '#f2d9a2',
+            backgroundColor: '#1c1528ee',
+            padding: { x: 12, y: 5 }
+        })
+            .setOrigin(0.5, 0)
+            .setDepth(29)
+            .setVisible(this.isCompactPortrait);
+        this.portraitTipText.setInteractive?.({ useHandCursor: true });
+        this.portraitTipText.on?.('pointerup', () => this.dismissPortraitTip());
+
         // Top Center: Timed Lore / Status Toast Banner spaced cleanly below duskThreatText (y = 44)
         this.toastText = this.add.text(width / 2, GameConfig.ui.toastY, '', {
             fontFamily: GameConfig.ui.fontFamily,
-            fontSize: '15px',
+            fontSize: `${px(15)}px`,
             color: '#f3e5c8',
             backgroundColor: '#1b1426e6',
             padding: { x: 14, y: 6 }
@@ -246,10 +281,27 @@ export class HudScene extends Phaser.Scene {
             .setDepth(30)
             .setVisible(false);
 
+        // Mid-Bottom Brass Tutorial Hint Pill (above interact prompt, clear of top cards & Watch/Settings)
+        this.tutorialBg = this.add.graphics?.();
+        this.tutorialBg?.setDepth?.(23);
+        this.tutorialBg?.setScrollFactor?.(0);
+        this.tutorialBg?.setVisible?.(false);
+
+        this.tutorialText = this.add.text(width / 2, height - GameConfig.ui.tutorialBannerYOffset, '', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: `${px(14)}px`,
+            color: '#f2d9a2',
+            align: 'center',
+            wordWrap: { width: Math.min(580, width - 48) }
+        })
+            .setOrigin(0.5)
+            .setDepth(24)
+            .setVisible(false);
+
         // Bottom Center: Persistent Contextual Interaction Prompt
         this.promptText = this.add.text(width / 2, height - 70, '', {
             fontFamily: GameConfig.ui.fontFamily,
-            fontSize: '18px',
+            fontSize: `${px(18)}px`,
             color: '#ffffaa',
             backgroundColor: '#231d30ee',
             padding: { x: 16, y: 8 }
@@ -278,13 +330,14 @@ export class HudScene extends Phaser.Scene {
         this.buildSettingsModal(width, height);
 
         // ESC toggles Pause/Settings when Watch is not open
-        this.input?.keyboard?.on?.('keydown-ESC', () => {
+        this.onEscKeyHandler = () => {
             const watchOpen = Boolean(this.scene?.isActive?.('WeaversWatch'));
             const endingOpen = Boolean(this.scene?.isActive?.('EndingScene'));
             if (watchOpen || endingOpen) return;
             if (Date.now() - this.lastWatchClosedAt < 100) return;
             this.toggleSettingsModal();
-        });
+        };
+        this.input?.keyboard?.on?.('keydown-ESC', this.onEscKeyHandler);
 
         // Global event listeners
         this.onInteractPromptHandler = (prompt: string) => {
@@ -348,6 +401,10 @@ export class HudScene extends Phaser.Scene {
         this.onWatchClosedHandler = () => {
             this.lastWatchClosedAt = Date.now();
         };
+        this.onTutorialUpdatedHandler = (state: TutorialStateSnapshot) => {
+            this.tutorialState = state;
+            this.refreshTutorialBanner();
+        };
 
         this.game.events.on(Events.HUD_INTERACT_PROMPT, this.onInteractPromptHandler);
         this.game.events.on(Events.HUD_PROMPT, this.onHudToastHandler);
@@ -357,6 +414,13 @@ export class HudScene extends Phaser.Scene {
         this.game.events.on(Events.BLIGHT_NIGHT_STARTED, this.onBlightNightStartedHandler);
         this.game.events.on(Events.BLIGHT_NIGHT_ENDED, this.onBlightNightEndedHandler);
         this.game.events.on(Events.WATCH_CLOSED, this.onWatchClosedHandler);
+        this.game.events.on(Events.TUTORIAL_UPDATED, this.onTutorialUpdatedHandler);
+
+        const initialMain = this.scene?.get?.('MainScene') as any;
+        if (initialMain?.getTutorialState) {
+            this.tutorialState = initialMain.getTutorialState();
+            this.refreshTutorialBanner();
+        }
 
         this.events?.on?.('shutdown', () => {
             if (this.onInteractPromptHandler) this.game?.events?.off?.(Events.HUD_INTERACT_PROMPT, this.onInteractPromptHandler);
@@ -367,21 +431,31 @@ export class HudScene extends Phaser.Scene {
             if (this.onBlightNightStartedHandler) this.game?.events?.off?.(Events.BLIGHT_NIGHT_STARTED, this.onBlightNightStartedHandler);
             if (this.onBlightNightEndedHandler) this.game?.events?.off?.(Events.BLIGHT_NIGHT_ENDED, this.onBlightNightEndedHandler);
             if (this.onWatchClosedHandler) this.game?.events?.off?.(Events.WATCH_CLOSED, this.onWatchClosedHandler);
+            if (this.onTutorialUpdatedHandler) this.game?.events?.off?.(Events.TUTORIAL_UPDATED, this.onTutorialUpdatedHandler);
+            if (this.onEscKeyHandler) this.input?.keyboard?.off?.('keydown-ESC', this.onEscKeyHandler);
             this.toastTimer?.remove?.(false);
             this.toastTimer = undefined;
+            this.touchButtonLabels = [];
+            this.trapPillTexts = [];
+            this.settingsModalObjects = [];
+            this.minimap = undefined;
+            this.tutorialBg = undefined;
+            this.tutorialText = undefined;
+            this.portraitTipText = undefined;
         });
     }
 
     private drawScarfBar(hp: number, maxHp: number): void {
         if (!this.scarfBarGraphics) return;
-        const key = `${hp}/${maxHp}`;
+        const key = `${hp}/${maxHp}/${this.isCompactPortrait ? 1 : 0}`;
         if (key === this.lastScarfKey) return;
         this.lastScarfKey = key;
 
-        const barX = 186;
-        const barY = 20;
-        const barW = 182;
-        const barH = 12;
+        const scale = this.isCompactPortrait ? GameConfig.ui.hudCompactScale : 1;
+        const barX = 12 + Math.round(174 * scale);
+        const barY = 12 + Math.round(8 * scale);
+        const barW = Math.round(182 * scale);
+        const barH = Math.round(12 * scale);
         const ratio = maxHp > 0 ? Math.max(0, Math.min(1, hp / maxHp)) : 0;
         const fillColor = ratio >= GameConfig.ui.scarfLowThreshold
             ? GameConfig.ui.scarfHealthyColor
@@ -399,28 +473,34 @@ export class HudScene extends Phaser.Scene {
     private drawTrapPills(selected: string): void {
         if (!this.trapPillGraphics) return;
         this.trapPillGraphics.clear();
+        const scale = this.isCompactPortrait ? GameConfig.ui.hudCompactScale : 1;
         const slots = ['vineSnare', 'glassSpikes', 'noisemaker'];
         slots.forEach((slot, idx) => {
-            const px = 94 + idx * 92;
-            const py = 70;
+            const px = 12 + Math.round((82 + idx * 92) * scale);
+            const py = 12 + Math.round(58 * scale);
+            const pw = Math.round(88 * scale);
+            const ph = Math.round(22 * scale);
             const isSel = selected === slot;
             this.trapPillGraphics!.fillStyle(isSel ? 0x2d2118 : 0x171322, 0.95);
-            this.trapPillGraphics!.fillRect(px, py, 88, 22);
+            this.trapPillGraphics!.fillRect(px, py, pw, ph);
             this.trapPillGraphics!.lineStyle?.(isSel ? 2 : 1, isSel ? GameConfig.ui.brassLight : GameConfig.ui.brassDark, 1);
-            this.trapPillGraphics!.strokeRect?.(px, py, 88, 22);
+            this.trapPillGraphics!.strokeRect?.(px, py, pw, ph);
         });
     }
 
     private drawSparkyBadge(ready: boolean): void {
         if (!this.sparkyRingGraphics) return;
         const width = this.cameras?.main?.width ?? 1280;
-        const cx = width - 26;
-        const cy = 56;
+        const scale = this.isCompactPortrait ? GameConfig.ui.hudCompactScale : 1;
+        const cx = width - 12 - Math.round(14 * scale);
+        const cy = 12 + Math.round(44 * scale);
+        const innerR = Math.round(7 * scale);
+        const outerR = Math.round(9 * scale);
         this.sparkyRingGraphics.clear();
         this.sparkyRingGraphics.fillStyle(ready ? 0x3fb6b0 : 0x3a3245, 0.9);
-        this.sparkyRingGraphics.fillCircle?.(cx, cy, 7);
+        this.sparkyRingGraphics.fillCircle?.(cx, cy, innerR);
         this.sparkyRingGraphics.lineStyle?.(2, ready ? 0xffdd66 : GameConfig.ui.brassDark, 1);
-        this.sparkyRingGraphics.strokeCircle?.(cx, cy, 9);
+        this.sparkyRingGraphics.strokeCircle?.(cx, cy, outerR);
     }
 
     // ─── Pause / Settings Modal ───────────────────────────────────────────────
@@ -429,8 +509,8 @@ export class HudScene extends Phaser.Scene {
         this.settingsModalObjects = [];
         const cx = width / 2;
         const cy = height / 2;
-        const modalW = 560;
-        const modalH = 440;
+        const modalW = 580;
+        const modalH = 480;
         const left = cx - modalW / 2;
         const top = cy - modalH / 2;
 
@@ -526,14 +606,14 @@ export class HudScene extends Phaser.Scene {
         this.aimSnapToggleText.setInteractive?.({ useHandCursor: true });
         this.aimSnapToggleText.on?.('pointerup', () => this.toggleSettingFlag('mobileAimSnap'));
 
-        const controlsHeader = this.add.text(left + 32, top + 250, 'EXPEDITION CONTROLS', {
+        const controlsHeader = this.add.text(left + 32, top + 286, 'EXPEDITION CONTROLS', {
             fontFamily: GameConfig.ui.fontFamily,
             fontSize: '13px',
             color: '#e5bc73',
             fontStyle: 'bold'
         }).setDepth(50);
 
-        const controlsBody = this.add.text(left + 32, top + 272, [
+        const controlsBody = this.add.text(left + 32, top + 308, [
             '• Move: WASD | Aim/Bow: Mouse/F | Dodge: Space | Interact: E',
             '• Arrows: Q / Wheel | Watch: TAB | Traps: 1/2/3 + T',
             '• Hollow Haven Build: Z Wall, X Sentry, C Spikes, V Pit, B Repair'
@@ -544,7 +624,22 @@ export class HudScene extends Phaser.Scene {
             lineSpacing: 6
         }).setDepth(50);
 
-        const resumeBtn = this.add.text(cx, top + modalH - 36, '[ RESUME EXPEDITION (ESC) ]', {
+        const tutorialLbl = this.add.text(left + 32, top + 244, 'Onboarding Hints', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '14px',
+            color: '#d9ccb8'
+        }).setDepth(50);
+        this.tutorialToggleText = this.add.text(left + 250, top + 242, this.getTutorialToggleLabel(), {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '14px',
+            color: '#e5bc73',
+            backgroundColor: '#231a16',
+            padding: { x: 10, y: 2 }
+        }).setDepth(50);
+        this.tutorialToggleText.setInteractive?.({ useHandCursor: true });
+        this.tutorialToggleText.on?.('pointerup', () => this.toggleTutorialSetting());
+
+        const resumeBtn = this.add.text(cx - 122, top + modalH - 36, '[ RESUME (ESC) ]', {
             fontFamily: GameConfig.ui.fontFamily,
             fontSize: '15px',
             color: '#fff2d6',
@@ -554,14 +649,27 @@ export class HudScene extends Phaser.Scene {
         resumeBtn.setInteractive?.({ useHandCursor: true });
         resumeBtn.on?.('pointerup', () => this.closeSettingsModal());
 
+        const saveQuitBtn = this.add.text(cx + 124, top + modalH - 36, '[ SAVE & QUIT TO TITLE ]', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '15px',
+            color: '#ffd38a',
+            backgroundColor: '#331d22',
+            padding: { x: 16, y: 7 }
+        }).setOrigin(0.5).setDepth(50);
+        saveQuitBtn.setInteractive?.({ useHandCursor: true });
+        saveQuitBtn.on?.('pointerup', () => this.saveAndQuitToTitle());
+
         this.settingsModalObjects.push(
             shakeLbl,
             this.shakeToggleText,
             snapLbl,
             this.aimSnapToggleText,
+            tutorialLbl,
+            this.tutorialToggleText,
             controlsHeader,
             controlsBody,
-            resumeBtn
+            resumeBtn,
+            saveQuitBtn
         );
 
         this.setSettingsModalVisible(false);
@@ -592,6 +700,56 @@ export class HudScene extends Phaser.Scene {
         return this.currentSettings;
     }
 
+    private getTutorialToggleLabel(): string {
+        const worldState: WorldState | undefined = this.registry?.get?.('worldState');
+        const prog = worldState?.getTutorialProgress?.();
+        const isSkippedOrDone = Boolean(prog?.skipped || prog?.completed || !this.currentSettings.showTutorial);
+        return isSkippedOrDone ? '[ RESTART TUTORIAL ]' : '[ SKIP TUTORIAL ]';
+    }
+
+    public toggleTutorialSetting(): void {
+        const worldState: WorldState | undefined = this.registry?.get?.('worldState');
+        const prog = worldState?.getTutorialProgress?.();
+        const isSkippedOrDone = Boolean(prog?.skipped || prog?.completed || !this.currentSettings.showTutorial);
+
+        if (isSkippedOrDone) {
+            this.currentSettings = saveGameSettings({ showTutorial: true }, this.registry);
+            worldState?.setTutorialProgress?.({ currentStep: 0, completed: false, skipped: false });
+            this.game?.events?.emit?.(Events.TUTORIAL_RESTART);
+        } else {
+            this.currentSettings = saveGameSettings({ showTutorial: false }, this.registry);
+            worldState?.setTutorialProgress?.({ skipped: true });
+            this.game?.events?.emit?.(Events.TUTORIAL_SKIP);
+        }
+
+        this.refreshSettingsModalTexts();
+        this.game?.events?.emit?.(Events.SETTINGS_CHANGED, this.currentSettings);
+    }
+
+    public saveAndQuitToTitle(): void {
+        const mainScene: any = this.scene?.get?.('MainScene');
+        mainScene?.syncProfileToWorldState?.();
+
+        const hostManager: HostManager | undefined = this.registry?.get?.('hostManager');
+        hostManager?.saveState?.();
+
+        this.settingsOpen = false;
+        this.pausedGameplaySceneKey = null;
+        this.registry?.set?.('settingsOpen', false);
+        this.setSettingsModalVisible(false);
+        ChargeReticle.restoreCanvasCursor(this.game);
+
+        if (this.scene?.isActive?.('WeaversWatch') || this.scene?.isPaused?.('WeaversWatch')) {
+            this.scene.stop('WeaversWatch');
+        }
+        if (this.scene?.isActive?.('DungeonScene') || this.scene?.isPaused?.('DungeonScene')) {
+            this.scene.stop('DungeonScene');
+        }
+        this.scene?.stop?.('MainScene');
+        this.scene?.stop?.('HudScene');
+        this.scene?.start?.('TitleScene');
+    }
+
     private refreshSettingsModalTexts(): void {
         this.masterValText?.setText(`${Math.round(this.currentSettings.masterVolume * 100)}%`);
         this.sfxValText?.setText(`${Math.round(this.currentSettings.sfxVolume * 100)}%`);
@@ -600,6 +758,7 @@ export class HudScene extends Phaser.Scene {
         this.shakeToggleText?.setColor(this.currentSettings.screenShake ? '#66ffaa' : '#ff8888');
         this.aimSnapToggleText?.setText(this.formatBoolBadge(this.currentSettings.mobileAimSnap));
         this.aimSnapToggleText?.setColor(this.currentSettings.mobileAimSnap ? '#66ffaa' : '#ff8888');
+        this.tutorialToggleText?.setText(this.getTutorialToggleLabel());
     }
 
     public isSettingsOpen(): boolean {
@@ -617,7 +776,9 @@ export class HudScene extends Phaser.Scene {
         this.refreshSettingsModalTexts();
         this.setSettingsModalVisible(true);
         this.promptText?.setVisible(false);
+        this.refreshTutorialBanner();
         this.registry?.set?.('settingsOpen', true);
+        ChargeReticle.restoreCanvasCursor(this.game);
 
         const dungeonActive = Boolean(this.scene?.isActive?.('DungeonScene'));
         const mainActive = Boolean(this.scene?.isActive?.('MainScene'));
@@ -643,6 +804,7 @@ export class HudScene extends Phaser.Scene {
             this.promptText?.setText(this.activeInteractPrompt);
             this.promptText?.setVisible(true);
         }
+        this.refreshTutorialBanner();
         this.game?.events?.emit?.(Events.SETTINGS_MODAL_TOGGLED, false);
     }
 
@@ -723,19 +885,24 @@ export class HudScene extends Phaser.Scene {
         }
 
         // Left & right joystick visualization
+        const stickRadius = snapshot.stickMaxRadius || GameConfig.touch.stickMaxRadiusPx;
+        const aimDeadzone = snapshot.aimDeadzone || GameConfig.touch.aimDeadzonePx;
+        const knobRadius = snapshot.compactPortrait ? 22 : 16;
+        const labelFontSize = snapshot.compactPortrait ? '16px' : '11px';
+
         if (snapshot.leftStick.active) {
             this.touchOverlayGraphics.lineStyle?.(2, GameConfig.ui.brassLight, 0.7);
-            this.touchOverlayGraphics.strokeCircle?.(snapshot.leftStick.originX, snapshot.leftStick.originY, GameConfig.touch.stickMaxRadiusPx);
+            this.touchOverlayGraphics.strokeCircle?.(snapshot.leftStick.originX, snapshot.leftStick.originY, stickRadius);
             this.touchOverlayGraphics.fillStyle(0xe5bc73, 0.55);
-            this.touchOverlayGraphics.fillCircle?.(snapshot.leftStick.currentX, snapshot.leftStick.currentY, 16);
+            this.touchOverlayGraphics.fillCircle?.(snapshot.leftStick.currentX, snapshot.leftStick.currentY, knobRadius);
         }
         if (snapshot.rightStick.active) {
             this.touchOverlayGraphics.lineStyle?.(2, snapshot.rightStick.outsideDeadzone ? 0x3fb6b0 : GameConfig.ui.brassDark, 0.75);
-            this.touchOverlayGraphics.strokeCircle?.(snapshot.rightStick.originX, snapshot.rightStick.originY, GameConfig.touch.stickMaxRadiusPx);
+            this.touchOverlayGraphics.strokeCircle?.(snapshot.rightStick.originX, snapshot.rightStick.originY, stickRadius);
             this.touchOverlayGraphics.lineStyle?.(1, 0xff8888, 0.55);
-            this.touchOverlayGraphics.strokeCircle?.(snapshot.rightStick.originX, snapshot.rightStick.originY, GameConfig.touch.aimDeadzonePx);
+            this.touchOverlayGraphics.strokeCircle?.(snapshot.rightStick.originX, snapshot.rightStick.originY, aimDeadzone);
             this.touchOverlayGraphics.fillStyle(snapshot.rightStick.outsideDeadzone ? 0x3fb6b0 : 0x8a7d72, 0.6);
-            this.touchOverlayGraphics.fillCircle?.(snapshot.rightStick.currentX, snapshot.rightStick.currentY, 15);
+            this.touchOverlayGraphics.fillCircle?.(snapshot.rightStick.currentX, snapshot.rightStick.currentY, knobRadius - 1);
         }
 
         // Right-arc buttons
@@ -748,16 +915,62 @@ export class HudScene extends Phaser.Scene {
             if (!this.touchButtonLabels[idx]) {
                 const lbl = this.add.text(btn.x, btn.y, btn.label, {
                     fontFamily: GameConfig.ui.fontFamily,
-                    fontSize: '11px',
+                    fontSize: labelFontSize,
                     color: '#f2d9a2',
                     fontStyle: 'bold'
                 }).setOrigin(0.5).setDepth(19);
                 this.touchButtonLabels[idx] = lbl;
             } else {
                 this.touchButtonLabels[idx].setPosition(btn.x, btn.y);
+                this.touchButtonLabels[idx].setFontSize?.(labelFontSize);
                 this.touchButtonLabels[idx].setVisible(true);
             }
         });
+    }
+
+    public dismissPortraitTip(): void {
+        this.portraitTipDismissed = true;
+        this.portraitTipText?.setVisible(false);
+    }
+
+    public isPortraitTipVisible(): boolean {
+        return Boolean(this.portraitTipText && (this.portraitTipText as any).visible);
+    }
+
+    private refreshTutorialBanner(): void {
+        if (!this.tutorialText) return;
+        const watchOpen = Boolean(this.scene?.isActive?.('WeaversWatch'));
+        const inDungeon = Boolean(this.scene?.isActive?.('DungeonScene'));
+        const endingOpen = Boolean(this.scene?.isActive?.('EndingScene'));
+
+        if (!this.tutorialState?.active || watchOpen || this.settingsOpen || inDungeon || endingOpen) {
+            this.tutorialText.setVisible(false);
+            this.tutorialBg?.setVisible?.(false);
+            return;
+        }
+
+        const mainScene: any = this.scene?.get?.('MainScene');
+        const touchEnabled = Boolean(mainScene?.getTouchInput?.()?.isEnabled?.());
+        const text = touchEnabled ? this.tutorialState.touchText : this.tutorialState.desktopText;
+        this.tutorialText.setText(text);
+        this.tutorialText.setVisible(true);
+
+        if (this.tutorialBg) {
+            const width = this.cameras?.main?.width ?? 1280;
+            const height = this.cameras?.main?.height ?? 720;
+            const textW = (this.tutorialText as any).width ?? Math.min(540, text.length * 8);
+            const textH = (this.tutorialText as any).height ?? 24;
+            const pillW = Math.min(width - 32, Math.max(240, textW + 28));
+            const pillH = Math.max(30, textH + 12);
+            const cx = width / 2;
+            const cy = height - GameConfig.ui.tutorialBannerYOffset;
+            this.tutorialBg.clear();
+            this.tutorialBg.fillStyle(GameConfig.ui.darkGlass, 0.9);
+            this.tutorialBg.fillRect(cx - pillW / 2, cy - pillH / 2, pillW, pillH);
+            this.tutorialBg.lineStyle?.(2, GameConfig.ui.brassLight, 0.95);
+            this.tutorialBg.strokeRect?.(cx - pillW / 2, cy - pillH / 2, pillW, pillH);
+            this.tutorialBg.setVisible?.(true);
+        }
     }
 
     public update(): void {
@@ -792,6 +1005,24 @@ export class HudScene extends Phaser.Scene {
         if (this.promptText) {
             const shouldShowPrompt = Boolean(this.activeInteractPrompt) && !watchOpen && !this.settingsOpen;
             this.promptText.setVisible(shouldShowPrompt);
+        }
+
+        // Sync tutorial banner & portrait rotate tip visibility
+        if (!this.tutorialState && mainScene?.getTutorialState) {
+            this.tutorialState = mainScene.getTutorialState();
+        }
+        this.refreshTutorialBanner();
+
+        const camW = this.cameras?.main?.width ?? 1280;
+        const camH = this.cameras?.main?.height ?? 720;
+        const portraitNow = isCompactPortraitViewport() || isCompactPortraitViewport(camW, camH);
+        if (this.portraitTipText) {
+            const endingOpen = Boolean(this.scene?.isActive?.('EndingScene'));
+            const showTip = portraitNow && !this.portraitTipDismissed && !watchOpen && !this.settingsOpen && !endingOpen;
+            if (showTip) {
+                this.portraitTipText.setPosition?.(this.portraitTipText.x, 148);
+            }
+            this.portraitTipText.setVisible(showTip);
         }
 
         const profile = worldState.getPlayerProfile();

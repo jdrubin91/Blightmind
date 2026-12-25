@@ -230,6 +230,7 @@ export class TerritorySystem {
         this.emitGameEvent(Events.HUD_PROMPT, 'Heart-Beacon anchored.');
         this.onGridChanged?.();
         this.emitGameEvent(Events.TERRITORY_UPDATED);
+        this.emitGameEvent(Events.BEACON_PLACED, { r, c });
         console.log(`[TerritorySystem] Heart-Beacon deployed at [${r}:${c}].`);
         return true;
     }

@@ -18,6 +18,7 @@ import { TrapSystem } from '../systems/TrapSystem';
 import { TrapType } from '../traps/TrapInventory';
 import { DungeonGenerator, DungeonLayout, DungeonTileType, DungeonRoom } from '../dungeons/DungeonGenerator';
 import { StrainHeartBoss } from '../entities/StrainHeartBoss';
+import { ChargeReticle } from '../ui/ChargeReticle';
 import { Events } from '../config/Events';
 import { InputState, Owner } from '../types';
 import { triggerCameraShake } from '../utils/GameFeel';
@@ -88,6 +89,7 @@ export class DungeonScene extends Phaser.Scene {
     private restShrineUsed: boolean = false;
     private corruptedHeartStoneHp: number = 10;
     private corruptedHeartStoneSprite: Phaser.GameObjects.Sprite | null = null;
+    private chargeReticle?: ChargeReticle;
 
     constructor() {
         super('DungeonScene');
@@ -212,6 +214,9 @@ export class DungeonScene extends Phaser.Scene {
 
         // 6. Darkness & Lighting Layer (6.2)
         this.setupDarknessLayer();
+
+        // 6b. Bow Charge Reticle (above darkness layer)
+        this.chargeReticle = new ChargeReticle(this, 45);
 
         // 7. Ensure HudScene overlay always renders above DungeonScene darkness
         if (typeof this.scene?.bringToTop === 'function') {
@@ -424,12 +429,16 @@ export class DungeonScene extends Phaser.Scene {
                 this.fogSprite = null;
             }
             this.activeStrainHeart?.onEncounterExit();
+            this.chargeReticle?.destroy();
+            this.chargeReticle = undefined;
             this.trapSystem?.destroy();
             this.inputManager?.destroy?.();
             this.bossInstance = null;
             this.roomEnemies.clear();
             this.startedRoomIds.clear();
             this.clearedRoomIds.clear();
+            this.doorEntities = [];
+            this.plateEntities = [];
             this.activeRoomId = null;
         });
     }
@@ -442,6 +451,20 @@ export class DungeonScene extends Phaser.Scene {
         this.trapSystem?.update(time);
 
         this.player.update(input);
+        if (this.chargeReticle) {
+            const aim = this.player.getAimVector();
+            this.chargeReticle.update({
+                playerX: this.player.x,
+                playerY: this.player.y,
+                aimX: aim.x,
+                aimY: aim.y,
+                charge01: this.player.getBowCharge01(),
+                isDead: this.player.getIsDead(),
+                isTrackingArrow: this.player.getArrowType() === 'tracking',
+                touchInput: this.getTouchInput(),
+                nowMs: time
+            });
+        }
         this.spiderBot?.update(time, delta);
         this.combatSystem?.update(time, delta);
 
@@ -822,6 +845,7 @@ export class DungeonScene extends Phaser.Scene {
 
         // 4. Check if all 3 arteries purified -> EndingScene
         this.time.delayedCall(2200, () => {
+            this.chargeReticle?.hideAndRestoreCursor();
             if (allPurified) {
                 this.scene.stop('DungeonScene');
                 this.scene.start('EndingScene', { worldState: this.worldState });

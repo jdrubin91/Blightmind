@@ -16,9 +16,43 @@ export interface TouchButtonBounds {
 
 export interface TouchOverlaySnapshot {
     enabled: boolean;
+    compactPortrait: boolean;
+    stickMaxRadius: number;
+    aimDeadzone: number;
     leftStick: { active: boolean; originX: number; originY: number; currentX: number; currentY: number };
     rightStick: { active: boolean; outsideDeadzone: boolean; originX: number; originY: number; currentX: number; currentY: number };
     buttons: TouchButtonBounds[];
+}
+
+export interface TouchLayoutMetrics {
+    compactPortrait: boolean;
+    buttonScale: number;
+    stickScale: number;
+    buttonRadius: number;
+    stickMaxRadius: number;
+    moveDeadzone: number;
+    aimDeadzone: number;
+}
+
+export function isCompactPortraitViewport(
+    windowWidth: number = typeof window !== 'undefined' ? window.innerWidth : 1280,
+    windowHeight: number = typeof window !== 'undefined' ? window.innerHeight : 720
+): boolean {
+    return windowWidth > 0 && windowHeight > windowWidth && windowWidth < GameConfig.touch.compactViewportWidthPx;
+}
+
+export function getTouchLayoutMetrics(compactPortrait: boolean): TouchLayoutMetrics {
+    const buttonScale = compactPortrait ? GameConfig.touch.compactPortraitScale : 1;
+    const stickScale = compactPortrait ? GameConfig.touch.compactStickScale : 1;
+    return {
+        compactPortrait,
+        buttonScale,
+        stickScale,
+        buttonRadius: Math.round(GameConfig.touch.buttonRadiusPx * buttonScale),
+        stickMaxRadius: Math.round(GameConfig.touch.stickMaxRadiusPx * stickScale),
+        moveDeadzone: Math.round(GameConfig.touch.moveDeadzonePx * stickScale),
+        aimDeadzone: Math.round(GameConfig.touch.aimDeadzonePx * stickScale)
+    };
 }
 
 export function isTouchQueryActive(search: string = typeof window !== 'undefined' ? window.location.search : ''): boolean {
@@ -42,7 +76,19 @@ export function isTouchCapabilityDetected(
     return false;
 }
 
-export function getRightArcButtons(width: number, height: number): TouchButtonBounds[] {
+export function getRightArcButtons(width: number, height: number, compactPortrait: boolean = false): TouchButtonBounds[] {
+    if (compactPortrait) {
+        const r = Math.round(GameConfig.touch.buttonRadiusPx * GameConfig.touch.compactPortraitScale);
+        const anchorX = width - 130;
+        const anchorY = height - 130;
+        return [
+            { id: 'dodge', label: 'ROLL', x: anchorX - 130, y: anchorY + 46, radius: r },
+            { id: 'interact', label: 'USE', x: anchorX - 108, y: anchorY - 62, radius: r },
+            { id: 'trap', label: 'TRAP', x: anchorX - 16, y: anchorY - 128, radius: r },
+            { id: 'arrowToggle', label: 'ARW', x: anchorX + 66, y: anchorY - 168, radius: Math.max(r - 5, GameConfig.touch.buttonRadiusPx) }
+        ];
+    }
+
     const r = GameConfig.touch.buttonRadiusPx;
     const anchorX = width - 86;
     const anchorY = height - 92;
@@ -91,9 +137,25 @@ export class TouchInput {
 
     constructor(scene: Phaser.Scene, forceEnabled?: boolean) {
         this.scene = scene;
-        const width = this.getViewportWidth();
-        this.enabled = forceEnabled ?? isTouchCapabilityDetected(undefined, width);
+        const sceneWidth = this.getViewportWidth();
+        const winWidth = typeof window !== 'undefined' && typeof window.innerWidth === 'number'
+            ? window.innerWidth
+            : sceneWidth;
+        const effectiveWidth = Math.min(sceneWidth, winWidth);
+        this.enabled = forceEnabled ?? isTouchCapabilityDetected(undefined, effectiveWidth);
         this.setupTouchControls();
+    }
+
+    private isCompactPortrait(): boolean {
+        const scenePortrait = isCompactPortraitViewport(this.getViewportWidth(), this.getViewportHeight());
+        if (typeof window !== 'undefined' && typeof window.innerWidth === 'number' && typeof window.innerHeight === 'number') {
+            return scenePortrait || isCompactPortraitViewport(window.innerWidth, window.innerHeight);
+        }
+        return scenePortrait;
+    }
+
+    public getLayoutMetrics(): TouchLayoutMetrics {
+        return getTouchLayoutMetrics(this.isCompactPortrait());
     }
 
     private getViewportWidth(): number {
@@ -172,9 +234,10 @@ export class TouchInput {
         const id = pointer.id ?? 0;
         const width = this.getViewportWidth();
         const height = this.getViewportHeight();
+        const compactPortrait = this.isCompactPortrait();
 
         // Check right-arc buttons before claiming right stick
-        const buttons = getRightArcButtons(width, height);
+        const buttons = getRightArcButtons(width, height, compactPortrait);
         for (const btn of buttons) {
             if (Math.hypot(pointer.x - btn.x, pointer.y - btn.y) <= btn.radius + 6) {
                 this.triggerButtonAction(btn.id);
@@ -208,7 +271,8 @@ export class TouchInput {
             const dx = this.aimCurrent.x - this.aimOrigin.x;
             const dy = this.aimCurrent.y - this.aimOrigin.y;
             const len = Math.hypot(dx, dy);
-            if (len > GameConfig.touch.aimDeadzonePx) {
+            const metrics = this.getLayoutMetrics();
+            if (len > metrics.aimDeadzone) {
                 const snapped = this.computeAimVector(dx / len, dy / len);
                 this.lastAimX = snapped.x;
                 this.lastAimY = snapped.y;
@@ -227,11 +291,12 @@ export class TouchInput {
         }
 
         if (this.rightPointerId !== null && id === this.rightPointerId) {
+            const metrics = this.getLayoutMetrics();
             if (typeof pointer.x === 'number' && typeof pointer.y === 'number') {
                 const dx = pointer.x - this.aimOrigin.x;
                 const dy = pointer.y - this.aimOrigin.y;
                 const len = Math.hypot(dx, dy);
-                if (len > GameConfig.touch.aimDeadzonePx) {
+                if (len > metrics.aimDeadzone) {
                     const snapped = this.computeAimVector(dx / len, dy / len);
                     this.lastAimX = snapped.x;
                     this.lastAimY = snapped.y;
@@ -315,12 +380,14 @@ export class TouchInput {
     public poll(state: InputState): InputState {
         if (!this.enabled) return state;
 
+        const metrics = this.getLayoutMetrics();
+
         if (this.leftPointerId !== null) {
             const dx = this.moveCurrent.x - this.moveOrigin.x;
             const dy = this.moveCurrent.y - this.moveOrigin.y;
             const len = Math.hypot(dx, dy);
-            if (len > GameConfig.touch.moveDeadzonePx) {
-                const mag = Math.min(1, len / GameConfig.touch.stickMaxRadiusPx);
+            if (len > metrics.moveDeadzone) {
+                const mag = Math.min(1, len / metrics.stickMaxRadius);
                 state.moveX = (dx / len) * mag;
                 state.moveY = (dy / len) * mag;
             }
@@ -330,7 +397,7 @@ export class TouchInput {
             const dx = this.aimCurrent.x - this.aimOrigin.x;
             const dy = this.aimCurrent.y - this.aimOrigin.y;
             const len = Math.hypot(dx, dy);
-            if (len > GameConfig.touch.aimDeadzonePx) {
+            if (len > metrics.aimDeadzone) {
                 const aim = this.computeAimVector(dx / len, dy / len);
                 this.lastAimX = aim.x;
                 this.lastAimY = aim.y;
@@ -375,8 +442,12 @@ export class TouchInput {
     }
 
     public getOverlaySnapshot(): TouchOverlaySnapshot {
+        const metrics = this.getLayoutMetrics();
         return {
             enabled: this.enabled,
+            compactPortrait: metrics.compactPortrait,
+            stickMaxRadius: metrics.stickMaxRadius,
+            aimDeadzone: metrics.aimDeadzone,
             leftStick: {
                 active: this.leftPointerId !== null,
                 originX: this.moveOrigin.x,
@@ -392,7 +463,7 @@ export class TouchInput {
                 currentX: this.aimCurrent.x,
                 currentY: this.aimCurrent.y
             },
-            buttons: getRightArcButtons(this.getViewportWidth(), this.getViewportHeight())
+            buttons: getRightArcButtons(this.getViewportWidth(), this.getViewportHeight(), metrics.compactPortrait)
         };
     }
 

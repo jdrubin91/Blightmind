@@ -624,12 +624,13 @@ export class BlightNightSystem {
             this.debugKeyHandler = undefined;
         }
         for (const e of this.hordeEntities) {
-            if (e.active) e.destroy();
+            if (e.active && e.scene) e.destroy();
         }
         this.hordeEntities = [];
         this.signalAlphas = [];
-        if (this.hordeGroup && typeof (this.hordeGroup as any).clear === 'function') {
+        if (this.hordeGroup && (this.hordeGroup as any).children && typeof (this.hordeGroup as any).clear === 'function') {
             this.hordeGroup.clear(false, false);
         }
+        this.hordeGroup = null;
     }
 }

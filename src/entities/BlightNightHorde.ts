@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { Events } from '../config/Events';
 import { GameConfig } from '../config/GameConfig';
+import { snapDirectionName } from '../core/DirectionSnap';
 import {
     triggerWhiteHitFlash,
     stepEntityKnockback,
@@ -27,9 +28,13 @@ export class BlightNightHorde extends Phaser.Physics.Arcade.Sprite {
         x: number,
         y: number,
         target: { x: number; y: number },
-        speed: number = BlightNightHorde.BASE_SPEED
+        speed: number = BlightNightHorde.BASE_SPEED,
+        textureOverride?: string
     ) {
-        super(scene, x, y, 'stalker');
+        const preferredKey = textureOverride ?? 'horde';
+        const hasArtTex = Boolean(scene.textures?.exists?.(preferredKey));
+        const textureKey = hasArtTex ? preferredKey : 'stalker';
+        super(scene, x, y, textureKey);
         this.target = target;
         this.speed = speed;
         this.id = 'horde_' + Math.random().toString(36).substring(2, 9);
@@ -37,9 +42,30 @@ export class BlightNightHorde extends Phaser.Physics.Arcade.Sprite {
         scene.add.existing(this);
         scene.physics.add.existing(this);
 
-        this.setTint(0x553322);
         this.setBodySize(36, 36);
-        this.setDisplaySize(40, 40);
+        this.setDisplaySize(hasArtTex ? 64 : 40, hasArtTex ? 64 : 40);
+        this.applyBaseTint();
+    }
+
+    protected getBaseTextureKey(): string {
+        return 'horde';
+    }
+
+    protected getAnimPrefix(): string {
+        return 'horde_float';
+    }
+
+    protected applyBaseTint(): void {
+        if (this.isTagged) {
+            this.setTint?.(0x88ffff);
+            return;
+        }
+        const texKey = this.getBaseTextureKey();
+        if (this.scene?.textures?.exists?.(texKey)) {
+            this.clearTint?.();
+        } else {
+            this.setTint?.(0x553322);
+        }
     }
 
     public lureTo(x: number, y: number, durationMs: number, now: number = this.scene?.time?.now ?? Date.now()) {
@@ -105,6 +131,7 @@ export class BlightNightHorde extends Phaser.Physics.Arcade.Sprite {
 
     public update(time: number = this.scene?.time?.now ?? Date.now()) {
         if (!this.active) return;
+        this.setDepth?.(this.y);
 
         if (time < this.stunnedUntil || time < this.rootedUntil) {
             this.setVelocity(0, 0);
@@ -125,6 +152,27 @@ export class BlightNightHorde extends Phaser.Physics.Arcade.Sprite {
             const angle = Phaser.Math.Angle.Between(this.x, this.y, this.target.x, this.target.y);
             this.setVelocity(Math.cos(angle) * effectiveSpeed, Math.sin(angle) * effectiveSpeed);
         }
+
+        this.updateDirectionAnimation();
+    }
+
+    private updateDirectionAnimation(): void {
+        const body = this.body as Phaser.Physics.Arcade.Body | undefined;
+        const vx = body?.velocity?.x ?? 0;
+        const vy = body?.velocity?.y ?? 0;
+
+        let angle = 0;
+        if (vx !== 0 || vy !== 0) {
+            angle = Math.atan2(vy, vx);
+        } else if (this.target) {
+            angle = Math.atan2(this.target.y - this.y, this.target.x - this.x);
+        }
+
+        const dir = snapDirectionName(angle);
+        const animKey = `${this.getAnimPrefix()}_${dir}`;
+        if (this.anims && typeof this.anims.play === 'function' && this.scene?.anims?.exists?.(animKey)) {
+            this.anims.play(animKey, true);
+        }
     }
 
     public takeDamage(amount: number, _type?: string): number {
@@ -138,8 +186,8 @@ export class BlightNightHorde extends Phaser.Physics.Arcade.Sprite {
             this,
             this.scene,
             () => {
-                if (this.active && typeof this.setTint === 'function') {
-                    this.setTint(this.isTagged ? 0x88ffff : 0x553322);
+                if (this.active) {
+                    this.applyBaseTint();
                 }
             },
             GameConfig.juice.hitFlashMs

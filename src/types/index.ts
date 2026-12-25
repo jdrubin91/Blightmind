@@ -67,6 +67,13 @@ export interface PlayerProfile {
         wood: boolean;
         rubble: boolean;
     };
+    tutorialProgress?: TutorialProgress;
+}
+
+export interface TutorialProgress {
+    currentStep: number;
+    completed: boolean;
+    skipped: boolean;
 }
 
 export interface PackRecord {

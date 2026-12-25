@@ -78,3 +78,18 @@ function getMirrorSource(dirIndex: number): number {
  * Direction index to human-readable name, for debug logging.
  */
 export const DIRECTION_NAMES = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
+
+export const SNAP_DIRECTION_KEYS = [
+    'north',
+    'north-east',
+    'east',
+    'south-east',
+    'south',
+    'south-west',
+    'west',
+    'north-west'
+] as const;
+
+export function snapDirectionName(radians: number): typeof SNAP_DIRECTION_KEYS[number] {
+    return SNAP_DIRECTION_KEYS[snapAngle(radians)];
+}

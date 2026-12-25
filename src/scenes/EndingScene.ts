@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { WorldState } from '../core/WorldState';
 import { GameConfig } from '../config/GameConfig';
+import { ChargeReticle } from '../ui/ChargeReticle';
 
 /**
  * EndingScene — Victory / Vertical Slice Complete Screen
@@ -29,6 +30,7 @@ export class EndingScene extends Phaser.Scene {
     }
 
     public create() {
+        ChargeReticle.restoreCanvasCursor(this.game);
         if (typeof this.scene?.bringToTop === 'function') {
             this.scene.bringToTop('EndingScene');
         }
@@ -70,12 +72,14 @@ export class EndingScene extends Phaser.Scene {
         const profile = this.worldState?.getPlayerProfile();
         const stats = profile?.stats ?? { kills: 0, deaths: 0, tunnelsPurified: 3, playTimeMs: 0 };
         const playTimeMin = Math.max(1, Math.floor(stats.playTimeMs / 60000));
+        const cellsReclaimed = this.worldState?.getHumanCellCount?.() ?? 0;
 
-        const statBoxY = cy - 20;
-        this.add.rectangle(cx, statBoxY, 480, 160, 0x120c18, 0.85).setStrokeStyle(2, 0x3fb6b0, 0.6);
+        const statBoxY = cy - 10;
+        this.add.rectangle(cx, statBoxY, 500, 192, 0x120c18, 0.88).setStrokeStyle(2, GameConfig.ui.brassLight, 0.85);
 
         const statLines = [
             `Arteries Purified:      ${stats.tunnelsPurified} / 3`,
+            `Cells Reclaimed:        ${cellsReclaimed}`,
             `Blight Spores Severed:  ${stats.kills}`,
             `Weaver Re-weaves:       ${stats.deaths}`,
             `Expedition Time:        ${playTimeMin} minutes`,
@@ -83,24 +87,37 @@ export class EndingScene extends Phaser.Scene {
         ];
 
         statLines.forEach((line, idx) => {
-            this.add.text(cx - 200, statBoxY - 55 + idx * 26, line, {
+            this.add.text(cx - 210, statBoxY - 72 + idx * 26, line, {
                 fontSize: '15px',
                 color: '#d8d2cf',
                 fontFamily: GameConfig.ui.fontFamily
             });
         });
 
-        // Prompt instructions
-        const promptText = this.add.text(cx, cy + 140, 'PRESS [SPACE] TO CONTINUE FREE ROAM   •   [ESC] FOR TITLE', {
+        // Clickable & Keyboard Action Buttons
+        const freeRoamBtn = this.add.text(cx - 128, cy + 140, '[ SPACE: CONTINUE FREE ROAM ]', {
             fontFamily: GameConfig.ui.fontFamily,
-            fontSize: '16px',
+            fontSize: '15px',
             color: '#ffd36b',
-            fontStyle: 'bold'
+            backgroundColor: '#241b17',
+            padding: { x: 12, y: 7 }
         }).setOrigin(0.5);
+        freeRoamBtn.setInteractive?.({ useHandCursor: true });
+        freeRoamBtn.on?.('pointerup', () => this.continueFreeRoam());
 
-        this.tweens.add({
-            targets: promptText,
-            alpha: { from: 0.5, to: 1.0 },
+        const titleBtn = this.add.text(cx + 150, cy + 140, '[ ESC: RETURN TO TITLE ]', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: '15px',
+            color: '#d8d2cf',
+            backgroundColor: '#1b1426',
+            padding: { x: 12, y: 7 }
+        }).setOrigin(0.5);
+        titleBtn.setInteractive?.({ useHandCursor: true });
+        titleBtn.on?.('pointerup', () => this.returnToTitle());
+
+        this.tweens?.add?.({
+            targets: freeRoamBtn,
+            alpha: { from: 0.75, to: 1.0 },
             duration: 800,
             yoyo: true,
             repeat: -1

@@ -605,4 +605,88 @@ describe('MainScene Regression Tests', () => {
         expect(createdByKey.get('fog')?.length ?? 0).toBeLessThanOrEqual(firstFogCount);
         expect(tunnelSprites[0].play).toHaveBeenCalledWith('tunnel_purified');
     });
+
+    it('BUG-05 regression: MainScene shutdown and init reset pooled tileImages, blightCreepSprites, fogSprites, and tunnelSprites cleanly', () => {
+        const ws = new WorldState(7);
+        const scene = new MainScene() as any;
+        const shutdownListeners: Function[] = [];
+
+        // Populate pools simulating a prior gameplay session whose Phaser sprites were destroyed on scene stop
+        const destroyedImg = {
+            scene: null,
+            setTexture: vi.fn(() => { throw new Error('Destroyed Phaser image accessed'); }),
+            setPosition: vi.fn(() => { throw new Error('Destroyed Phaser image accessed'); }),
+            destroy: vi.fn()
+        };
+        const destroyedCreep = { scene: null, setPosition: vi.fn(), destroy: vi.fn() };
+        const destroyedFog = { scene: null, setPosition: vi.fn(), destroy: vi.fn() };
+        scene.tileImages = [destroyedImg];
+        scene.tileImageIndex = 1;
+        scene.blightCreepSprites = [destroyedCreep];
+        scene.blightCreepSpriteIndex = 1;
+        scene.fogSprites = [destroyedFog];
+        scene.fogSpriteIndex = 1;
+        scene.tunnelSprites.set('55_55', { sprite: { scene: null, destroy: vi.fn() }, purified: false });
+        scene.lastRenderedCamCellX = 50;
+        scene.lastRenderedCamCellY = 50;
+        scene.territoryDirty = false;
+
+        // Re-run init() as Phaser does when starting a New Voyage after Save & Quit to Title
+        scene.registry = { get: (k: string) => (k === 'worldState' ? ws : null) };
+        scene.input = { keyboard: { addKeys: vi.fn(() => ({})), createCursorKeys: vi.fn(), on: vi.fn() }, on: vi.fn() };
+        scene.scale = { width: 1280, height: 720 };
+        scene.cameras = { main: { scrollX: 1400, scrollY: 1400, width: 1280, height: 720 } };
+        scene.init();
+
+        expect(scene.tileImages).toEqual([]);
+        expect(scene.tileImageIndex).toBe(0);
+        expect(scene.blightCreepSprites).toEqual([]);
+        expect(scene.blightCreepSpriteIndex).toBe(0);
+        expect(scene.fogSprites).toEqual([]);
+        expect(scene.fogSpriteIndex).toBe(0);
+        expect(scene.tunnelSprites.size).toBe(0);
+        expect(scene.lastRenderedCamCellX).toBe(-999);
+        expect(scene.lastRenderedCamCellY).toBe(-999);
+        expect(scene.territoryDirty).toBe(true);
+
+        // Now simulate renderGrid() allocating fresh images in the new session + shutdown clearing them
+        scene.gridGraphics = { clear: vi.fn(), fillStyle: vi.fn(), fillRect: vi.fn() };
+        scene.structureGraphics = { clear: vi.fn(), lineStyle: vi.fn(), strokeRect: vi.fn(), fillStyle: vi.fn(), fillRect: vi.fn(), strokeCircle: vi.fn(), fillCircle: vi.fn(), lineBetween: vi.fn() };
+        scene.textures = { exists: () => false };
+        scene.time = { now: 1000 };
+        const freshImages: any[] = [];
+        scene.add = {
+            image: vi.fn(() => {
+                const img = {
+                    scene,
+                    setDepth: vi.fn().mockReturnThis(),
+                    setPosition: vi.fn().mockReturnThis(),
+                    setTexture: vi.fn().mockReturnThis(),
+                    setDisplaySize: vi.fn().mockReturnThis(),
+                    setVisible: vi.fn().mockReturnThis(),
+                    destroy: vi.fn(function (this: any) { this.scene = null; })
+                };
+                freshImages.push(img);
+                return img;
+            })
+        };
+
+        for (let r = 48; r <= 52; r++) {
+            for (let c = 48; c <= 52; c++) {
+                ws.discoverCell(r, c);
+                ws.updateCell(r, c, 'blight' as any, false);
+            }
+        }
+
+        expect(() => scene.renderGrid(true)).not.toThrow();
+        expect(freshImages.length).toBeGreaterThan(0);
+        expect(destroyedImg.setTexture).not.toHaveBeenCalled();
+
+        // Also verify resetPooledRenderState(true) (called in shutdown) destroys & empties pools
+        scene.events = { on: vi.fn((ev: string, fn: Function) => { if (ev === 'shutdown') shutdownListeners.push(fn); }) };
+        scene.resetPooledRenderState(true);
+        expect(scene.tileImages).toEqual([]);
+        expect(scene.tileImageIndex).toBe(0);
+        expect(freshImages[0].destroy).toHaveBeenCalledTimes(1);
+    });
 });

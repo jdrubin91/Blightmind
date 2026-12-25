@@ -197,19 +197,25 @@ export class SpawnSystem {
 
         for (const member of entry.members) {
             this.awarenessSystem.unregisterEnemy(member);
-            member.setActive(false);
-            member.setVisible(false);
-            if (member.body) {
-                (member.body as Phaser.Physics.Arcade.Body).setEnable(false);
+            if (member.scene) {
+                member.setActive(false);
+                member.setVisible(false);
+                if (member.body && typeof (member.body as Phaser.Physics.Arcade.Body).setEnable === 'function') {
+                    (member.body as Phaser.Physics.Arcade.Body).setEnable(false);
+                }
             }
         }
 
         if (entry.alpha) {
             this.awarenessSystem.unregisterEnemy(entry.alpha);
-            if (typeof (this.enemyPool as any).remove === 'function') {
+            const poolAny = this.enemyPool as any;
+            const poolAlive = !('children' in poolAny) || Boolean(poolAny.children);
+            if (poolAlive && typeof poolAny.remove === 'function') {
                 this.enemyPool.remove(entry.alpha, false, false);
             }
-            entry.alpha.destroy();
+            if (entry.alpha.scene) {
+                entry.alpha.destroy();
+            }
             entry.alpha = null;
         }
 

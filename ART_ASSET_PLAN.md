@@ -226,8 +226,8 @@ Frame counts are targets. Use the §2.4 fallbacks if needed and record what ship
 |---|---|---|---|---|---|---|
 | ✅ | `sootwalker` | 64 | `256×512` (`PLAYER_DIRECTIONS` 8×4 via `D4-rev`: S, N, E + mirrored W; SE/NE→E, SW/NW→W) | 6 | P1 | `assets/sprites/enemies/sootwalker.png` (Style Board v2, ~47px ash/violet wraith with ember eyes, zero saturated red). `qa_sheet.py` PASS. |
 | ✅ | `alpha` | 64 | `256×512` (`PLAYER_DIRECTIONS` 8×4 via `D4-rev`: S, N, E + mirrored W) | 6 | P1 | `assets/sprites/enemies/alpha.png` (Style Board v2, ~52px horned/antlered armored pack leader with glowing magenta Echo-Mind nodes, zero saturated red). `qa_sheet.py` PASS. |
-| ☐ | `horde` | 64 | S,E,N × walk 4f; south-only: attack 3f, death 5f | 6 | P2 | "bloated, slow Blight mass on stubby root-legs, swollen violet pustules, sagging". Squash walk. |
-| ☐ | `signal_alpha` | 64 | recolor of horde + `signal_antenna` overlay 2f | 6 | P2 | Glowing antenna-stalk of magenta light. Aura circle is procedural (additive ring). |
+| ✅ | `horde` | 64 | `256×512` (`PLAYER_DIRECTIONS` 8×4 via `D4-rev`: S, N, E + mirrored W) | 6 | P2 | `assets/sprites/enemies/horde.png` + `.json` (Style Board v2, ~48px bloated violet/ash Blight mass with glowing pustules & ember eyes, zero saturated red, `ART-05`, `[AWAITING FEEDBACK]`). `qa_sheet.py` PASS. |
+| ✅ | `signal_alpha` | 64 | `256×512` (`PLAYER_DIRECTIONS` 8×4 via `D4-rev`: S, N, E + mirrored W) | 6 | P2 | `assets/sprites/enemies/signal_alpha.png` + `.json` (Style Board v2, ~55px armored pack commander w/ pulsing magenta antenna crown, zero saturated red, `ART-05`, `[AWAITING FEEDBACK]`). `qa_sheet.py` PASS. |
 | ✅ | `alert_icons` | 16 | `48×16` (3×1: `!`, `?`, `zZ` in Palette v2) | – | P2 | `assets/sprites/fx/alert_icons.png` + `.json` ready in `assets/sprites/fx/` for `lead-engineer` to wire in `AssetManifest.ts` + `Stalker.ts`. `qa_sheet.py --allow-fx` PASS. |
 
 ### 5.4 Boss — the Strain Heart
@@ -246,10 +246,10 @@ Frame counts are targets. Use the §2.4 fallbacks if needed and record what ship
 | ✅ | `tag_marker` | 16 | `64×16` (4×1 pulse) | P1 | `assets/sprites/fx/tag_marker.png` (red-thread diamond/eye reticle, Palette v2). `qa_sheet.py --allow-fx` PASS. |
 | ✅ | `particles` (`particle_blight`, `particle_ash`, `particle_ember`, `particle_thread`, `particle_dust`) | 4×4 | 5 single-frame PNGs (2×2 core + 1px padding) | P1 | `assets/sprites/fx/particle_*.png` quantized to Palette v2 (`0/255` alpha). `qa_sheet.py --allow-fx` PASS. |
 | ✅ | `shadow` | 24×12 | 1 | P1 | `assets/sprites/fx/shadow.png` (Palette v2 `#0b0a10` + `#120c18` grounded ellipse, `0/255` alpha). `qa_sheet.py --allow-fx` PASS. |
-| ✅ | `pickups` (`threads_pickup`, `pure_thread_pickup`) | 16 | `48×16` (3×1 shimmer) each | P1 | `assets/sprites/props/threads_pickup.png` (crimson spool 3f) & `pure_thread_pickup.png` (antique gold spool 3f) in Palette v2 (`ART-04`, `[AWAITING FEEDBACK]`). `qa_sheet.py --allow-fx` PASS. |
-| ✅ | `scarf_fragment` | 32 | `128×32` (4×1 flutter) | P1 | `assets/sprites/props/scarf_fragment.png` (torn crimson scarf piece 4f flutter in Palette v2, `ART-04`, `[AWAITING FEEDBACK]`). `qa_sheet.py --allow-fx` PASS. |
+| ✅ | `pickups` (`threads_pickup`, `pure_thread_pickup`) | 16 | `48×16` (3×1 shimmer) each | P1 | `assets/sprites/props/threads_pickup.png` (crimson spool 3f) & `pure_thread_pickup.png` (antique gold spool 3f) in Palette v2 (`ART-04`, `[APPROVED]`). `qa_sheet.py --allow-fx` PASS. |
+| ✅ | `scarf_fragment` | 32 | `128×32` (4×1 flutter) | P1 | `assets/sprites/props/scarf_fragment.png` (torn crimson scarf piece 4f flutter in Palette v2, `ART-04`, `[APPROVED]`). `qa_sheet.py --allow-fx` PASS. |
 
-### 5.6 Traps — Style Board v2 (`ART-04` built via `tools/art/build_art04_world.py`, `[AWAITING FEEDBACK]`)
+### 5.6 Traps — Style Board v2 (`ART-04` built via `tools/art/build_art04_world.py`, `[APPROVED]`)
 | ✓ | Key / file | Frame | Layout | Pri | Notes |
 |---|---|---|---|---|---|
 | ✅ | `trap_vine` | 32 | `128×64` (4×2): armed 2f (`0..1`), trigger 4f (`4..7`) | P1 | `assets/sprites/props/trap_vine.png` (Coiled White-Root snare + whipping bind trigger in Palette v2). `qa_sheet.py --allow-fx` PASS. |
@@ -259,14 +259,14 @@ Frame counts are targets. Use the §2.4 fallbacks if needed and record what ship
 ### 5.7 World props & base
 | ✓ | Key / file | Frame | Layout | Pri | Notes |
 |---|---|---|---|---|---|
-| ☐ | `heart_stone` | 64×96 | rows: healthy 6f glow, damaged 6f, critical 6f, shattered 1f | P2 | "monolith of pale crystal wrapped in brass bands and cables, cream-teal inner light". Plus a separate additive glow sprite. |
-| ✅ | `beacon` | 32×64 | `160×64` (5×1): lit 4f flicker (`0..3`), unlit 1f (`4`) | P2 | `assets/sprites/props/beacon.png` + `.json` (Old Engineer brass lamp post with White-Root sapling in teal glass, `ART-04`, `[AWAITING FEEDBACK]`). `qa_sheet.py` PASS. |
-| ✅ | `tunnel_mouth` | 64 | `320×64` (5×1): active 4f pulse (`0..3`), purified 1f (`4`) | P2 | `assets/sprites/props/tunnel_mouth.png` + `.json` (Cracked ruin fissure + pulsing magenta Blight vs White-Root purified crater, `ART-04`, `[AWAITING FEEDBACK]`). `qa_sheet.py` PASS. |
-| ☐ | `fortifications` | 40 | wall (3 damage states), spike pit (3), pit (2), turret base (3) | P2 | Scrap-metal barricade, sharpened rebar spikes, dug pit with planks, brass turret pedestal. |
-| ☐ | `turret_head` | 32 | E, NE, N × 2f (idle/fire) → flip for the rest | P2 | Brass turret with a teal lens. Fires an orange `turret_bolt` (8 px). |
-| ✅ | `resource_nodes` | 32 | `96×96` (3×3): `scrap`, `wood`, `rubble` × full/half/depleted | P2 | `assets/sprites/props/resource_nodes.png` + `.json` (Palette v2, `ART-04`, `[AWAITING FEEDBACK]`). `qa_sheet.py --allow-fx` PASS. |
-| ✅ | `blight_creep` | 40 | `160×200` (4×5): 16-tile NESW mask (`0..15`) + 4 interior (`16..19`) | P2 | `assets/sprites/tiles/blight_creep.png` + `.json` (Semi-opaque dark-plum/violet mats, `N1\|E2\|S4\|W8` autotile, `ART-04`, `[AWAITING FEEDBACK]`). |
-| ✅ | `fog` | 40 | `160×200` (4×5): 16-tile NESW mask (`0..15`) + full (`16..19`) | P2 | `assets/sprites/tiles/fog.png` + `.json` (Palette v2 `#0b0a10` / `#120c18` Bayer 4×4 dithered soft edges, `ART-04`, `[AWAITING FEEDBACK]`). |
+| ✅ | `heart_stone` / `heart_stone_glow` | 48×48 | `144×48` (3×1: healthy 0, damaged 1, shattered 2) + `48×48` additive glow | P2 | `assets/sprites/props/heart_stone.png` + `.json` & `heart_stone_glow.png` (Cream-teal crystal monolith w/ brass collars + zero-fringe `0/255` alpha concentric halo, `ART-05`, `[AWAITING FEEDBACK]`). `qa_sheet.py --allow-fx` PASS. |
+| ✅ | `beacon` | 32×64 | `160×64` (5×1): lit 4f flicker (`0..3`), unlit 1f (`4`) | P2 | `assets/sprites/props/beacon.png` + `.json` (Old Engineer brass lamp post with White-Root sapling in teal glass, `ART-04`, `[APPROVED]`). `qa_sheet.py` PASS. |
+| ✅ | `tunnel_mouth` | 64 | `320×64` (5×1): active 4f pulse (`0..3`), purified 1f (`4`) | P2 | `assets/sprites/props/tunnel_mouth.png` + `.json` (Cracked ruin fissure + pulsing magenta Blight vs White-Root purified crater, `ART-04`, `[APPROVED]`). `qa_sheet.py` PASS. |
+| ✅ | `fortifications` | 40 | `120×160` (3×4): `pit` (`0..1`), `sentry_base` (`2..4`), `spike_pit` (`5..7`), `wall` (`8..10`, slot 11 dup) | P2 | `assets/sprites/props/fortifications.png` + `.json` (Preserves exact `FortificationEntity.ts` frame indexing with intact/damaged/crumbled states in Palette v2, `ART-05`, `[AWAITING FEEDBACK]`). `qa_sheet.py --allow-fx` PASS. |
+| ✅ | `turret_head` / `turret_bolt` | 32 / 8 | `256×32` (8×1: `0=E, 1=NE, 2=N, 3=NW, 4=W, 5=SW, 6=S, 7=SE`) + `8×8` bolt | P2 | `assets/sprites/props/turret_head.png` + `.json` & `assets/sprites/fx/turret_bolt.png` (Brass housing + teal lens + amber plasma bolt matching `FortificationEntity.ts`, `ART-05`, `[AWAITING FEEDBACK]`). `qa_sheet.py --allow-fx` PASS. |
+| ✅ | `resource_nodes` | 32 | `96×96` (3×3): `scrap`, `wood`, `rubble` × full/half/depleted | P2 | `assets/sprites/props/resource_nodes.png` + `.json` (Palette v2, `ART-04`, `[APPROVED]`). `qa_sheet.py --allow-fx` PASS. |
+| ✅ | `blight_creep` | 40 | `160×200` (4×5): 16-tile NESW mask (`0..15`) + 4 interior (`16..19`) | P2 | `assets/sprites/tiles/blight_creep.png` + `.json` (Semi-opaque dark-plum/violet mats, `N1\|E2\|S4\|W8` autotile, `ART-04`, `[APPROVED]`). |
+| ✅ | `fog` | 40 | `160×200` (4×5): 16-tile NESW mask (`0..15`) + full (`16..19`) | P2 | `assets/sprites/tiles/fog.png` + `.json` (Palette v2 `#0b0a10` / `#120c18` Bayer 4×4 dithered soft edges, `ART-04`, `[APPROVED]`). |
 
 ### 5.8 Dungeon tileset (`dungeon_tiles.png`, 32×32, 8 cols)
 | ✓ | Tiles | Pri | Notes |

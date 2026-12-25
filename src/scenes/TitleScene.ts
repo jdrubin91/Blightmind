@@ -3,25 +3,39 @@ import { WorldState } from '../core/WorldState';
 import { HostManager } from '../core/HostManager';
 import { TrapInventory } from '../traps/TrapInventory';
 import { GameConfig } from '../config/GameConfig';
+import { isCompactPortraitViewport } from '../core/TouchInput';
+import { ChargeReticle } from '../ui/ChargeReticle';
 
 /**
  * TitleScene
  * 
  * Atmospheric title and main menu:
  * - Continue existing voyage
- * - New Voyage
+ * - New Voyage (with brass overwrite confirmation modal when a save exists)
  * - Controls guide modal
  */
 export class TitleScene extends Phaser.Scene {
     private controlsContainer?: Phaser.GameObjects.Container;
+    private confirmContainer?: Phaser.GameObjects.Container;
+    private confirmModalObjects: Array<{ setVisible?: (v: boolean) => any }> = [];
+    private confirmModalOpen: boolean = false;
+    private keyEnterHandler?: () => void;
+    private keyEscHandler?: () => void;
 
     constructor() {
         super('TitleScene');
     }
 
     public create(): void {
+        ChargeReticle.restoreCanvasCursor(this.game);
+        this.confirmModalOpen = false;
+        this.confirmModalObjects = [];
+        this.confirmContainer = undefined;
+        this.controlsContainer = undefined;
+
         const width = this.cameras.main.width;
         const height = this.cameras.main.height;
+        const compact = isCompactPortraitViewport();
 
         const hostManager: HostManager = this.registry.get('hostManager');
         const hasSave = hostManager?.hasSave() ?? false;
@@ -42,7 +56,7 @@ export class TitleScene extends Phaser.Scene {
         // Title text
         this.add.text(width / 2, height * 0.28, 'BLIGHTMIND', {
             fontFamily: GameConfig.ui.fontFamily,
-            fontSize: '56px',
+            fontSize: compact ? '68px' : '56px',
             color: '#e2d7c5',
             stroke: '#181425',
             strokeThickness: 6
@@ -51,20 +65,21 @@ export class TitleScene extends Phaser.Scene {
         // Subtitle
         this.add.text(width / 2, height * 0.36, 'The Loom is Broken. The Blight Remembers.', {
             fontFamily: GameConfig.ui.fontFamily,
-            fontSize: '16px',
+            fontSize: compact ? '20px' : '16px',
             color: '#938499'
         }).setOrigin(0.5);
 
         // Menu buttons
         const menuY = height * 0.52;
-        const spacing = 52;
+        const spacing = compact ? 66 : 52;
 
         this.createButton(
             width / 2,
             menuY,
             'CONTINUE VOYAGE',
             hasSave,
-            () => this.startVoyage(false)
+            () => this.startVoyage(false),
+            compact
         );
 
         this.createButton(
@@ -72,7 +87,8 @@ export class TitleScene extends Phaser.Scene {
             menuY + spacing,
             'NEW VOYAGE',
             true,
-            () => this.startVoyage(true)
+            () => this.requestNewVoyage(),
+            compact
         );
 
         this.createButton(
@@ -80,18 +96,22 @@ export class TitleScene extends Phaser.Scene {
             menuY + spacing * 2,
             'CONTROLS & HOW TO SURVIVE',
             true,
-            () => this.showControlsModal()
+            () => this.showControlsModal(),
+            compact
         );
 
         // Footer version / tip
         this.add.text(width / 2, height * 0.92, 'Single-player Tactical Survival RPG • V2.0 Vertical Slice', {
             fontFamily: GameConfig.ui.fontFamily,
-            fontSize: '13px',
+            fontSize: compact ? '16px' : '13px',
             color: '#5a4f66'
         }).setOrigin(0.5);
 
         // Keyboard navigation
-        this.input.keyboard?.on('keydown-ENTER', () => {
+        this.keyEnterHandler = () => {
+            if (this.confirmModalOpen) {
+                return;
+            }
             if (this.controlsContainer?.visible) {
                 this.controlsContainer.setVisible(false);
             } else if (hasSave) {
@@ -99,12 +119,20 @@ export class TitleScene extends Phaser.Scene {
             } else {
                 this.startVoyage(true);
             }
-        });
-
-        this.input.keyboard?.on('keydown-ESC', () => {
-            if (this.controlsContainer?.visible) {
+        };
+        this.keyEscHandler = () => {
+            if (this.confirmModalOpen) {
+                this.cancelNewVoyage();
+            } else if (this.controlsContainer?.visible) {
                 this.controlsContainer.setVisible(false);
             }
+        };
+
+        this.input?.keyboard?.on?.('keydown-ENTER', this.keyEnterHandler);
+        this.input?.keyboard?.on?.('keydown-ESC', this.keyEscHandler);
+        this.events?.on?.('shutdown', () => {
+            if (this.keyEnterHandler) this.input?.keyboard?.off?.('keydown-ENTER', this.keyEnterHandler);
+            if (this.keyEscHandler) this.input?.keyboard?.off?.('keydown-ESC', this.keyEscHandler);
         });
     }
 
@@ -113,14 +141,15 @@ export class TitleScene extends Phaser.Scene {
         y: number,
         label: string,
         enabled: boolean,
-        onClick: () => void
+        onClick: () => void,
+        compact: boolean = false
     ): Phaser.GameObjects.Text {
         const btn = this.add.text(x, y, label, {
             fontFamily: GameConfig.ui.fontFamily,
-            fontSize: '20px',
+            fontSize: compact ? '25px' : '20px',
             color: enabled ? '#d0c8b0' : '#494452',
             backgroundColor: enabled ? '#181425' : '#0e0b14',
-            padding: { x: 20, y: 10 }
+            padding: { x: compact ? 26 : 20, y: compact ? 13 : 10 }
         })
             .setOrigin(0.5)
             .setStroke('#2a233c', enabled ? 2 : 1);
@@ -139,6 +168,121 @@ export class TitleScene extends Phaser.Scene {
         }
 
         return btn;
+    }
+
+    public requestNewVoyage(): void {
+        const hostManager: HostManager | undefined = this.registry?.get?.('hostManager');
+        const hasSave = hostManager?.hasSave?.() ?? false;
+        if (hasSave) {
+            this.showOverwriteConfirmModal();
+        } else {
+            this.startVoyage(true);
+        }
+    }
+
+    public isConfirmModalOpen(): boolean {
+        return this.confirmModalOpen;
+    }
+
+    public showOverwriteConfirmModal(): void {
+        this.confirmModalOpen = true;
+        if (this.confirmContainer || this.confirmModalObjects.length > 0) {
+            this.confirmContainer?.setVisible?.(true);
+            this.confirmModalObjects.forEach(o => o.setVisible?.(true));
+            return;
+        }
+
+        const width = this.cameras?.main?.width ?? 1280;
+        const height = this.cameras?.main?.height ?? 720;
+        const compact = isCompactPortraitViewport();
+        const cx = width / 2;
+        const cy = height / 2;
+        const boxW = compact ? 620 : 500;
+        const boxH = compact ? 280 : 220;
+
+        const overlay = this.add.graphics?.();
+        if (overlay) {
+            overlay.fillStyle(0x050408, 0.84);
+            overlay.fillRect(0, 0, width, height);
+            overlay.setDepth?.(40);
+        }
+
+        const panel = this.add.graphics?.();
+        if (panel) {
+            panel.fillStyle(GameConfig.ui.darkGlass, 0.98);
+            panel.fillRoundedRect?.(cx - boxW / 2, cy - boxH / 2, boxW, boxH, 8);
+            panel.lineStyle?.(2, GameConfig.ui.brassLight, 1);
+            panel.strokeRoundedRect?.(cx - boxW / 2, cy - boxH / 2, boxW, boxH, 8);
+            panel.lineStyle?.(1, GameConfig.ui.brassDark, 0.8);
+            panel.strokeRoundedRect?.(cx - boxW / 2 + 4, cy - boxH / 2 + 4, boxW - 8, boxH - 8, 6);
+            panel.setDepth?.(41);
+        }
+
+        const title = this.add.text(cx, cy - boxH * 0.28, 'OVERWRITE EXISTING VOYAGE?', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: compact ? '26px' : '22px',
+            color: '#f2d9a2',
+            fontStyle: 'bold'
+        }).setOrigin(0.5).setDepth(42);
+
+        const body = this.add.text(
+            cx,
+            cy - boxH * 0.05,
+            'Your current Heart-Stone, territory, and Weaver progress will be unravelled.',
+            {
+                fontFamily: GameConfig.ui.fontFamily,
+                fontSize: compact ? '17px' : '14px',
+                color: '#bfb3a0',
+                align: 'center',
+                wordWrap: { width: boxW - 48 }
+            }
+        ).setOrigin(0.5).setDepth(42);
+
+        const confirmBtn = this.add.text(cx - 108, cy + boxH * 0.26, '[ CONFIRM NEW VOYAGE ]', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: compact ? '18px' : '15px',
+            color: '#ffd38a',
+            backgroundColor: '#3a221d',
+            padding: { x: 14, y: 8 }
+        }).setOrigin(0.5).setDepth(42);
+        confirmBtn.setInteractive?.({ useHandCursor: true });
+        confirmBtn.on?.('pointerover', () => confirmBtn.setColor('#ffffff'));
+        confirmBtn.on?.('pointerout', () => confirmBtn.setColor('#ffd38a'));
+        confirmBtn.on?.('pointerup', () => this.confirmNewVoyage());
+
+        const cancelBtn = this.add.text(cx + 122, cy + boxH * 0.26, '[ CANCEL ]', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: compact ? '18px' : '15px',
+            color: '#d0c8b0',
+            backgroundColor: '#1e192b',
+            padding: { x: 16, y: 8 }
+        }).setOrigin(0.5).setDepth(42);
+        cancelBtn.setInteractive?.({ useHandCursor: true });
+        cancelBtn.on?.('pointerover', () => cancelBtn.setColor('#ffffff'));
+        cancelBtn.on?.('pointerout', () => cancelBtn.setColor('#d0c8b0'));
+        cancelBtn.on?.('pointerup', () => this.cancelNewVoyage());
+
+        const items = [overlay, panel, title, body, confirmBtn, cancelBtn].filter(Boolean) as any[];
+        this.confirmModalObjects = items;
+        if (typeof this.add.container === 'function') {
+            this.confirmContainer = this.add.container(0, 0, items);
+            this.confirmContainer.setDepth?.(40);
+        }
+    }
+
+    public confirmNewVoyage(): void {
+        this.hideOverwriteConfirmModal();
+        this.startVoyage(true);
+    }
+
+    public cancelNewVoyage(): void {
+        this.hideOverwriteConfirmModal();
+    }
+
+    private hideOverwriteConfirmModal(): void {
+        this.confirmModalOpen = false;
+        this.confirmContainer?.setVisible?.(false);
+        this.confirmModalObjects.forEach(o => o.setVisible?.(false));
     }
 
     private startVoyage(isNewVoyage: boolean): void {
@@ -162,6 +306,7 @@ export class TitleScene extends Phaser.Scene {
     private showControlsModal(): void {
         if (this.controlsContainer) {
             this.controlsContainer.setVisible(true);
+            (this.controlsContainer as any).list?.forEach?.((child: any) => child?.setVisible?.(true));
             return;
         }
 
@@ -169,6 +314,7 @@ export class TitleScene extends Phaser.Scene {
         const height = this.cameras.main.height;
 
         this.controlsContainer = this.add.container(0, 0);
+        this.controlsContainer.setDepth?.(40);
 
         const overlay = this.add.graphics();
         overlay.fillStyle(0x0b0a10, 0.88);

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { HudScene } from '../../scenes/HudScene';
 import { WorldState } from '../WorldState';
+import { HostManager } from '../HostManager';
 import { Events } from '../../config/Events';
 import { DebugFlags } from '../../config/DebugFlags';
 import { GameConfig } from '../../config/GameConfig';
@@ -396,6 +397,138 @@ describe('HudScene Regression Tests (P1-1, P1-2, P1-3)', () => {
             playerHp = 25;
             hud.update();
             expect(fillStyleCalls.some(([color]) => color === GameConfig.ui.scarfLowColor)).toBe(true);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('Phase 7: renders Tutorial banner (desktop vs touch), hides under overlays, supports Skip/Restart & Save & Quit to Title', () => {
+        const mockStorage: Record<string, string> = {};
+        vi.stubGlobal('localStorage', {
+            getItem: vi.fn((k: string) => mockStorage[k] ?? null),
+            setItem: vi.fn((k: string, v: string) => { mockStorage[k] = v; }),
+            removeItem: vi.fn((k: string) => { delete mockStorage[k]; }),
+            clear: vi.fn(() => { for (const k of Object.keys(mockStorage)) delete mockStorage[k]; })
+        });
+        try {
+            const worldState = new WorldState(42);
+            const hostManager = new HostManager(worldState);
+            const { hud } = buildHudHarness(worldState);
+            const syncSpy = vi.fn();
+            const stopped: string[] = [];
+            const started: string[] = [];
+            let touchEnabled = false;
+            let watchActive = false;
+            let dungeonActive = false;
+            const pausedScenes = new Set<string>();
+            const canvas = { style: { cursor: 'none' } };
+
+            hud.registry = {
+                get: (k: string) => (k === 'worldState' ? worldState : k === 'hostManager' ? hostManager : null),
+                set: vi.fn()
+            };
+            hud.game.canvas = canvas;
+            hud.scene = {
+                isActive: (key: string) => {
+                    if (key === 'WeaversWatch') return watchActive;
+                    if (key === 'DungeonScene') return dungeonActive;
+                    if (key === 'MainScene') return true;
+                    return false;
+                },
+                isPaused: (key: string) => pausedScenes.has(key),
+                pause: vi.fn((k: string) => pausedScenes.add(k)),
+                resume: vi.fn((k: string) => pausedScenes.delete(k)),
+                stop: vi.fn((k: string) => stopped.push(k)),
+                start: vi.fn((k: string) => started.push(k)),
+                get: (key: string) => key === 'MainScene'
+                    ? {
+                        scene: { isActive: () => true },
+                        syncProfileToWorldState: syncSpy,
+                        getTouchInput: () => ({ isEnabled: () => touchEnabled })
+                    }
+                    : key === 'DungeonScene'
+                        ? { scene: { isActive: () => dungeonActive } }
+                        : null
+            };
+
+            hud.create();
+
+            // Desktop tutorial banner appears on TUTORIAL_UPDATED
+            hud.game.events.emit(Events.TUTORIAL_UPDATED, {
+                active: true,
+                stepId: 'move',
+                stepIndex: 0,
+                totalSteps: 8,
+                title: 'MOVE WEAVER',
+                desktopText: '(1/8) Move Weaver: [WASD] / Left Stick',
+                touchText: '(1/8) Move Weaver: Drag Left Thumb Stick',
+                completed: false,
+                skipped: false
+            });
+            expect(hud.tutorialText.visible).toBe(true);
+            expect(hud.tutorialText.text).toContain('[WASD]');
+
+            // Touch active switches banner copy
+            touchEnabled = true;
+            hud.update();
+            expect(hud.tutorialText.text).toContain('Left Thumb Stick');
+
+            // Hides when Watch or Dungeon or Settings is open
+            watchActive = true;
+            hud.update();
+            expect(hud.tutorialText.visible).toBe(false);
+            watchActive = false;
+
+            dungeonActive = true;
+            hud.update();
+            expect(hud.tutorialText.visible).toBe(false);
+            dungeonActive = false;
+
+            hud.update();
+            expect(hud.tutorialText.visible).toBe(true);
+
+            // Toggle Skip / Restart tutorial inside Settings modal
+            hud.openSettingsModal();
+            expect(canvas.style.cursor).toBe('');
+            expect(hud.tutorialText.visible).toBe(false);
+            expect(hud.tutorialToggleText.text).toBe('[ SKIP TUTORIAL ]');
+
+            hud.toggleTutorialSetting();
+            expect(worldState.getTutorialProgress().skipped).toBe(true);
+            expect(hud.tutorialToggleText.text).toBe('[ RESTART TUTORIAL ]');
+
+            hud.toggleTutorialSetting();
+            expect(worldState.getTutorialProgress().skipped).toBe(false);
+            expect(hud.tutorialToggleText.text).toBe('[ SKIP TUTORIAL ]');
+
+            // Save & Quit to Title persists save, restores cursor, stops active & paused scenes, starts TitleScene
+            pausedScenes.add('DungeonScene');
+            worldState.getInventory().threads = 123;
+            hud.saveAndQuitToTitle();
+            expect(syncSpy).toHaveBeenCalledTimes(1);
+            expect(hostManager.hasSave()).toBe(true);
+            expect(hud.isSettingsOpen()).toBe(false);
+            expect(stopped).toEqual(['DungeonScene', 'MainScene', 'HudScene']);
+            expect(started).toEqual(['TitleScene']);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('P2-12: shows dismissible portrait rotate tip on 390x844 viewports without blocking gameplay', () => {
+        vi.stubGlobal('window', { innerWidth: 390, innerHeight: 844, location: { search: '?touch=1' } });
+        try {
+            const worldState = new WorldState(42);
+            const { hud } = buildHudHarness(worldState);
+            hud.scene = { isActive: () => false, isPaused: () => false, get: () => null };
+            hud.create();
+            hud.update();
+
+            expect(hud.isPortraitTipVisible()).toBe(true);
+            expect(hud.portraitTipText.y).toBe(148);
+            hud.dismissPortraitTip();
+            hud.update();
+            expect(hud.isPortraitTipVisible()).toBe(false);
         } finally {
             vi.unstubAllGlobals();
         }

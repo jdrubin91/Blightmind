@@ -1,4 +1,4 @@
-import { Owner, TerritoryCell, WorldStateData, DamageTelemetry, PlayerProfile, PackRecord } from '../types';
+import { Owner, TerritoryCell, WorldStateData, DamageTelemetry, PlayerProfile, PackRecord, TutorialProgress } from '../types';
 import { FortificationRecord } from '../entities/Fortification';
 import { GameConfig } from '../config/GameConfig';
 
@@ -42,6 +42,11 @@ export function createDefaultPlayerProfile(): PlayerProfile {
             scrap: true,
             wood: true,
             rubble: true
+        },
+        tutorialProgress: {
+            currentStep: 0,
+            completed: false,
+            skipped: false
         }
     };
 }
@@ -444,6 +449,20 @@ export class WorldState {
             this.grid[row][col].capturedAt = Date.now();
             if (awardThreads && owner === Owner.HUMAN) this.inventory.threads += GameConfig.territory.packClearThreadRewardPerCell;
         }
+    }
+
+    public getHumanCellCount(): number {
+        let count = 0;
+        for (let r = 0; r < this.grid.length; r++) {
+            const row = this.grid[r];
+            if (!row) continue;
+            for (let c = 0; c < row.length; c++) {
+                if (row[c]?.owner === Owner.HUMAN) {
+                    count++;
+                }
+            }
+        }
+        return count;
     }
 
     // ─── Beacons / Tunnels ────────────────────────────────────────────────────
@@ -894,6 +913,32 @@ export class WorldState {
         return next;
     }
 
+    public getTutorialProgress(): TutorialProgress {
+        const prog = this.playerProfile?.tutorialProgress;
+        return {
+            currentStep: typeof prog?.currentStep === 'number' && Number.isFinite(prog.currentStep) ? Math.max(0, prog.currentStep) : 0,
+            completed: Boolean(prog?.completed),
+            skipped: Boolean(prog?.skipped)
+        };
+    }
+
+    public setTutorialProgress(progress: Partial<TutorialProgress>): TutorialProgress {
+        if (!this.playerProfile) {
+            this.playerProfile = createDefaultPlayerProfile();
+        }
+        const merged: TutorialProgress = {
+            ...this.getTutorialProgress(),
+            ...progress
+        };
+        merged.currentStep = typeof merged.currentStep === 'number' && Number.isFinite(merged.currentStep)
+            ? Math.max(0, merged.currentStep)
+            : 0;
+        merged.completed = Boolean(merged.completed);
+        merged.skipped = Boolean(merged.skipped);
+        this.playerProfile.tutorialProgress = merged;
+        return merged;
+    }
+
     // ─── Serialize / Deserialize (Gun.js CRDT sync) ───────────────────────────
 
     public serialize(): WorldStateData {
@@ -978,6 +1023,14 @@ export class WorldState {
                 autoLootFilter: {
                     ...defProfile.autoLootFilter!,
                     ...(data.playerProfile.autoLootFilter ?? {})
+                },
+                tutorialProgress: {
+                    ...defProfile.tutorialProgress!,
+                    ...(data.playerProfile.tutorialProgress ?? {}),
+                    currentStep: typeof data.playerProfile.tutorialProgress?.currentStep === 'number'
+                        && Number.isFinite(data.playerProfile.tutorialProgress.currentStep)
+                        ? Math.max(0, data.playerProfile.tutorialProgress.currentStep)
+                        : defProfile.tutorialProgress!.currentStep
                 }
             };
         } else {

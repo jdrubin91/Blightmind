@@ -227,13 +227,21 @@ export const GameConfig = Object.freeze({
         scarfLowColor: 0x6f7582,
         scarfLowThreshold: 0.35,
         screenShakeDefault: true,
-        mobileAimSnapDefault: true
+        mobileAimSnapDefault: true,
+        reticleBaseRadiusPx: 11,
+        reticleMaxExpandPx: 6,
+        reticleTouchProjectPx: 84,
+        reticleWhiteRootColor: 0x9ef0e6,
+        tutorialBannerYOffset: 124,
+        hudCompactScale: 1.35
     }),
     touch: Object.freeze({
         moveDeadzonePx: 10,
         aimDeadzonePx: 14,
         stickMaxRadiusPx: 54,
         compactViewportWidthPx: 900,
+        compactPortraitScale: 1.65,
+        compactStickScale: 1.5,
         buttonRadiusPx: 26,
         aimSnapConeCos: 0.85,
         aimSnapMaxRangePx: 360

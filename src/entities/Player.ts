@@ -504,6 +504,12 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
             charge01
         );
         console.log(`[Player] A ${this.currentArrowType} thread is loosed (charge: ${(charge01 * 100).toFixed(0)}%).`);
+        this.scene.events?.emit(Events.ARROW_FIRED, {
+            arrowType: this.currentArrowType,
+            charge01,
+            x: this.x,
+            y: this.y
+        });
         if (charge01 >= 1.0) {
             this.scene.events?.emit(Events.ARROW_FIRED_FULL_DRAW, { x: this.x, y: this.y });
             this.applySquashStretch(
@@ -551,6 +557,20 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     public switchArrowType(): void {
         this.currentArrowType = this.currentArrowType === 'damage' ? 'tracking' : 'damage';
         console.log(`[Player] Arrow selected: ${this.currentArrowType}`);
+        this.scene.events?.emit(Events.ARROW_SWITCHED, { arrowType: this.currentArrowType });
+    }
+
+    public getBowCharge01(now: number = Date.now()): number {
+        if (!this.isDrawing) return 0;
+        return Math.max(0, Math.min(1, (now - this.drawStartTime) / GameConfig.bow.fullDrawMs));
+    }
+
+    public getAimVector(): { x: number; y: number } {
+        return { x: this.aimX, y: this.aimY };
+    }
+
+    public getIsDead(): boolean {
+        return this.isDead;
     }
 
     public getArrowType(): 'damage' | 'tracking' {

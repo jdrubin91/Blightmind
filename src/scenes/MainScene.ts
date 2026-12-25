@@ -22,6 +22,8 @@ import { AwarenessSystem } from '../systems/AwarenessSystem';
 import { SpawnSystem } from '../systems/SpawnSystem';
 import { LootSystem } from '../systems/LootSystem';
 import { TerritorySystem } from '../systems/TerritorySystem';
+import { TutorialSystem, TutorialStateSnapshot } from '../systems/TutorialSystem';
+import { ChargeReticle } from '../ui/ChargeReticle';
 import { PackManager } from '../core/PackManager';
 import { Stalker } from '../entities/Stalker';
 import { HeartStone } from '../entities/HeartStone';
@@ -50,6 +52,9 @@ export class MainScene extends Phaser.Scene {
     private spawnSystem!: SpawnSystem;
     private lootSystem!: LootSystem;
     private territorySystem!: TerritorySystem;
+    private tutorialSystem?: TutorialSystem;
+    private chargeReticle?: ChargeReticle;
+    private lastTutorialPlayerPos: { x: number; y: number } | null = null;
     private heartStoneEntity!: HeartStone;
     private fortificationEntities = new Map<string, FortificationEntity>();
     private blightNightSystem!: BlightNightSystem;
@@ -82,11 +87,36 @@ export class MainScene extends Phaser.Scene {
     }
 
     public init() {
+        this.resetPooledRenderState();
+        this.fortificationEntities.clear();
+        this.fragment = null;
+        this.fragmentPos = null;
+        this.lastInteractPrompt = '';
+        this.lastTutorialPlayerPos = null;
         this.worldState = this.registry.get('worldState');
         this.inputManager = new InputManager(this, new TouchInput(this));
         this.combatEngine = new CombatEngine(this);
         this.telemetryBuffer = new TelemetryBuffer(this.worldState.getTelemetry());
         console.log('[MainScene] Persistent World Engine initialized.');
+    }
+
+    private resetPooledRenderState(destroyObjects: boolean = false): void {
+        if (destroyObjects) {
+            this.tileImages.forEach(img => { if (img.scene) img.destroy?.(); });
+            this.blightCreepSprites.forEach(s => { if (s.scene) s.destroy?.(); });
+            this.fogSprites.forEach(s => { if (s.scene) s.destroy?.(); });
+            this.tunnelSprites.forEach(entry => { if (entry.sprite.scene) entry.sprite.destroy?.(); });
+        }
+        this.tileImages = [];
+        this.tileImageIndex = 0;
+        this.blightCreepSprites = [];
+        this.blightCreepSpriteIndex = 0;
+        this.fogSprites = [];
+        this.fogSpriteIndex = 0;
+        this.tunnelSprites.clear();
+        this.lastRenderedCamCellX = -999;
+        this.lastRenderedCamCellY = -999;
+        this.territoryDirty = true;
     }
 
     public getTouchInput(): TouchInput | null {
@@ -176,6 +206,9 @@ export class MainScene extends Phaser.Scene {
                 this.renderGrid();
             }
         });
+        this.tutorialSystem = new TutorialSystem(this, this.worldState);
+        this.chargeReticle = new ChargeReticle(this, 50);
+        this.lastTutorialPlayerPos = { x: this.player.x, y: this.player.y };
 
         // 4. Camera Follow (world/entities stay at cameraZoom = 2; fixed HUD lives in HudScene at zoom 1.0)
         this.cameras.main.setZoom(GameConfig.world.cameraZoom); 
@@ -258,6 +291,7 @@ export class MainScene extends Phaser.Scene {
             this.territoryDirty = true;
             if (this.gridGraphics) this.renderGrid();
             this.game?.events?.emit?.(Events.TERRITORY_UPDATED);
+            this.tutorialSystem?.emitState();
             if (this.worldState?.isBlightNightPending()) {
                 this.game?.events?.emit?.(Events.BLIGHT_NIGHT_WARNING, { pending: true, active: false, remainingMs: 0 });
                 this.game?.events?.emit?.(Events.HUD_PROMPT, {
@@ -296,18 +330,21 @@ export class MainScene extends Phaser.Scene {
             this.spawnSystem?.destroy();
             this.lootSystem?.destroy();
             this.territorySystem?.destroy();
+            this.tutorialSystem?.destroy();
+            this.chargeReticle?.destroy();
             this.trapSystem?.destroy();
             this.blightNightSystem?.destroy();
             this.inputManager?.destroy?.();
             this.heartStoneEntity?.destroy();
             this.fortificationEntities.forEach(f => f.destroy());
             this.fortificationEntities.clear();
-            this.tunnelSprites.forEach(entry => entry.sprite.destroy?.());
-            this.tunnelSprites.clear();
-            this.blightCreepSprites.forEach(s => s.destroy?.());
-            this.blightCreepSprites = [];
-            this.fogSprites.forEach(s => s.destroy?.());
-            this.fogSprites = [];
+            this.resetPooledRenderState(true);
+            this.gridGraphics = null;
+            this.structureGraphics = null;
+            this.fragment = null;
+            this.fragmentPos = null;
+            this.lastTutorialPlayerPos = null;
+            this.lastInteractPrompt = '';
         });
 
         // Restore fragment from profile if exists
@@ -763,6 +800,7 @@ export class MainScene extends Phaser.Scene {
         }
 
         if (this.scene.isActive('WeaversWatch')) {
+            this.chargeReticle?.hideAndRestoreCursor();
             return;
         }
 
@@ -782,6 +820,29 @@ export class MainScene extends Phaser.Scene {
         this.trapSystem?.update(time);
 
         this.player.update(input);
+        if (this.tutorialSystem && this.lastTutorialPlayerPos) {
+            const moved = Math.hypot(this.player.x - this.lastTutorialPlayerPos.x, this.player.y - this.lastTutorialPlayerPos.y);
+            if (moved > 0) {
+                this.tutorialSystem.recordMovement(moved);
+            }
+        }
+        this.lastTutorialPlayerPos = { x: this.player.x, y: this.player.y };
+
+        if (this.chargeReticle) {
+            const aim = this.player.getAimVector();
+            this.chargeReticle.update({
+                playerX: this.player.x,
+                playerY: this.player.y,
+                aimX: aim.x,
+                aimY: aim.y,
+                charge01: this.player.getBowCharge01(),
+                isDead: this.player.getIsDead(),
+                isTrackingArrow: this.player.getArrowType() === 'tracking',
+                touchInput: this.getTouchInput(),
+                nowMs: time
+            });
+        }
+
         this.spiderBot.update(time, delta);
         this.lootSystem.update(time, delta);
 
@@ -1232,6 +1293,8 @@ export class MainScene extends Phaser.Scene {
 
         if (isTunnel && !isPurified) {
              console.log(`[MainScene] LAUNCHING DUNGEON SCENE at Artery [${row}:${col}]`);
+             this.game?.events?.emit?.(Events.ARTERY_ENTERED, { r: row, c: col });
+             this.chargeReticle?.hideAndRestoreCursor();
              this.saveSystem?.save();
              this.lastInteractPrompt = '';
              this.game?.events?.emit?.(Events.HUD_INTERACT_PROMPT, '');
@@ -1372,7 +1435,15 @@ export class MainScene extends Phaser.Scene {
         return this.territorySystem;
     }
 
-    private syncProfileToWorldState(): void {
+    public getTutorialSystem(): TutorialSystem | undefined {
+        return this.tutorialSystem;
+    }
+
+    public getTutorialState(): TutorialStateSnapshot | null {
+        return this.tutorialSystem?.getState() ?? null;
+    }
+
+    public syncProfileToWorldState(): void {
         if (!this.player || !this.worldState) return;
         const profile = this.worldState.getPlayerProfile();
         profile.maxScarf = this.player.getBaseMaxHealth();

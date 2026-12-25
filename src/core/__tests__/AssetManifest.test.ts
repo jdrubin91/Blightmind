@@ -57,4 +57,35 @@ describe('AssetManifest (Phase 1.1 / Phase 2.5)', () => {
         expect(createdAnims.get('tunnel_active')).toMatchObject({ frameRate: 5, repeat: -1 });
         expect(createdAnims.get('tunnel_purified')).toMatchObject({ frames: [{ key: 'tunnel_mouth', frame: 4 }] });
     });
+
+    it('ART-05: registers horde and signal_alpha 64x64 spritesheets and 8-dir float animations', () => {
+        for (const key of ['horde', 'signal_alpha'] as const) {
+            const entry = AssetManifest.find(e => e.key === key);
+            expect(entry).toMatchObject({
+                key,
+                type: 'spritesheet',
+                path: `assets/sprites/enemies/${key}.png`,
+                frameWidth: 64,
+                frameHeight: 64
+            });
+        }
+
+        const createdAnims = new Map<string, any>();
+        const mockScene: any = {
+            textures: { exists: () => true },
+            anims: {
+                exists: () => false,
+                generateFrameNumbers: vi.fn((key: string, cfg: { start: number; end: number }) =>
+                    Array.from({ length: cfg.end - cfg.start + 1 }, (_, i) => ({ key, frame: cfg.start + i }))
+                ),
+                create: vi.fn((cfg: any) => createdAnims.set(cfg.key, cfg))
+            }
+        };
+        registerAnimations(mockScene);
+
+        expect(createdAnims.get('horde_float_south')).toMatchObject({ frameRate: 6, repeat: -1 });
+        expect(createdAnims.get('horde_float_west')).toMatchObject({ frameRate: 6, repeat: -1 });
+        expect(createdAnims.get('signal_alpha_float_south')).toMatchObject({ frameRate: 6, repeat: -1 });
+        expect(createdAnims.get('signal_alpha_float_north-east')).toMatchObject({ frameRate: 6, repeat: -1 });
+    });
 });

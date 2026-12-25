@@ -395,4 +395,27 @@ describe('BlightNightSystem (Phase 5)', () => {
         const fallback = system.findNearestBlightFrontiers(4);
         expect(fallback).toEqual([{ r: 54, c: 50 }]);
     });
+
+    it('P0 regression: destroy() succeeds safely when Phaser shutdown already destroyed hordeGroup.children', () => {
+        const system = new BlightNightSystem(
+            mockScene,
+            worldState,
+            mockPlayer,
+            mockHeartStone,
+            mockLootSystem,
+            mockFortifications
+        );
+
+        // Simulate Phaser PhysicsGroup after SceneManager.shutdown(): children is undefined so clear() would throw
+        const brokenPhaserGroup: any = {
+            children: undefined,
+            clear: vi.fn(function (this: any) {
+                return this.children.size;
+            })
+        };
+        (system as any).hordeGroup = brokenPhaserGroup;
+
+        expect(() => system.destroy()).not.toThrow();
+        expect(brokenPhaserGroup.clear).not.toHaveBeenCalled();
+    });
 });

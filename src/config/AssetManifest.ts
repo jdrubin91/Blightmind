@@ -114,6 +114,20 @@ function buildAssetManifest(): AssetEntry[] {
             frameHeight: 64
         },
         {
+            key: 'horde',
+            type: 'spritesheet',
+            path: 'assets/sprites/enemies/horde.png',
+            frameWidth: 64,
+            frameHeight: 64
+        },
+        {
+            key: 'signal_alpha',
+            type: 'spritesheet',
+            path: 'assets/sprites/enemies/signal_alpha.png',
+            frameWidth: 64,
+            frameHeight: 64
+        },
+        {
             key: 'sparky',
             type: 'spritesheet',
             path: 'assets/sprites/sparky/sparky.png',
@@ -514,6 +528,24 @@ export function registerAnimations(scene: Phaser.Scene): void {
                 repeat: -1
             });
         });
+    }
+
+    for (const enemyKey of ['horde', 'signal_alpha'] as const) {
+        const hasSheet = scene.textures?.exists ? scene.textures.exists(enemyKey) : false;
+        if (hasSheet && typeof scene.anims.generateFrameNumbers === 'function') {
+            PLAYER_DIRECTIONS.forEach((direction, dirIdx) => {
+                const floatFrames = scene.anims.generateFrameNumbers(enemyKey, {
+                    start: dirIdx * 4,
+                    end: dirIdx * 4 + 3
+                });
+                scene.anims.create({
+                    key: `${enemyKey}_float_${direction}`,
+                    frames: floatFrames,
+                    frameRate: 6,
+                    repeat: -1
+                });
+            });
+        }
     }
 
     const hasSparky = scene.textures?.exists ? scene.textures.exists('sparky') : false;

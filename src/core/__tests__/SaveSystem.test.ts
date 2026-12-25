@@ -4,6 +4,7 @@ import { HostManager } from '../HostManager';
 import { SaveSystem } from '../../systems/SaveSystem';
 import { PreloadScene } from '../../scenes/PreloadScene';
 import { TitleScene } from '../../scenes/TitleScene';
+import { EndingScene } from '../../scenes/EndingScene';
 import { Wall } from '../../entities/Fortification';
 import { Owner, PlayerProfile } from '../../types';
 import { GameConfig } from '../../config/GameConfig';
@@ -311,5 +312,130 @@ describe('SaveSystem & Persistence (Phase 1.1 / B3)', () => {
 
         expect(restored.isBlightNightPending()).toBe(false);
         expect(restored.getAutoLootFilter()).toEqual({ scrap: true, wood: true, rubble: true });
+        expect(restored.getTutorialProgress()).toEqual({ currentStep: 0, completed: false, skipped: false });
+    });
+
+    it('TitleScene: prompts overwrite confirmation when a save exists and cancels safely on ESC/Cancel', () => {
+        const worldState = new WorldState(7);
+        worldState.getInventory().threads = 250;
+        const hostManager = new HostManager(worldState);
+        hostManager.saveState();
+
+        const createdTexts: string[] = [];
+        const createdTextObjs: Array<{ text: string; visible: boolean; setVisible: any }> = [];
+        const kbHandlers = new Map<string, Function>();
+        const title = new TitleScene() as any;
+        title.cameras = { main: { width: 1280, height: 720 } };
+        title.registry = {
+            get: (key: string) => (key === 'worldState' ? worldState : hostManager)
+        };
+        title.cache = { json: { get: vi.fn(() => null) } };
+        title.scene = { start: vi.fn(), launch: vi.fn() };
+        title.textures = { exists: vi.fn(() => false) };
+        title.events = { on: vi.fn() };
+        title.input = {
+            keyboard: {
+                on: vi.fn((ev: string, fn: Function) => kbHandlers.set(ev, fn)),
+                off: vi.fn()
+            }
+        };
+        title.add = {
+            graphics: vi.fn(() => ({
+                fillStyle: vi.fn().mockReturnThis(),
+                fillRect: vi.fn().mockReturnThis(),
+                fillRoundedRect: vi.fn().mockReturnThis(),
+                lineStyle: vi.fn().mockReturnThis(),
+                strokeRoundedRect: vi.fn().mockReturnThis(),
+                setDepth: vi.fn().mockReturnThis(),
+                setVisible: vi.fn().mockReturnThis()
+            })),
+            container: vi.fn(() => ({
+                visible: true,
+                setDepth: vi.fn().mockReturnThis(),
+                setVisible: vi.fn(function (this: any, v: boolean) { this.visible = v; return this; })
+            })),
+            text: vi.fn((_x: number, _y: number, txt: string) => {
+                createdTexts.push(txt);
+                const obj: any = {
+                    text: txt,
+                    visible: true,
+                    setOrigin: vi.fn(),
+                    setStroke: vi.fn(),
+                    setDepth: vi.fn(),
+                    setInteractive: vi.fn(),
+                    setColor: vi.fn(),
+                    setBackgroundColor: vi.fn(),
+                    setVisible: vi.fn(function (this: any, v: boolean) { this.visible = v; return this; }),
+                    on: vi.fn()
+                };
+                for (const k of Object.keys(obj)) {
+                    if (typeof obj[k] === 'function' && k !== 'setVisible') obj[k].mockReturnValue(obj);
+                }
+                createdTextObjs.push(obj);
+                return obj;
+            })
+        };
+
+        title.create();
+
+        // Clicking NEW VOYAGE with existing save opens confirmation modal instead of wiping
+        title.requestNewVoyage();
+        expect(title.isConfirmModalOpen()).toBe(true);
+        expect(createdTexts).toContain('OVERWRITE EXISTING VOYAGE?');
+        expect(worldState.getInventory().threads).toBe(250);
+        expect(title.scene.start).not.toHaveBeenCalled();
+
+        // ESC cancels without wiping save and hides modal objects
+        kbHandlers.get('keydown-ESC')?.();
+        expect(title.isConfirmModalOpen()).toBe(false);
+        expect(worldState.getInventory().threads).toBe(250);
+        const confirmBtn = createdTextObjs.find(o => o.text === '[ CONFIRM NEW VOYAGE ]')!;
+        expect(confirmBtn.visible).toBe(false);
+
+        // P1 regression: Re-opening Overwrite modal re-shows container AND every child object
+        title.requestNewVoyage();
+        expect(title.isConfirmModalOpen()).toBe(true);
+        expect(title.confirmContainer.visible).toBe(true);
+        expect(confirmBtn.visible).toBe(true);
+        const cancelBtn = createdTextObjs.find(o => o.text === '[ CANCEL ]')!;
+        expect(cancelBtn.visible).toBe(true);
+
+        // Confirming starts fresh voyage and overwrites save
+        title.confirmNewVoyage();
+        expect(title.isConfirmModalOpen()).toBe(false);
+        expect(worldState.getInventory().threads).toBe(0);
+        expect(title.scene.start).toHaveBeenCalledWith('MainScene');
+    });
+
+    it('EndingScene: includes Cells Reclaimed from WorldState alongside expedition stats', () => {
+        const worldState = new WorldState(7);
+        worldState.updateCell(10, 10, Owner.HUMAN, false);
+        const expectedCells = worldState.getHumanCellCount();
+        expect(expectedCells).toBeGreaterThan(16);
+
+        const renderedTexts: string[] = [];
+        const ending = new EndingScene() as any;
+        ending.scale = { width: 1280, height: 720 };
+        ending.registry = { get: () => worldState };
+        ending.input = { keyboard: { on: vi.fn() } };
+        ending.tweens = { add: vi.fn() };
+        ending.add = {
+            rectangle: vi.fn(() => ({ setOrigin: vi.fn().mockReturnThis(), setStrokeStyle: vi.fn().mockReturnThis() })),
+            circle: vi.fn(() => ({})),
+            text: vi.fn((_x: number, _y: number, txt: string) => {
+                renderedTexts.push(txt);
+                const obj: any = {
+                    setOrigin: vi.fn().mockReturnThis(),
+                    setInteractive: vi.fn().mockReturnThis(),
+                    on: vi.fn().mockReturnThis()
+                };
+                return obj;
+            })
+        };
+
+        ending.init({ worldState });
+        ending.create();
+
+        expect(renderedTexts.some(t => t.includes('Cells Reclaimed:') && t.includes(String(expectedCells)))).toBe(true);
     });
 });

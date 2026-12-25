@@ -1,7 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { TouchInput, isTouchCapabilityDetected, getRightArcButtons } from '../TouchInput';
+import {
+    TouchInput,
+    isTouchCapabilityDetected,
+    isCompactPortraitViewport,
+    getRightArcButtons
+} from '../TouchInput';
 import { InputState } from '../../types';
 import { saveGameSettings } from '../GameSettings';
+import { GameConfig } from '../../config/GameConfig';
 
 function emptyState(): InputState {
     return {
@@ -167,5 +173,45 @@ describe('TouchInput (D8 / D23 Twin-Stick)', () => {
 
         new TouchInput(scene, true);
         expect(scene.input.addPointer).toHaveBeenCalledWith(2);
+    });
+
+    it('P2-12: scales right-arc buttons and stick metrics cleanly on compact 390x844 portrait viewports', () => {
+        expect(isCompactPortraitViewport(390, 844)).toBe(true);
+        expect(isCompactPortraitViewport(1280, 720)).toBe(false);
+        expect(isCompactPortraitViewport(844, 390)).toBe(false);
+
+        const compactButtons = getRightArcButtons(1280, 720, true);
+        const normalButtons = getRightArcButtons(1280, 720, false);
+        expect(compactButtons[0].radius).toBe(Math.round(GameConfig.touch.buttonRadiusPx * GameConfig.touch.compactPortraitScale));
+        expect(compactButtons[0].radius).toBeGreaterThan(normalButtons[0].radius);
+
+        // Verify zero pairwise overlap and safe 1280x720 containment
+        for (let i = 0; i < compactButtons.length; i++) {
+            const b = compactButtons[i];
+            expect(b.x - b.radius).toBeGreaterThanOrEqual(0);
+            expect(b.x + b.radius).toBeLessThanOrEqual(1280);
+            expect(b.y - b.radius).toBeGreaterThanOrEqual(0);
+            expect(b.y + b.radius).toBeLessThanOrEqual(720);
+            for (let j = i + 1; j < compactButtons.length; j++) {
+                const other = compactButtons[j];
+                const dist = Math.hypot(b.x - other.x, b.y - other.y);
+                expect(dist).toBeGreaterThanOrEqual(b.radius + other.radius);
+            }
+        }
+
+        // Stub 390x844 portrait window and verify TouchInput snapshot + button tap
+        vi.stubGlobal('window', { innerWidth: 390, innerHeight: 844, location: { search: '?touch=1' } });
+        const { scene, inputHandlers } = makeMockScene(1280, 720);
+        const touch = new TouchInput(scene);
+        const snap = touch.getOverlaySnapshot();
+        expect(snap.enabled).toBe(true);
+        expect(snap.compactPortrait).toBe(true);
+        expect(snap.stickMaxRadius).toBeGreaterThan(GameConfig.touch.stickMaxRadiusPx);
+
+        // Tap edge of enlarged TRAP button (outside normal 26px radius, inside 43px compact radius)
+        const trapBtn = snap.buttons.find(b => b.id === 'trap')!;
+        inputHandlers.get('pointerdown')?.({ id: 5, x: trapBtn.x + 36, y: trapBtn.y });
+        inputHandlers.get('pointerup')?.({ id: 5, x: trapBtn.x + 36, y: trapBtn.y });
+        expect(touch.poll(emptyState()).placeTrap).toBe(true);
     });
 });

@@ -6,6 +6,7 @@ export interface GameSettingsData {
     ambienceVolume: number;
     screenShake: boolean;
     mobileAimSnap: boolean;
+    showTutorial: boolean;
 }
 
 export const DEFAULT_GAME_SETTINGS: Readonly<GameSettingsData> = Object.freeze({
@@ -13,7 +14,8 @@ export const DEFAULT_GAME_SETTINGS: Readonly<GameSettingsData> = Object.freeze({
     sfxVolume: 0.8,
     ambienceVolume: 0.6,
     screenShake: GameConfig.ui.screenShakeDefault,
-    mobileAimSnap: GameConfig.ui.mobileAimSnapDefault
+    mobileAimSnap: GameConfig.ui.mobileAimSnapDefault,
+    showTutorial: true
 });
 
 function clamp01(value: unknown, fallback: number): number {
@@ -27,7 +29,8 @@ export function normalizeGameSettings(raw?: Partial<GameSettingsData> | null): G
         sfxVolume: clamp01(raw?.sfxVolume, DEFAULT_GAME_SETTINGS.sfxVolume),
         ambienceVolume: clamp01(raw?.ambienceVolume, DEFAULT_GAME_SETTINGS.ambienceVolume),
         screenShake: typeof raw?.screenShake === 'boolean' ? raw.screenShake : DEFAULT_GAME_SETTINGS.screenShake,
-        mobileAimSnap: typeof raw?.mobileAimSnap === 'boolean' ? raw.mobileAimSnap : DEFAULT_GAME_SETTINGS.mobileAimSnap
+        mobileAimSnap: typeof raw?.mobileAimSnap === 'boolean' ? raw.mobileAimSnap : DEFAULT_GAME_SETTINGS.mobileAimSnap,
+        showTutorial: typeof raw?.showTutorial === 'boolean' ? raw.showTutorial : DEFAULT_GAME_SETTINGS.showTutorial
     };
 }
 

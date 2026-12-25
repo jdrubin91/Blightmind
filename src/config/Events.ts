@@ -5,6 +5,8 @@ export const Events = Object.freeze({
     // Player
     PLAYER_ATTACK: 'player_attack',
     PLAYER_DEATH: 'player_death',
+    ARROW_FIRED: 'arrow_fired',
+    ARROW_SWITCHED: 'arrow_switched',
 
     // Enemies
     STALKER_DEFEATED: 'stalker_defeated',
@@ -37,6 +39,11 @@ export const Events = Object.freeze({
     HUD_PROMPT: 'hud_prompt',
     HUD_INTERACT_PROMPT: 'hud_interact_prompt',
     TERRITORY_UPDATED: 'territory_updated',
+    BEACON_PLACED: 'beacon_placed',
+    ARTERY_ENTERED: 'artery_entered',
+    TUTORIAL_UPDATED: 'tutorial_updated',
+    TUTORIAL_SKIP: 'tutorial_skip',
+    TUTORIAL_RESTART: 'tutorial_restart',
     BLIGHT_NIGHT_WARNING: 'blight_night_warning',
     BLIGHT_NIGHT_STARTED: 'blight_night_started',
     BLIGHT_NIGHT_ENDED: 'blight_night_ended',

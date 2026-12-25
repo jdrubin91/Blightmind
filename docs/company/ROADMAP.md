@@ -42,14 +42,14 @@
 
 ### M2: UI/UX, Onboarding & Mobile Touch (Phase 7)
 - **Owner**: `art-ux-director` + `lead-engineer` | **Gate**: `qa-playtest-lead`
-- **Status**: `IN PROGRESS` (`Pixelify Sans` OFL fonts, weathered-brass `HudScene` + Pause/Settings, 5-tab `WeaversWatch`, and per-pointer twin-stick `TouchInput` shipped & Chrome-verified `2026-12-23`; UI art pack `ART-07`, `TutorialSystem`, charge reticle & mobile portrait scaling remain)
+- **Status**: `IN PROGRESS` (All functional Phase 7 UI, `TutorialSystem`, `ChargeReticle`, `TitleScene` confirm, Pause `[ SAVE & QUIT TO TITLE ]`, `EndingScene` stats, & `390×844` portrait mobile ergonomics complete & Chrome-verified **`5/5/5/5/5`** `2026-12-24`; only `ART-07` Phase 7 UI art pack `assets/ui/` remains)
 - **Key Deliverables**:
   - [x] Bundle local OFL **`Pixelify Sans`** (`D22`) in `public/fonts/` and wire `document.fonts.load` (`2026-12-23`).
   - [ ] Phase 7 UI art pack (`assets/ui/`: `watch_frame`, `panel_9slice`, `buttons`, `icons`, `reticle`, `joystick`, `title_bg`, `logo`, `ending_bg`, `favicon`) — paced via `D18–D21` with `[AWAITING FEEDBACK]` proof cards.
-  - [ ] Diegetic weathered-brass & dark-glass tactical `HudScene` (`D22`, including Echo-Mind resistance chip per `D15`), custom charge reticle, Pause menu (`ESC`/Start), and Settings (volumes, screen shake, controls, mobile aim-snap toggle). *(Brass `HudScene` + `ESC` Pause/Settings complete `2026-12-23`; custom charge reticle remaining.)*
+  - [x] Diegetic weathered-brass & dark-glass tactical `HudScene` (`D22`, including Echo-Mind resistance chip per `D15`), custom charge reticle, Pause menu (`ESC`/Start w/ Save & Quit + New Voyage overwrite confirm), and Settings (volumes, screen shake, controls, tutorial skip/restart, mobile aim-snap toggle) (`2026-12-24`, Chrome `PASS`).
   - [x] `WeaversWatch` 5-tab brass redesign with live trap counts & keyboard/mouse navigation (`2026-12-23`, Chrome `PASS`).
-  - [ ] `TutorialSystem` (ordered first-time contextual prompts, persisted, skippable).
-  - [ ] Multi-touch `TouchInput` (`D8`/`D23`): per-pointer twin-stick draw-and-release (center-deadzone cancel), right-arc thumb buttons (Dodge, Interact, Trap, Arrow Toggle), optional gentle aim-snap assist, and mobile emulation QA (`390×844`). *(Multi-pointer twin-stick + right-arc buttons + aim-snap verified live `2026-12-23`; `P2-12` `390×844` portrait responsive scaling & UI joystick art remaining.)*
+  - [x] `TutorialSystem` (8 ordered first-time contextual prompts, persisted on `PlayerProfile`, skippable/restartable in Settings, desktop + touch copy) (`2026-12-24`, Chrome `PASS`).
+  - [x] Multi-touch `TouchInput` (`D8`/`D23`): per-pointer twin-stick draw-and-release (center-deadzone cancel), right-arc thumb buttons (Dodge, Interact, Trap, Arrow Toggle), optional gentle aim-snap assist, and `390×844` portrait responsive scaling QA (`2026-12-24`, Chrome `PASS`).
 
 ### M3: Audio & Atmosphere (Phase 8)
 - **Owner**: `art-ux-director` + `lead-engineer` | **Gate**: `qa-playtest-lead`
@@ -76,10 +76,8 @@
 
 ## Next Autopilot Safe-Lane Queue (Active — `2026-W52` @ `weekly_budget_pct: 40`)
 
-> *Shipped `2026-12-23` (`9/40` units, `26/40` weekly spent):* **ART-04 Overworld Territory/Props/Traps (`[AWAITING FEEDBACK]`) + Live Wiring**, **M2 Kickoff (`Pixelify Sans` OFL, Brass `HudScene` + `ESC` Pause/Settings, 5-tab `WeaversWatch`, Twin-Stick `TouchInput`)**, **`alert_icons` + `P2-1`/`P2-4`/`P2-10`/`P2-11` + `?touch=1` Fixes (`294/294` tests)**, completing **M1 (`100%`)** with **Chrome `PASS` (`5/5/5/5/4`, `60–61 FPS`, `0` errors)**.
+> *Shipped `2026-12-24` (`8/40` units, `34/40` weekly spent; `6u` left for Fri):* **ART-04 `[APPROVED]`**, **ART-05 Hollow Haven Base, Fortifications, Horde & Signal-Alpha (`[AWAITING FEEDBACK]`) + Blight Night Wiring**, **M2 Functional Completion (`TutorialSystem`, `ChargeReticle`, Save-Overwrite Confirm, `[ SAVE & QUIT TO TITLE ]`, `EndingScene` `Cells Reclaimed`, `390×844` Portrait Scaling)**, & **QA `BUG-01..05` Shutdown/Re-entry Fixes (`309/309` tests, Chrome `PASS` `5/5/5/5/5`)**.
 
-1. **[2 units | `art-ux-director`]** **ART-05: Blight Night Threats & Dungeon Boss Art (Phase 5/6)** (`heart_stone`, `fortifications`, `turret_head`, `horde`, `signal_alpha`, `strain_heart`, `dungeon_tiles`) (`D18–D21`), plus any CEO `ART-04` revisions.
-2. **[3 units | `lead-engineer`]** **M2 Completion — `TutorialSystem`, Custom Charge Reticle, Title/Ending Polish & Portrait `390×844` Mobile Scaling (`P2-12`)**: first-time contextual HUD tutorial (`7.4`), live cursor charge arc (`7.5`), Save & Quit confirm (`7.1/7.6`), and portrait landscape/scale UX (`P2-12`).
-3. **[2 units | `lead-engineer` + `art-ux-director`]** **M3 Kickoff — Moody DSP / WebAudio Soundscape (`SoundManager` Phase 8)**: `tools/audio/make_sfx.mjs` (`D24`), browser autoplay unlock, bow draw tension, arrow impact, ambient wind/drone, Blight Night horn, and Sparky chirps.
-4. **[2 units | `art-ux-director`]** **ART-07: Phase 7 Brass UI & Key Art Pack (`assets/ui/`)** (`watch_frame`, `panel_9slice`, `buttons`, `icons`, `reticle`, `joystick`, `title_bg`, `logo`, `ending_bg`).
-5. **[1 unit | `qa-playtest-lead`]** **M2 Tutorial (<5m First-Time Flow) & `M3` Audio Live Chrome Audit**.
+1. **[2 units | `art-ux-director`]** **ART-06: Blight Artery Dungeon & Strain Heart Boss Art (Phase 6)** (`dungeon_tiles` 32×32 concrete/flesh-stone autotile + corrupted-estate recolor, `strain_heart` 192×192, `vessel` 64×64, `boss_spore`, `slam_telegraph`, `blight_fog`) (`D18–D21`), plus any CEO `ART-05` revisions.
+2. **[2 units | `lead-engineer` + `art-ux-director`]** **M3 Kickoff — Moody DSP / WebAudio Soundscape (`AudioSystem` Phase 8)**: `tools/audio/make_sfx.mjs` (`D24`), browser autoplay unlock, master/SFX/ambience buses wired to `GameSettings`, bow draw/release, arrow impact, ambient wind/drone, Blight Night horn, 60 bpm Deep-Pulse, and Sparky chirps.
+3. **[2 units | `qa-playtest-lead` + `lead-engineer`]** **Friday Weekly Wrap (`6u` budget)**: live Chrome QA sweep across `ART-06` Dungeon/Strain Heart + `M3` Audio SFX/WebAudio + `GameConfig` pacing tune (`D10–D15`), banking cleanly inside `40u` weekly cap (queuing `ART-07` UI art pack & M4 itch.io/GitHub Pages ship for `2026-W53`).

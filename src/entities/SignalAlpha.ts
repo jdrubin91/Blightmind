@@ -18,6 +18,7 @@ export class SignalAlpha extends BlightNightHorde {
 
     public readonly isSignalAlpha: boolean = true;
     protected override hp: number = GameConfig.enemies.signalAlphaHealth;
+    private auraRing: Phaser.GameObjects.Arc | null = null;
 
     constructor(
         scene: Phaser.Scene,
@@ -25,11 +26,65 @@ export class SignalAlpha extends BlightNightHorde {
         y: number,
         target: { x: number; y: number }
     ) {
-        super(scene, x, y, target, SignalAlpha.SIGNAL_SPEED);
+        super(scene, x, y, target, SignalAlpha.SIGNAL_SPEED, 'signal_alpha');
 
-        // Visual distinction: brighter, pulsing tint
-        this.setTint(0xff4400);
-        this.setDisplaySize(48, 48);
+        const hasSignalAlphaTex = Boolean(scene.textures?.exists?.('signal_alpha'));
+        if (hasSignalAlphaTex) {
+            this.setTexture?.('signal_alpha');
+            this.setDisplaySize?.(64, 64);
+            this.setBodySize?.(36, 36);
+        } else {
+            this.setDisplaySize?.(48, 48);
+        }
+        this.applyBaseTint();
+
+        if (typeof scene.add?.circle === 'function') {
+            this.auraRing = scene.add.circle(x, y, SignalAlpha.AURA_RADIUS, 0xd440b8, 0.08);
+            this.auraRing.setDepth?.(1);
+            this.auraRing.setStrokeStyle?.(1.5, 0xe060d0, 0.35);
+        }
+    }
+
+    protected override getBaseTextureKey(): string {
+        return 'signal_alpha';
+    }
+
+    protected override getAnimPrefix(): string {
+        return 'signal_alpha_float';
+    }
+
+    protected override applyBaseTint(): void {
+        if (this.isTagged) {
+            this.setTint?.(0x88ffff);
+            return;
+        }
+        if (this.scene?.textures?.exists?.('signal_alpha')) {
+            this.clearTint?.();
+        } else {
+            this.setTint?.(0xff4400);
+        }
+    }
+
+    public override update(time: number = this.scene?.time?.now ?? Date.now()): void {
+        super.update(time);
+        if (this.auraRing) {
+            if (!this.active || !this.visible) {
+                this.auraRing.setVisible?.(false);
+            } else {
+                this.auraRing.setVisible?.(true);
+                this.auraRing.setPosition?.(this.x, this.y);
+                const pulse = (Math.sin(time / 240) + 1) / 2;
+                this.auraRing.setAlpha?.(0.55 + pulse * 0.45);
+            }
+        }
+    }
+
+    public override destroy(fromScene?: boolean): void {
+        if (this.auraRing) {
+            this.auraRing.destroy?.();
+            this.auraRing = null;
+        }
+        super.destroy(fromScene);
     }
 
     /**
@@ -61,8 +116,8 @@ export class SignalAlpha extends BlightNightHorde {
             this,
             this.scene,
             () => {
-                if (this.active && typeof this.setTint === 'function') {
-                    this.setTint(this.isTagged ? 0x88ffff : 0xff4400);
+                if (this.active) {
+                    this.applyBaseTint();
                 }
             },
             GameConfig.juice.hitFlashMs
