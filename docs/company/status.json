@@ -2,72 +2,62 @@
   "schema_version": 1,
   "project_id": "blightmind",
   "project_name": "Blightmind",
-  "updated_at": "2026-12-24T04:55:30+00:00",
+  "updated_at": "2026-12-25T04:54:49+00:00",
   "headline": "ART-00 Master Palette v2 (64 colors harmonized with map.png) + Style Board v2 (style_board_v2.png + 4\u00d7 contact/GIF/map.png \u00d72 proofs in UX_ART_LOG.md [AWAITING FEEDBACK]) + qa_sheet.py --allow-fx + public/favicon.ico (P2-5)",
-  "overall_progress_pct": 70,
+  "overall_progress_pct": 77,
   "completion_estimate": {
     "estimated_date": "2026-12-27",
-    "earliest_date": "2026-12-26",
+    "earliest_date": "2026-12-27",
     "latest_date": "2026-12-28",
-    "remaining_weeks": 0.6,
-    "remaining_units": 22.0,
+    "remaining_weeks": 0.4,
+    "remaining_units": 16.0,
     "units_per_week": 40.0,
     "calibration_units_per_10pct": 10.0,
     "target_label": "Vertical Slice (M0\u2013M4)",
     "source": "auto",
     "pinned_date": false,
     "is_paused": false,
-    "basis": "~22 u across 11 open deliverables (~2 u/item) at 40 u/wk (40% budget)"
+    "basis": "~16 u across 8 open deliverables (~2 u/item) at 40 u/wk (40% budget)"
   },
   "autopilot": {
     "status": "active",
     "weekly_budget_pct": 40,
     "iso_week": "2026-W52",
-    "units_spent_week": 26.0,
+    "units_spent_week": 34.0,
     "units_cap_week": 40.0,
     "target_branch": "main"
   },
   "build_health": {
     "passing": true,
-    "summary": "PASS (39 files, 294 tests) + npm run build + qa_sheet.py (9/9) + Chrome PASS",
-    "tests_passed": 294,
-    "tests_total": 294
+    "summary": "PASS (41 files, 309 tests) + npm run build + qa_sheet.py (7/7) + Chrome PASS",
+    "tests_passed": 309,
+    "tests_total": 309
   },
   "attention_count": 1,
   "open_inbox_count": 0,
   "awaiting_art_count": 1,
   "latest_commit": {
-    "sha": "4f24fc4",
-    "date": "2026-12-23",
-    "relative_time": "0 seconds ago",
-    "subject": "feat(auto): ship ART-04 territory/props, M2 brass HUD/Watch/fonts, TouchInput & Chrome PASS",
+    "sha": "ae48634",
+    "date": "2026-12-24",
+    "relative_time": "1 second ago",
+    "subject": "feat(auto): ship ART-05 base/horde, M2 Tutorial/Reticle/Save&Quit, portrait mobile & Chrome PASS",
     "author": "Jonathan D. Rubin"
   },
   "next_queue": [
     {
-      "title": "ART-05: Blight Night Threats & Dungeon Boss Art (Phase 5/6) (heart_stone, fortifications, turret_head, horde, signal_alpha, strain_heart, dungeon_tiles) (D18\u2013D21), plus any CEO ART-04 revisions.",
+      "title": "ART-06: Blight Artery Dungeon & Strain Heart Boss Art (Phase 6) (dungeon_tiles 32\u00d732 concrete/flesh-stone autotile + corrupted-estate recolor, strain_heart 192\u00d7192, vessel 64\u00d764, boss_spore, slam_telegraph, blight_fog) (D18\u2013D21), plus any CEO ART-05 revisions.",
       "units": "2 units",
       "owner": "art-ux-director"
     },
     {
-      "title": "M2 Completion \u2014 TutorialSystem, Custom Charge Reticle, Title/Ending Polish & Portrait 390\u00d7844 Mobile Scaling (P2-12): first-time contextual HUD tutorial (7.4), live cursor charge arc (7.5), Save & Quit confirm (7.1/7.6), and portrait landscape/scale UX (P2-12).",
-      "units": "3 units",
-      "owner": "lead-engineer"
-    },
-    {
-      "title": "M3 Kickoff \u2014 Moody DSP / WebAudio Soundscape (SoundManager Phase 8): tools/audio/make_sfx.mjs (D24), browser autoplay unlock, bow draw tension, arrow impact, ambient wind/drone, Blight Night horn, and Sparky chirps.",
+      "title": "M3 Kickoff \u2014 Moody DSP / WebAudio Soundscape (AudioSystem Phase 8): tools/audio/make_sfx.mjs (D24), browser autoplay unlock, master/SFX/ambience buses wired to GameSettings, bow draw/release, arrow impact, ambient wind/drone, Blight Night horn, 60 bpm Deep-Pulse, and Sparky chirps.",
       "units": "2 units",
       "owner": "lead-engineer + art-ux-director"
     },
     {
-      "title": "ART-07: Phase 7 Brass UI & Key Art Pack (assets/ui/) (watch_frame, panel_9slice, buttons, icons, reticle, joystick, title_bg, logo, ending_bg).",
+      "title": "Friday Weekly Wrap (6u budget): live Chrome QA sweep across ART-06 Dungeon/Strain Heart + M3 Audio SFX/WebAudio + GameConfig pacing tune (D10\u2013D15), banking cleanly inside 40u weekly cap (queuing ART-07 UI art pack & M4 itch.io/GitHub Pages ship for 2026-W53).",
       "units": "2 units",
-      "owner": "art-ux-director"
-    },
-    {
-      "title": "M2 Tutorial (<5m First-Time Flow) & M3 Audio Live Chrome Audit.",
-      "units": "1 unit",
-      "owner": "qa-playtest-lead"
+      "owner": "qa-playtest-lead + lead-engineer"
     }
   ],
   "visuals": [
