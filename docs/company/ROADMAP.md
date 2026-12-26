@@ -65,7 +65,7 @@
 - **Key Deliverables**:
   - [x] `GameConfig.ts` balance pass aligned with D10–D15 (first pack kill < 3m, first artery 25–40m, full slice 2–3h) — audited & locked in `BalancePacing.test.ts` (`2026-12-26`).
   - [x] Logic integration tests (full death & Heart-Stone mending cycle, gameplay-driven Blight Night, artery checkpoint persistence, V1.2 save migration fixture) — shipped in `VerticalSliceIntegration.test.ts` + `save_v1_2.json` (`2026-12-26`).
-  - [x] Full `QA_RUBRIC.md` browser QA pass (desktop + `390×844` / `844×390` mobile) and 60 FPS stress test (30 horde + 6 turrets) — verified live on production `dist/` preview (`59.7 FPS` siege / `60.5 FPS` mobile, `0` HTTP/console/page errors, all 7 Friday fixes & 10/10 `ART-07` UI assets verified, rubric **`5/5/5/5/5` `PASS`**, `2026-12-26`).
+  - [x] Full `QA_RUBRIC.md` browser QA pass (desktop + `390×844` / `844×390` mobile) and 60 FPS stress test (30 horde + 6 turrets) — independently verified live on production `dist/` preview by `qa-playtest-lead` (`60.1 avg / 59.5 min FPS` 30-horde+2-alpha+6-turret siege / `60.5 FPS` mobile, `802` HTTP / `0` errors, all 7/7 Friday fixes & 10/10 `ART-07` UI assets verified, rubric **`5/5/5/5/4` `PASS`**, `2026-12-26`).
   - [x] Production build (`base: './'`) + GitHub Pages deploy workflow + itch.io web bundle & storefront copy/GIFs — shipped `vite.config.ts` (`vendor-phaser` chunk + `dist/assets/` copy), `.github/workflows/pages.yml`, `npm run package:itch`, `README.md`, `docs/marketing/{ITCH_STORE_PAGE,PRESS_KIT,DEVLOG_01_VERTICAL_SLICE}.md`, `cover_630x500.png`, & `banner_1280x720.png` (`2026-12-26`).
 
 ### M5: Post-Slice Expansion — Family Co-op (Phase 10 — Deferred)
