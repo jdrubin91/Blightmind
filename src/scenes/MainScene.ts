@@ -32,6 +32,7 @@ import { BlightNightSystem } from '../systems/BlightNightSystem';
 import { TrapSystem } from '../systems/TrapSystem';
 import { TrapInventory, TrapType } from '../traps/TrapInventory';
 import { NetworkManager } from '../network/NetworkManager';
+import { AudioSystem, computeDeepPulseProximity } from '../systems/AudioSystem';
 
 /**
  * MainScene (Tactical Grid View) — Now with Infinite Horizon Exploration
@@ -59,6 +60,9 @@ export class MainScene extends Phaser.Scene {
     private fortificationEntities = new Map<string, FortificationEntity>();
     private blightNightSystem!: BlightNightSystem;
     private trapSystem!: TrapSystem;
+    private audioSystem?: AudioSystem;
+    private unbindAudioEvents?: () => void;
+    private lastAudioProximityCheckMs: number = 0;
     private watchClosedHandler?: () => void;
     private scarfMendedHandler?: () => void;
     
@@ -93,6 +97,7 @@ export class MainScene extends Phaser.Scene {
         this.fragmentPos = null;
         this.lastInteractPrompt = '';
         this.lastTutorialPlayerPos = null;
+        this.lastAudioProximityCheckMs = 0;
         this.worldState = this.registry.get('worldState');
         this.inputManager = new InputManager(this, new TouchInput(this));
         this.combatEngine = new CombatEngine(this);
@@ -260,6 +265,12 @@ export class MainScene extends Phaser.Scene {
         this.setupPerimeterBuildKeys();
         this.installDebugHotkeys();
 
+        // Phase 8 AudioSystem attachment (singleton bus + overworld mood + gameplay SFX)
+        this.audioSystem = AudioSystem.getInstance(this);
+        this.audioSystem.setMusicSlot('overworld');
+        this.unbindAudioEvents?.();
+        this.unbindAudioEvents = this.audioSystem.bindSceneGameplayAudio(this);
+
         // 6. The Unravelling (90s Real-time siege via TerritorySystem; Blight Night is purely gameplay-driven per D12/D13)
         this.territorySystem.startUnravellingTimer();
 
@@ -281,6 +292,8 @@ export class MainScene extends Phaser.Scene {
 
         const onOverworldResume = () => {
             if (this.cameras?.main) this.cameras.main.setVisible(true);
+            this.audioSystem?.attachScene(this);
+            this.audioSystem?.setMusicSlot('overworld');
             const resumedProfile = this.worldState?.getPlayerProfile();
             if (resumedProfile && this.player) {
                 this.player.hydrateFromProfile(resumedProfile);
@@ -306,6 +319,10 @@ export class MainScene extends Phaser.Scene {
 
         this.events.on('shutdown', () => {
             DebugFlags.uninstall(this);
+            this.unbindAudioEvents?.();
+            this.unbindAudioEvents = undefined;
+            this.audioSystem?.detachScene(this);
+            this.audioSystem = undefined;
             this.lastInteractPrompt = '';
             this.game?.events?.emit?.(Events.HUD_INTERACT_PROMPT, '');
             if (this.watchClosedHandler) {
@@ -644,6 +661,7 @@ export class MainScene extends Phaser.Scene {
     private openWeaversWatch(nearHeartStone?: boolean): void {
         this.syncProfileToWorldState();
         const isNearStone = nearHeartStone ?? this.isPlayerNearHeartStone();
+        this.audioSystem?.playSfx('sfx_ui_select');
         this.physics.pause();
         this.scene.launch('WeaversWatch', { spiderBot: this.spiderBot, nearHeartStone: isNearStone });
     }
@@ -699,6 +717,7 @@ export class MainScene extends Phaser.Scene {
         this.blightNightSystem?.computeFlowField();
 
         console.log(`[MainScene] ${fortification.type} raised at Hollow Haven [${row}:${col}].`);
+        this.audioSystem?.playSfx('sfx_build');
         this.cameras.main.flash(250, 180, 220, 255);
         this.territoryDirty = true;
         this.renderGrid();
@@ -754,23 +773,28 @@ export class MainScene extends Phaser.Scene {
         this.blightNightSystem?.computeFlowField();
 
         console.log(`[MainScene] ${structure.type} repaired under pressure at Hollow Haven.`);
+        this.audioSystem?.playSfx('sfx_repair');
         this.cameras.main.flash(180, 120, 255, 180);
         this.territoryDirty = true;
         this.renderGrid();
         return true;
     }
 
-    private updateDeepPulse() {
+    private updateDeepPulse(time: number = this.time?.now ?? Date.now()) {
         const tunnels = this.worldState.getTunnels();
         const px = this.player.x;
         const py = this.player.y;
         
         let minDist = 99999;
+        let minUnpurifiedDist = 99999;
         tunnels.forEach(t => {
             const tx = this.margin + t.c * this.cellSize;
             const ty = this.margin + t.r * this.cellSize;
             const d = Phaser.Math.Distance.Between(px, py, tx, ty) / this.cellSize;
             if (d < minDist) minDist = d;
+            if (!(this.worldState as any).isPurified?.(t.r, t.c) && d < minUnpurifiedDist) {
+                minUnpurifiedDist = d;
+            }
         });
 
         // Threshold 15 cells
@@ -781,6 +805,15 @@ export class MainScene extends Phaser.Scene {
             this.cameras.main.setBackgroundColor(`rgba(20, 0, 10, ${intensity * pulse * 0.5})`);
         } else {
             this.cameras.main.setBackgroundColor('#1a1a1a');
+        }
+
+        if (this.audioSystem && time - this.lastAudioProximityCheckMs >= GameConfig.audio.proximityUpdateIntervalMs) {
+            this.lastAudioProximityCheckMs = time;
+            const proximity01 = computeDeepPulseProximity(minUnpurifiedDist, pulseRadius, {
+                isBlightNightActive: this.blightNightSystem?.getIsActive?.() ?? false,
+                isBlightNightWarning: this.blightNightSystem?.getIsWarning?.() ?? false
+            });
+            this.audioSystem.setDeepPulseProximity(proximity01);
         }
     }
 
@@ -872,7 +905,8 @@ export class MainScene extends Phaser.Scene {
         // Update deep pulse (debug telemetry lives in HudScene at zoom 1.0)
         const px = Math.floor((this.player.x - this.margin) / this.cellSize);
         const py = Math.floor((this.player.y - this.margin) / this.cellSize);
-        this.updateDeepPulse();
+        this.updateDeepPulse(time);
+        this.audioSystem?.update(time, delta);
 
         // Update all active enemies
         this.enemies.getChildren().forEach((enemy: any) => {
@@ -1293,6 +1327,7 @@ export class MainScene extends Phaser.Scene {
 
         if (isTunnel && !isPurified) {
              console.log(`[MainScene] LAUNCHING DUNGEON SCENE at Artery [${row}:${col}]`);
+             this.audioSystem?.playSfx('sfx_door_membrane');
              this.game?.events?.emit?.(Events.ARTERY_ENTERED, { r: row, c: col });
              this.chargeReticle?.hideAndRestoreCursor();
              this.saveSystem?.save();

@@ -6,6 +6,7 @@ import { Events } from '../config/Events';
 import { DebugFlags } from '../config/DebugFlags';
 import { InputState, PlayerProfile } from '../types';
 import { ProjectileSystem } from '../systems/ProjectileSystem';
+import { AudioSystem } from '../systems/AudioSystem';
 import { BowOverlay } from './BowOverlay';
 import {
     triggerHitStop,
@@ -284,6 +285,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
             if (!this.isDrawing) {
                 this.isDrawing = true;
                 this.drawStartTime = now;
+                AudioSystem.playFromScene(this.scene, 'sfx_draw');
             }
             charge01 = Math.min(1.0, (now - this.drawStartTime) / GameConfig.bow.fullDrawMs);
             if (!(this as any)._isHitFlashing) {
@@ -460,6 +462,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         this.isRolling = false;
         this.setVelocity(0, 0);
         this.setTint(0xff6666);
+        AudioSystem.playFromScene(this.scene, 'sfx_stumble');
         console.log('[Player] Stumble — the Weaver overreaches, left vulnerable!');
 
         if (this.anims && typeof this.anims.play === 'function') {
@@ -799,6 +802,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         if (this.isDead || this.isRolling || (DebugFlags.enabled && DebugFlags.isGodMode)) return;
 
         this.health -= amount;
+        AudioSystem.playFromScene(this.scene, 'sfx_hurt');
         triggerHitStop(this.scene, GameConfig.juice.hitStopPlayerHurtMs);
         triggerWhiteHitFlash(
             this,
@@ -915,6 +919,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
         this.setVisible(true);
         this.shadow?.setVisible(true);
         this.bowOverlay?.setVisible(true);
+        AudioSystem.playFromScene(this.scene, 'sfx_pickup_pure');
         console.log('[Player] Scarf Fragment retrieved. Purity restored.');
     }
 

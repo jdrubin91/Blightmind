@@ -53,11 +53,11 @@
 
 ### M3: Audio & Atmosphere (Phase 8)
 - **Owner**: `art-ux-director` + `lead-engineer` | **Gate**: `qa-playtest-lead`
-- **Status**: `QUEUED` (`assets/audio/` and `AudioSystem.ts` do not exist yet)
+- **Status**: `DONE` (`tools/audio/make_sfx.mjs` generating `33` moody DSP WAVs, `assets/audio/CREDITS.md`, `src/systems/AudioSystem.ts` w/ Settings buses, autoplay unlock, filtered wind/drone, 60 bpm Deep-Pulse, & gameplay/UI hooks shipped & Chrome-verified `2026-12-25`)
 - **Key Deliverables**:
-  - [ ] `tools/audio/make_sfx.mjs` (offline Node DSP / filtered-`jsfxr` moody SFX set per `D24`) + `assets/audio/CREDITS.md`.
-  - [ ] `src/systems/AudioSystem.ts` (master/music/SFX buses, distance falloff, browser autoplay unlock, somber procedural WebAudio ambience + sparse synth motifs + proximity-scaled 60 bpm Deep-Pulse, with clean swap slots for future CC0/custom tracks per `D24`).
-  - [ ] Wire SFX hooks into combat, traps, Sparky, UI, fortifications, Blight Night, and Strain Heart.
+  - [x] `tools/audio/make_sfx.mjs` (offline Node DSP / filtered-`jsfxr` moody SFX set per `D24`) + `assets/audio/CREDITS.md` (`2026-12-25`).
+  - [x] `src/systems/AudioSystem.ts` (master/music/SFX buses, distance falloff, browser autoplay unlock, somber procedural WebAudio ambience + sparse synth motifs + proximity-scaled 60 bpm Deep-Pulse, with clean swap slots for future CC0/custom tracks per `D24`) (`2026-12-25`).
+  - [x] Wire SFX hooks into combat, traps, Sparky, UI, fortifications, Blight Night, and Strain Heart (`2026-12-25`, Chrome-verified).
 
 ### M4: Balance, Full QA Sweep & Public Vertical Slice Ship (Phase 9)
 - **Owner**: `qa-playtest-lead` + `lead-engineer` + `marketing-storefront` | **Gate**: `launch-gate` + CEO Sign-Off
@@ -74,10 +74,10 @@
 
 ---
 
-## Next Autopilot Safe-Lane Queue (Active — `2026-W52` @ `weekly_budget_pct: 40`)
+## Next Autopilot Safe-Lane Queue (Queued for ISO Week `2026-W53`)
 
-> *Shipped `2026-12-24` (`8/40` units, `34/40` weekly spent; `6u` left for Fri):* **ART-04 `[APPROVED]`**, **ART-05 Hollow Haven Base, Fortifications, Horde & Signal-Alpha (`[AWAITING FEEDBACK]`) + Blight Night Wiring**, **M2 Functional Completion (`TutorialSystem`, `ChargeReticle`, Save-Overwrite Confirm, `[ SAVE & QUIT TO TITLE ]`, `EndingScene` `Cells Reclaimed`, `390×844` Portrait Scaling)**, & **QA `BUG-01..05` Shutdown/Re-entry Fixes (`309/309` tests, Chrome `PASS` `5/5/5/5/5`)**.
+> *Shipped `2026-12-25` (`6/6` units, `40/40` weekly spent):* **ART-05 `[APPROVED]`**, **ART-06 Blight Artery Dungeon & Strain Heart Boss (`[AWAITING FEEDBACK]`)**, **M3 Audio (`33` DSP WAVs + `AudioSystem.ts` w/ Settings buses, wind/drone & 60 bpm Deep-Pulse, `318/318` tests)**, & **Friday Chrome QA (`PASS WITH WARNINGS` `5/4/3/5/4`, `60.3–60.9 FPS`, `0` errors)**.
 
-1. **[2 units | `art-ux-director`]** **ART-06: Blight Artery Dungeon & Strain Heart Boss Art (Phase 6)** (`dungeon_tiles` 32×32 concrete/flesh-stone autotile + corrupted-estate recolor, `strain_heart` 192×192, `vessel` 64×64, `boss_spore`, `slam_telegraph`, `blight_fog`) (`D18–D21`), plus any CEO `ART-05` revisions.
-2. **[2 units | `lead-engineer` + `art-ux-director`]** **M3 Kickoff — Moody DSP / WebAudio Soundscape (`AudioSystem` Phase 8)**: `tools/audio/make_sfx.mjs` (`D24`), browser autoplay unlock, master/SFX/ambience buses wired to `GameSettings`, bow draw/release, arrow impact, ambient wind/drone, Blight Night horn, 60 bpm Deep-Pulse, and Sparky chirps.
-3. **[2 units | `qa-playtest-lead` + `lead-engineer`]** **Friday Weekly Wrap (`6u` budget)**: live Chrome QA sweep across `ART-06` Dungeon/Strain Heart + `M3` Audio SFX/WebAudio + `GameConfig` pacing tune (`D10–D15`), banking cleanly inside `40u` weekly cap (queuing `ART-07` UI art pack & M4 itch.io/GitHub Pages ship for `2026-W53`).
+1. **[2 units | `lead-engineer`]** **Dungeon & Boss QA Remediation (`P1-13/14`, `P2-13..16`, `Polish-2`)**: fix `DungeonScene` door `setSize` after `refreshBody()` (`P1-13`), Sparky `'guard'` hold on puzzle plates (`P1-14`), broken `Vessel` `clearTint()` (`P2-13`), `darknessTexture`/`fogSprite` depth above `y`-sorted entities (`P2-14`), `F6` debug hotkey in `DungeonScene` (`P2-15`), `"HOLY"` -> `"WHITE-ROOT"` lore label (`P2-16`), and dungeon title depth (`Polish-2`).
+2. **[3 units | `art-ux-director`]** **ART-07: Phase 7 Brass UI & Key Art Pack (`assets/ui/`)** (`watch_frame`, `panel_9slice`, `buttons`, `icons`, `reticle`, `joystick`, `title_bg`, `logo`, `ending_bg`) (`D18–D21`), plus any CEO `ART-06` revisions (completes **M2 `100%`**).
+3. **[3 units | `lead-engineer` + `qa-playtest-lead` + `marketing-storefront`]** **M4 Balance, Full QA Sweep & Public Web Slice Prep**: `GameConfig` pacing tune (`D10–D15`), integration tests, 60 FPS stress QA (`30 horde + 6 turrets`), and `launch-gate` audit before public GitHub Pages + itch.io deploy.

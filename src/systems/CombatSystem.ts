@@ -6,6 +6,7 @@ import { ProjectileSystem, ProjectileSprite } from './ProjectileSystem';
 import { GameConfig } from '../config/GameConfig';
 import { Events } from '../config/Events';
 import { DamageType } from '../types';
+import { AudioSystem } from './AudioSystem';
 import {
     triggerHitStop,
     triggerCameraShake,
@@ -142,8 +143,13 @@ export class CombatSystem {
         }
 
         // Apply damage to enemy
+        const wasTagged = Boolean(enemy.isTagged);
         enemy.takeDamage(finalDamage, arrow.damageType);
         this.telemetryBuffer.logDamage(arrow.damageType, finalDamage);
+        AudioSystem.playFromScene(this.scene, wasTagged ? 'sfx_hit_tagged' : 'sfx_hit', {
+            x: enemy.x,
+            y: enemy.y
+        });
 
         const isFullDrawWhiteRoot =
             arrow.arrowType === 'damage' &&

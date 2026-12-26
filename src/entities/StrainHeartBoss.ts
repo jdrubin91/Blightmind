@@ -4,6 +4,7 @@ import { Player } from './Player';
 import { CombatTarget } from '../systems/CombatSystem';
 import { Events } from '../config/Events';
 import { GameConfig } from '../config/GameConfig';
+import { AudioSystem } from '../systems/AudioSystem';
 import {
     triggerHitStop,
     triggerWhiteHitFlash,
@@ -204,6 +205,10 @@ export class StrainHeartBoss {
     private startSporeTelegraph(time: number): void {
         this.isTelegraphingSpore = true;
         this.sporeTelegraphStartTime = time;
+        AudioSystem.playFromScene(this.scene, 'sfx_boss_roar', {
+            x: this.heartSprite?.x,
+            y: this.heartSprite?.y
+        });
         if (this.scene.anims?.exists('strain_heart_telegraph')) {
             this.heartSprite.play('strain_heart_telegraph');
         }
@@ -258,6 +263,7 @@ export class StrainHeartBoss {
 
             if (remaining <= 0) {
                 // Detonate
+                AudioSystem.playFromScene(this.scene, 'sfx_boss_slam', { x: slam.x, y: slam.y });
                 if (this.player && this.player.active) {
                     const dist = Phaser.Math.Distance.Between(slam.x, slam.y, this.player.x, this.player.y);
                     if (dist <= slam.radius) {
@@ -376,6 +382,7 @@ export class StrainHeartBoss {
 
     private onVesselBroken(): void {
         triggerHitStop(this.scene, GameConfig.juice.hitStopVesselBreakMs);
+        AudioSystem.playFromScene(this.scene, 'sfx_vessel_break');
         const escalation = this.strainHeartLogic.getEscalationState();
 
         if (escalation.blightFogUnlocked) {

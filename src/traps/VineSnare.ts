@@ -21,7 +21,7 @@ export class VineSnare extends Phaser.Physics.Arcade.Image {
         } else {
             enemy.stun?.(GameConfig.traps.vineSnareRootMs);
         }
-        this.scene?.events?.emit(Events.TRAP_TRIGGERED, { x: this.x, y: this.y });
+        this.scene?.events?.emit(Events.TRAP_TRIGGERED, { type: 'vineSnare', x: this.x, y: this.y });
         this.consume();
         return true;
     }

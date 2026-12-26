@@ -5,6 +5,7 @@ import { TrapInventory } from '../traps/TrapInventory';
 import { GameConfig } from '../config/GameConfig';
 import { isCompactPortraitViewport } from '../core/TouchInput';
 import { ChargeReticle } from '../ui/ChargeReticle';
+import { AudioSystem } from '../systems/AudioSystem';
 
 /**
  * TitleScene
@@ -32,6 +33,10 @@ export class TitleScene extends Phaser.Scene {
         this.confirmModalObjects = [];
         this.confirmContainer = undefined;
         this.controlsContainer = undefined;
+
+        const audio = AudioSystem.getInstance(this);
+        audio.setMusicSlot('title');
+        audio.setDeepPulseProximity(0);
 
         const width = this.cameras.main.width;
         const height = this.cameras.main.height;
@@ -133,6 +138,7 @@ export class TitleScene extends Phaser.Scene {
         this.events?.on?.('shutdown', () => {
             if (this.keyEnterHandler) this.input?.keyboard?.off?.('keydown-ENTER', this.keyEnterHandler);
             if (this.keyEscHandler) this.input?.keyboard?.off?.('keydown-ESC', this.keyEscHandler);
+            AudioSystem.getInstance(this).detachScene(this);
         });
     }
 
@@ -159,12 +165,16 @@ export class TitleScene extends Phaser.Scene {
             btn.on('pointerover', () => {
                 btn.setColor('#ffffff');
                 btn.setBackgroundColor('#2e2547');
+                AudioSystem.playFromScene(this, 'sfx_ui_move');
             });
             btn.on('pointerout', () => {
                 btn.setColor('#d0c8b0');
                 btn.setBackgroundColor('#181425');
             });
-            btn.on('pointerup', onClick);
+            btn.on('pointerup', () => {
+                AudioSystem.playFromScene(this, 'sfx_ui_select');
+                onClick();
+            });
         }
 
         return btn;
@@ -271,11 +281,13 @@ export class TitleScene extends Phaser.Scene {
     }
 
     public confirmNewVoyage(): void {
+        AudioSystem.playFromScene(this, 'sfx_ui_select');
         this.hideOverwriteConfirmModal();
         this.startVoyage(true);
     }
 
     public cancelNewVoyage(): void {
+        AudioSystem.playFromScene(this, 'sfx_ui_back');
         this.hideOverwriteConfirmModal();
     }
 
@@ -364,6 +376,7 @@ export class TitleScene extends Phaser.Scene {
             .setInteractive({ useHandCursor: true });
 
         closeBtn.on('pointerup', () => {
+            AudioSystem.playFromScene(this, 'sfx_ui_back');
             this.controlsContainer?.setVisible(false);
         });
 

@@ -7,6 +7,7 @@ import { NetworkManager } from '../network/NetworkManager';
 import { Events } from '../config/Events';
 import { GameConfig } from '../config/GameConfig';
 import { ResourceNodeType } from '../systems/LootSystem';
+import { AudioSystem } from '../systems/AudioSystem';
 
 interface WeaversWatchInitData {
     spiderBot?: SpiderBot;
@@ -200,7 +201,11 @@ export class WeaversWatch extends Phaser.Scene {
 
     public setActiveTab(index: number): void {
         const clamped = Math.max(0, Math.min(TAB_LABELS.length - 1, index));
+        const changed = clamped !== this.activeTab;
         this.activeTab = clamped;
+        if (changed) {
+            AudioSystem.playFromScene(this, 'sfx_ui_move');
+        }
 
         this.tabButtons.forEach((btn, idx) => {
             const isActive = idx === clamped;
@@ -229,6 +234,7 @@ export class WeaversWatch extends Phaser.Scene {
     }
 
     private closeWatch() {
+        AudioSystem.playFromScene(this, 'sfx_ui_back');
         this.game.events.emit(Events.WATCH_CLOSED);
         this.scene.stop('WeaversWatch');
     }
@@ -285,6 +291,7 @@ export class WeaversWatch extends Phaser.Scene {
                 this.localSparkyMode = entry.mode;
                 (this.spiderBot as any)?.setBehaviorMode?.(entry.mode);
                 this.refreshModeButtons();
+                AudioSystem.playFromScene(this, 'sfx_ui_select');
             });
             this.modePillButtons.push({ mode: entry.mode, btn });
             items.push(btn);
@@ -313,6 +320,7 @@ export class WeaversWatch extends Phaser.Scene {
         this.recallBtn.on('pointerdown', () => {
             if (this.spiderBot?.isDetached) {
                 this.spiderBot.returnToPlayer();
+                AudioSystem.playFromScene(this, 'sfx_sparky_chirp');
             }
         });
         this.recallBtn.on('pointerover', () => this.recallBtn?.setColor('#ffffff'));
@@ -586,8 +594,10 @@ export class WeaversWatch extends Phaser.Scene {
                     upg.action();
                     this.threadsText?.setText(`Threads: ${inv.threads}`);
                     console.log(`[WeaversWatch] Upgrade purchased: ${upg.label}`);
+                    AudioSystem.playFromScene(this, 'sfx_repair');
                     this.cameras.main.flash(200, 100, 200, 255);
                 } else {
+                    AudioSystem.playFromScene(this, 'sfx_ui_back');
                     console.log('[WeaversWatch] Insufficient Threads.');
                 }
             });
@@ -750,6 +760,7 @@ export class WeaversWatch extends Phaser.Scene {
                 const next = this.worldState.toggleAutoLootFilter(entry.type);
                 btn.setText(this.formatFilterLabel(entry.label, next));
                 btn.setColor(next ? '#66ffaa' : '#ff6666');
+                AudioSystem.playFromScene(this, 'sfx_ui_select');
             });
             btn.on('pointerover', () => btn.setColor('#ffffff'));
             btn.on('pointerout', () => {

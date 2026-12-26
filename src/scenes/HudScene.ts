@@ -10,6 +10,7 @@ import { TouchOverlaySnapshot, isCompactPortraitViewport } from '../core/TouchIn
 import { TutorialStateSnapshot } from '../systems/TutorialSystem';
 import { ChargeReticle } from '../ui/ChargeReticle';
 import { HostManager } from '../core/HostManager';
+import { AudioSystem } from '../systems/AudioSystem';
 
 export type HudToastPayload = string | { message: string; durationMs?: number };
 
@@ -690,6 +691,7 @@ export class HudScene extends Phaser.Scene {
         this.currentSettings = saveGameSettings({ [key]: nextVal }, this.registry);
         this.refreshSettingsModalTexts();
         this.game?.events?.emit?.(Events.SETTINGS_CHANGED, this.currentSettings);
+        AudioSystem.playFromScene(this, 'sfx_ui_move');
         return this.currentSettings;
     }
 
@@ -697,6 +699,7 @@ export class HudScene extends Phaser.Scene {
         this.currentSettings = saveGameSettings({ [key]: !this.currentSettings[key] }, this.registry);
         this.refreshSettingsModalTexts();
         this.game?.events?.emit?.(Events.SETTINGS_CHANGED, this.currentSettings);
+        AudioSystem.playFromScene(this, 'sfx_ui_select');
         return this.currentSettings;
     }
 
@@ -724,6 +727,7 @@ export class HudScene extends Phaser.Scene {
 
         this.refreshSettingsModalTexts();
         this.game?.events?.emit?.(Events.SETTINGS_CHANGED, this.currentSettings);
+        AudioSystem.playFromScene(this, 'sfx_ui_select');
     }
 
     public saveAndQuitToTitle(): void {
@@ -787,11 +791,13 @@ export class HudScene extends Phaser.Scene {
             this.scene?.pause?.(this.pausedGameplaySceneKey);
         }
         this.game?.events?.emit?.(Events.SETTINGS_MODAL_TOGGLED, true);
+        AudioSystem.playFromScene(this, 'sfx_ui_select');
     }
 
     public closeSettingsModal(): void {
         if (!this.settingsOpen) return;
         this.settingsOpen = false;
+        AudioSystem.playFromScene(this, 'sfx_ui_back');
         this.setSettingsModalVisible(false);
         this.registry?.set?.('settingsOpen', false);
 

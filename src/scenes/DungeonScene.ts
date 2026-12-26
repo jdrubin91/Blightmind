@@ -20,8 +20,10 @@ import { DungeonGenerator, DungeonLayout, DungeonTileType, DungeonRoom } from '.
 import { StrainHeartBoss } from '../entities/StrainHeartBoss';
 import { ChargeReticle } from '../ui/ChargeReticle';
 import { Events } from '../config/Events';
+import { GameConfig } from '../config/GameConfig';
 import { InputState, Owner } from '../types';
 import { triggerCameraShake } from '../utils/GameFeel';
+import { AudioSystem, computeDeepPulseProximity } from '../systems/AudioSystem';
 
 interface DungeonSceneInitData {
     artery?: { r: number; c: number };
@@ -90,6 +92,9 @@ export class DungeonScene extends Phaser.Scene {
     private corruptedHeartStoneHp: number = 10;
     private corruptedHeartStoneSprite: Phaser.GameObjects.Sprite | null = null;
     private chargeReticle?: ChargeReticle;
+    private audioSystem?: AudioSystem;
+    private unbindAudioEvents?: () => void;
+    private lastAudioProximityCheckMs: number = 0;
 
     constructor() {
         super('DungeonScene');
@@ -121,6 +126,7 @@ export class DungeonScene extends Phaser.Scene {
         this.corruptedHeartStoneSprite = null;
         this.vesselRegenStartedAt = null;
         this.activeStrainHeart = null;
+        this.lastAudioProximityCheckMs = 0;
 
         this.combatEngine = new CombatEngine(this);
         this.inputManager = new InputManager(this, new TouchInput(this));
@@ -225,6 +231,15 @@ export class DungeonScene extends Phaser.Scene {
 
         // 8. Event Listeners
         this.setupEventListeners();
+
+        // 9. Phase 8 AudioSystem (dungeon mood + Deep-Pulse)
+        this.audioSystem = AudioSystem.getInstance(this);
+        this.audioSystem.setMusicSlot('dungeon');
+        this.audioSystem.setDeepPulseProximity(
+            computeDeepPulseProximity(0, GameConfig.world.deepPulseRadiusCells, { inDungeon: true })
+        );
+        this.unbindAudioEvents?.();
+        this.unbindAudioEvents = this.audioSystem.bindSceneGameplayAudio(this);
 
         // UI Header notification
         const titleText = this.isBaseReclaim ? 'RECLAIM HOLLOW HAVEN' : 'BLIGHT ARTERY — THE THROAT OF THE WORLD';
@@ -414,6 +429,10 @@ export class DungeonScene extends Phaser.Scene {
         });
 
         this.events.on('shutdown', () => {
+            this.unbindAudioEvents?.();
+            this.unbindAudioEvents = undefined;
+            this.audioSystem?.detachScene(this);
+            this.audioSystem = undefined;
             if (this.lightMaskStamp) {
                 if (typeof this.lightMaskStamp.destroy === 'function') {
                     this.lightMaskStamp.destroy();
@@ -499,6 +518,23 @@ export class DungeonScene extends Phaser.Scene {
             this.fogSprite.tilePositionX += delta * 0.02;
             this.fogSprite.tilePositionY += delta * 0.01;
         }
+
+        // Update 60 bpm Deep-Pulse proximity & ambience scheduler
+        if (this.audioSystem) {
+            if (time - this.lastAudioProximityCheckMs >= GameConfig.audio.proximityUpdateIntervalMs) {
+                this.lastAudioProximityCheckMs = time;
+                const isBossActive = Boolean(this.bossInstance && !this.bossInstance.getIsDefeated());
+                const isBossDefeated = Boolean(this.bossInstance?.getIsDefeated());
+                this.audioSystem.setDeepPulseProximity(
+                    computeDeepPulseProximity(0, GameConfig.world.deepPulseRadiusCells, {
+                        inDungeon: true,
+                        isBossActive,
+                        isBossDefeated
+                    })
+                );
+            }
+            this.audioSystem.update(time, delta);
+        }
     }
 
     /**
@@ -577,6 +613,8 @@ export class DungeonScene extends Phaser.Scene {
             this.activeStrainHeart?.onEncounterEnter();
             // Seal boss arena door
             this.setDoorsSealed(room.id, true);
+            this.audioSystem?.setMusicSlot('boss');
+            this.audioSystem?.playSfx('sfx_boss_roar');
 
             // Instantiate StrainHeartBoss and register vessels with CombatSystem
             if (room.bossHeart && room.vessels && this.activeStrainHeart) {
@@ -626,13 +664,18 @@ export class DungeonScene extends Phaser.Scene {
     }
 
     private setDoorsSealed(roomId: string, sealed: boolean) {
+        let changed = false;
         for (const door of this.doorEntities) {
             if (door.roomId && door.roomId !== roomId) continue;
+            if (door.sealed !== sealed) changed = true;
             door.sealed = sealed;
             door.sprite.setFrame(sealed ? 18 : 20);
             if (door.collider.body) {
                 door.collider.body.enable = sealed;
             }
+        }
+        if (changed) {
+            this.audioSystem?.playSfx('sfx_door_membrane');
         }
     }
 
@@ -643,6 +686,7 @@ export class DungeonScene extends Phaser.Scene {
         let platesHeldCount = 0;
 
         for (const plate of this.plateEntities) {
+            const wasPressed = plate.isPressed;
             const playerDist = Phaser.Math.Distance.Between(this.player.x, this.player.y, plate.x, plate.y);
             const sparkyDist = Phaser.Math.Distance.Between(this.spiderBot.x, this.spiderBot.y, plate.x, plate.y);
 
@@ -663,6 +707,9 @@ export class DungeonScene extends Phaser.Scene {
                 plate.heldBy = null;
                 plate.isPressed = false;
                 plate.sprite.setFrame(16);
+            }
+            if (!wasPressed && plate.isPressed) {
+                this.audioSystem?.playSfx('sfx_plate');
             }
         }
 
@@ -697,6 +744,7 @@ export class DungeonScene extends Phaser.Scene {
         // 1. Exit Portal Check
         const exitDist = Phaser.Math.Distance.Between(px, py, this.layout.exitPoint.x, this.layout.exitPoint.y);
         if (exitDist < 36) {
+            this.audioSystem?.playSfx('sfx_door_membrane');
             this.returnToOverworld(false);
             return;
         }
@@ -709,6 +757,7 @@ export class DungeonScene extends Phaser.Scene {
                 this.restShrineUsed = true;
                 this.player.setHealth(this.player.getMaxHealth());
                 this.player.restockTrackingArrows(3);
+                this.audioSystem?.playSfx('sfx_pickup_pure');
                 console.log('[DungeonScene] White-Root sanctuary node touched. Health and tracking threads restored.');
                 return;
             }
@@ -724,10 +773,12 @@ export class DungeonScene extends Phaser.Scene {
 
             if (distIn < 36) {
                 this.player.setPosition(ventOut.x, ventOut.y);
+                this.audioSystem?.playSfx('sfx_dodge');
                 console.log('[DungeonScene] The Weaver slips through the crawlspace vent, bypassing the pack.');
                 return;
             } else if (distOut < 36) {
                 this.player.setPosition(ventIn.x, ventIn.y);
+                this.audioSystem?.playSfx('sfx_dodge');
                 return;
             }
         }
@@ -738,6 +789,7 @@ export class DungeonScene extends Phaser.Scene {
             if (dist < 40 && plate.heldBy !== 'player') {
                 this.dungeonSession.assignSparkyToPressurePlate(plate.id);
                 this.spiderBot.setPosition(plate.x, plate.y);
+                this.audioSystem?.playSfx('sfx_sparky_chirp');
                 console.log(`[DungeonScene] Sparky assigned to hold pressure plate [${plate.id}].`);
                 return;
             }
@@ -748,6 +800,7 @@ export class DungeonScene extends Phaser.Scene {
             const dist = Phaser.Math.Distance.Between(px, py, this.corruptedHeartStoneSprite.x, this.corruptedHeartStoneSprite.y);
             if (dist < 48) {
                 this.corruptedHeartStoneHp--;
+                this.audioSystem?.playSfx(this.corruptedHeartStoneHp <= 0 ? 'sfx_heartstone_shatter' : 'sfx_heartstone_hit');
                 triggerCameraShake(this, 100, 0.01);
                 console.log(`[DungeonScene] Corrupted Heart-Stone struck! Remaining resilience: ${this.corruptedHeartStoneHp}`);
                 if (this.corruptedHeartStoneHp <= 0) {
@@ -811,6 +864,8 @@ export class DungeonScene extends Phaser.Scene {
      */
     private handleBossVictory() {
         console.log('[DungeonScene] STRAIN HEART DESTROYED. Deep-Pulse severed.');
+        this.audioSystem?.setDeepPulseProximity(0);
+        this.audioSystem?.playSfx('sfx_pickup_pure');
         this.clearedRoomIds.add('room_boss');
         this.setDoorsSealed('room_boss', false);
         this.activeStrainHeart?.onEncounterExit();

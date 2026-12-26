@@ -41,6 +41,44 @@ const blightTiles = [
     'blighttree1', 'blighttree2', 'blighttree3', 'blighttree4'
 ];
 
+export const SFX_KEYS = [
+    'sfx_draw',
+    'sfx_release',
+    'sfx_release_full',
+    'sfx_hit',
+    'sfx_hit_tagged',
+    'sfx_tag',
+    'sfx_dodge',
+    'sfx_stumble',
+    'sfx_hurt',
+    'sfx_death',
+    'sfx_sparky_chirp',
+    'sfx_sparky_zap',
+    'sfx_panic_stun',
+    'sfx_enemy_alert',
+    'sfx_enemy_die',
+    'sfx_trap_vine',
+    'sfx_trap_glass',
+    'sfx_trap_noise',
+    'sfx_pickup',
+    'sfx_pickup_pure',
+    'sfx_build',
+    'sfx_repair',
+    'sfx_turret',
+    'sfx_heartstone_hit',
+    'sfx_heartstone_shatter',
+    'sfx_door_membrane',
+    'sfx_plate',
+    'sfx_boss_roar',
+    'sfx_boss_slam',
+    'sfx_vessel_break',
+    'sfx_ui_move',
+    'sfx_ui_select',
+    'sfx_ui_back'
+] as const;
+
+export type SfxKey = typeof SFX_KEYS[number];
+
 function buildAssetManifest(): AssetEntry[] {
     const manifest: AssetEntry[] = [
         {
@@ -356,6 +394,15 @@ function buildAssetManifest(): AssetEntry[] {
             key: tile,
             type: 'image',
             path: `assets/tiles/${tile}.png`
+        });
+    }
+
+    // Phase 8 Audio SFX (D24)
+    for (const sfxKey of SFX_KEYS) {
+        manifest.push({
+            key: sfxKey,
+            type: 'audio',
+            path: `assets/audio/sfx/${sfxKey}.wav`
         });
     }
 

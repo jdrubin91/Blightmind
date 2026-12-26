@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { WorldState } from '../core/WorldState';
 import { GameConfig } from '../config/GameConfig';
 import { ChargeReticle } from '../ui/ChargeReticle';
+import { AudioSystem } from '../systems/AudioSystem';
 
 /**
  * EndingScene — Victory / Vertical Slice Complete Screen
@@ -31,6 +32,9 @@ export class EndingScene extends Phaser.Scene {
 
     public create() {
         ChargeReticle.restoreCanvasCursor(this.game);
+        const audio = AudioSystem.getInstance(this);
+        audio.setMusicSlot('victory');
+        audio.setDeepPulseProximity(0);
         if (typeof this.scene?.bringToTop === 'function') {
             this.scene.bringToTop('EndingScene');
         }

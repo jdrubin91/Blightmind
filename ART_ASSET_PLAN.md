@@ -226,17 +226,17 @@ Frame counts are targets. Use the §2.4 fallbacks if needed and record what ship
 |---|---|---|---|---|---|---|
 | ✅ | `sootwalker` | 64 | `256×512` (`PLAYER_DIRECTIONS` 8×4 via `D4-rev`: S, N, E + mirrored W; SE/NE→E, SW/NW→W) | 6 | P1 | `assets/sprites/enemies/sootwalker.png` (Style Board v2, ~47px ash/violet wraith with ember eyes, zero saturated red). `qa_sheet.py` PASS. |
 | ✅ | `alpha` | 64 | `256×512` (`PLAYER_DIRECTIONS` 8×4 via `D4-rev`: S, N, E + mirrored W) | 6 | P1 | `assets/sprites/enemies/alpha.png` (Style Board v2, ~52px horned/antlered armored pack leader with glowing magenta Echo-Mind nodes, zero saturated red). `qa_sheet.py` PASS. |
-| ✅ | `horde` | 64 | `256×512` (`PLAYER_DIRECTIONS` 8×4 via `D4-rev`: S, N, E + mirrored W) | 6 | P2 | `assets/sprites/enemies/horde.png` + `.json` (Style Board v2, ~48px bloated violet/ash Blight mass with glowing pustules & ember eyes, zero saturated red, `ART-05`, `[AWAITING FEEDBACK]`). `qa_sheet.py` PASS. |
-| ✅ | `signal_alpha` | 64 | `256×512` (`PLAYER_DIRECTIONS` 8×4 via `D4-rev`: S, N, E + mirrored W) | 6 | P2 | `assets/sprites/enemies/signal_alpha.png` + `.json` (Style Board v2, ~55px armored pack commander w/ pulsing magenta antenna crown, zero saturated red, `ART-05`, `[AWAITING FEEDBACK]`). `qa_sheet.py` PASS. |
+| ✅ | `horde` | 64 | `256×512` (`PLAYER_DIRECTIONS` 8×4 via `D4-rev`: S, N, E + mirrored W) | 6 | P2 | `assets/sprites/enemies/horde.png` + `.json` (Style Board v2, ~48px bloated violet/ash Blight mass with glowing pustules & ember eyes, zero saturated red, `ART-05`, `[APPROVED]`). `qa_sheet.py` PASS. |
+| ✅ | `signal_alpha` | 64 | `256×512` (`PLAYER_DIRECTIONS` 8×4 via `D4-rev`: S, N, E + mirrored W) | 6 | P2 | `assets/sprites/enemies/signal_alpha.png` + `.json` (Style Board v2, ~55px armored pack commander w/ pulsing magenta antenna crown, zero saturated red, `ART-05`, `[APPROVED]`). `qa_sheet.py` PASS. |
 | ✅ | `alert_icons` | 16 | `48×16` (3×1: `!`, `?`, `zZ` in Palette v2) | – | P2 | `assets/sprites/fx/alert_icons.png` + `.json` ready in `assets/sprites/fx/` for `lead-engineer` to wire in `AssetManifest.ts` + `Stalker.ts`. `qa_sheet.py --allow-fx` PASS. |
 
-### 5.4 Boss — the Strain Heart
+### 5.4 Boss — the Strain Heart (`ART-06` built via `tools/art/build_art06_dungeon_boss.py`, `[AWAITING FEEDBACK]`)
 | ✓ | Key / file | Frame | Layout | FPS | Pri | Prompt notes / strategy |
 |---|---|---|---|---|---|---|
-| ☐ | `strain_heart` | 192 | rows: idle pulse 6f, telegraph 4f, hurt 2f, mutate 4f, death 8f | 8 | P2 | Base it on the **concept** `legacy/weeping_mass.png` (it has a fake checkerboard background, so do not reuse its pixels). "colossal pulsing organ of violet flesh and black veins, magenta core light, rooted to the floor by tendrils". Generate idle first (2×3 grid), then other rows with idle as the reference. Pulse is also a scale tween (±4%). |
-| ☐ | `vessel` | 64 | 1 × 4: dormant, active (glowing), cracked, broken | – | P2 | "fleshy sac-like vessel connected by a thick vein, glowing when active". |
-| ☐ | `boss_projectiles` | 16 | spore 3f, slam telegraph decal 32 px (separate key `telegraph`) | 10 | P2 | Spores: violet glowing orbs. Telegraph: red-ember cracked circle decal. |
-| ☐ | `blight_fog` | 256 | 1 × 1 tileable | – | P2 | Soft-edged pixel fog texture, alpha via palette dithering. Scrolls slowly. |
+| ✅ | `strain_heart` | 192 | `1536×960` (`8×5`): `idle` 6f (`0..5`), `telegraph` 4f (`8..11`), `hurt` 2f (`16..17`), `mutate` 4f (`24..27`), `death` 8f (`32..39`) | 6–8 | P2 | `assets/sprites/boss/strain_heart.png` + `.json` (Palette v2 64c, pulsing violet/magenta/amber biomorphic organ rooted by dark tendrils; ZERO scarf red, `ART-06`, `[AWAITING FEEDBACK]`). `qa_sheet.py --allow-fx` PASS. |
+| ✅ | `vessel` | 64 | `256×64` (`4×1`: `dormant` 0, `active` 1, `cracked` 2, `broken` 3) | – | P2 | `assets/sprites/boss/vessel.png` + `.json` (Palette v2 64c, fleshy node sac states; ZERO scarf red, `ART-06`, `[AWAITING FEEDBACK]`). `qa_sheet.py --allow-fx` PASS. |
+| ✅ | `boss_projectiles` (`boss_spore` / `slam_telegraph`) | 16 / 32 | `boss_spore.png` (`64×16`, `4×1`) + `slam_telegraph.png` (`32×32`, 1f) | 10 | P2 | `assets/sprites/boss/boss_spore.png` (pulsing violet-magenta orb) & `assets/sprites/boss/slam_telegraph.png` (ember-amber/magenta cracked ring decal, ZERO scarf red, `ART-06`, `[AWAITING FEEDBACK]`). `qa_sheet.py --allow-fx` PASS. |
+| ✅ | `blight_fog` | 256 | `256×256` seamless tileable (`0/255` alpha) | – | P2 | `assets/sprites/fx/blight_fog.png` (Periodic cellular Bayer 4×4 dithered dark-violet mist, `ART-06`, `[AWAITING FEEDBACK]`). `qa_sheet.py --allow-fx` PASS. |
 
 ### 5.5 Projectiles, FX, pickups — Combat FX v2 (`ART-03` built via `tools/art/build_enemies_v2.py`, `[APPROVED]`)
 | ✓ | Key / file | Frame | Layout | Pri | Notes |
@@ -259,22 +259,22 @@ Frame counts are targets. Use the §2.4 fallbacks if needed and record what ship
 ### 5.7 World props & base
 | ✓ | Key / file | Frame | Layout | Pri | Notes |
 |---|---|---|---|---|---|
-| ✅ | `heart_stone` / `heart_stone_glow` | 48×48 | `144×48` (3×1: healthy 0, damaged 1, shattered 2) + `48×48` additive glow | P2 | `assets/sprites/props/heart_stone.png` + `.json` & `heart_stone_glow.png` (Cream-teal crystal monolith w/ brass collars + zero-fringe `0/255` alpha concentric halo, `ART-05`, `[AWAITING FEEDBACK]`). `qa_sheet.py --allow-fx` PASS. |
-| ✅ | `beacon` | 32×64 | `160×64` (5×1): lit 4f flicker (`0..3`), unlit 1f (`4`) | P2 | `assets/sprites/props/beacon.png` + `.json` (Old Engineer brass lamp post with White-Root sapling in teal glass, `ART-04`, `[APPROVED]`). `qa_sheet.py` PASS. |
-| ✅ | `tunnel_mouth` | 64 | `320×64` (5×1): active 4f pulse (`0..3`), purified 1f (`4`) | P2 | `assets/sprites/props/tunnel_mouth.png` + `.json` (Cracked ruin fissure + pulsing magenta Blight vs White-Root purified crater, `ART-04`, `[APPROVED]`). `qa_sheet.py` PASS. |
-| ✅ | `fortifications` | 40 | `120×160` (3×4): `pit` (`0..1`), `sentry_base` (`2..4`), `spike_pit` (`5..7`), `wall` (`8..10`, slot 11 dup) | P2 | `assets/sprites/props/fortifications.png` + `.json` (Preserves exact `FortificationEntity.ts` frame indexing with intact/damaged/crumbled states in Palette v2, `ART-05`, `[AWAITING FEEDBACK]`). `qa_sheet.py --allow-fx` PASS. |
-| ✅ | `turret_head` / `turret_bolt` | 32 / 8 | `256×32` (8×1: `0=E, 1=NE, 2=N, 3=NW, 4=W, 5=SW, 6=S, 7=SE`) + `8×8` bolt | P2 | `assets/sprites/props/turret_head.png` + `.json` & `assets/sprites/fx/turret_bolt.png` (Brass housing + teal lens + amber plasma bolt matching `FortificationEntity.ts`, `ART-05`, `[AWAITING FEEDBACK]`). `qa_sheet.py --allow-fx` PASS. |
+| ✅ | `heart_stone` / `heart_stone_glow` | 48×48 | `144×48` (3×1: healthy 0, damaged 1, shattered 2) + `48×48` additive glow | P2 | `assets/sprites/props/heart_stone.png` + `.json` & `heart_stone_glow.png` (Cream-teal crystal monolith w/ brass collars + zero-fringe `0/255` alpha concentric halo, `ART-05`, `[APPROVED]`). `qa_sheet.py --allow-fx` PASS. |
+| ✅ | `beacon` | 32×64 | `160×64` (5×1: lit 4f flicker (`0..3`), unlit 1f (`4`) | P2 | `assets/sprites/props/beacon.png` + `.json` (Old Engineer brass lamp post with White-Root sapling in teal glass, `ART-04`, `[APPROVED]`). `qa_sheet.py` PASS. |
+| ✅ | `tunnel_mouth` | 64 | `320×64` (5×1: active 4f pulse (`0..3`), purified 1f (`4`) | P2 | `assets/sprites/props/tunnel_mouth.png` + `.json` (Cracked ruin fissure + pulsing magenta Blight vs White-Root purified crater, `ART-04`, `[APPROVED]`). `qa_sheet.py` PASS. |
+| ✅ | `fortifications` | 40 | `120×160` (3×4): `pit` (`0..1`), `sentry_base` (`2..4`), `spike_pit` (`5..7`), `wall` (`8..10`, slot 11 dup) | P2 | `assets/sprites/props/fortifications.png` + `.json` (Preserves exact `FortificationEntity.ts` frame indexing with intact/damaged/crumbled states in Palette v2, `ART-05`, `[APPROVED]`). `qa_sheet.py --allow-fx` PASS. |
+| ✅ | `turret_head` / `turret_bolt` | 32 / 8 | `256×32` (8×1: `0=E, 1=NE, 2=N, 3=NW, 4=W, 5=SW, 6=S, 7=SE`) + `8×8` bolt | P2 | `assets/sprites/props/turret_head.png` + `.json` & `assets/sprites/fx/turret_bolt.png` (Brass housing + teal lens + amber plasma bolt matching `FortificationEntity.ts`, `ART-05`, `[APPROVED]`). `qa_sheet.py --allow-fx` PASS. |
 | ✅ | `resource_nodes` | 32 | `96×96` (3×3): `scrap`, `wood`, `rubble` × full/half/depleted | P2 | `assets/sprites/props/resource_nodes.png` + `.json` (Palette v2, `ART-04`, `[APPROVED]`). `qa_sheet.py --allow-fx` PASS. |
 | ✅ | `blight_creep` | 40 | `160×200` (4×5): 16-tile NESW mask (`0..15`) + 4 interior (`16..19`) | P2 | `assets/sprites/tiles/blight_creep.png` + `.json` (Semi-opaque dark-plum/violet mats, `N1\|E2\|S4\|W8` autotile, `ART-04`, `[APPROVED]`). |
 | ✅ | `fog` | 40 | `160×200` (4×5): 16-tile NESW mask (`0..15`) + full (`16..19`) | P2 | `assets/sprites/tiles/fog.png` + `.json` (Palette v2 `#0b0a10` / `#120c18` Bayer 4×4 dithered soft edges, `ART-04`, `[APPROVED]`). |
 
-### 5.8 Dungeon tileset (`dungeon_tiles.png`, 32×32, 8 cols)
+### 5.8 Dungeon tileset (`dungeon_tiles.png`, `256×128`, `32×32`, `8×4` cols×rows, `ART-06` `[AWAITING FEEDBACK]`)
 | ✓ | Tiles | Pri | Notes |
 |---|---|---|---|
-| ☐ | Floor ×4 variants (flesh-stone), floor-vein ×2, puddle ×1 | P2 | "moist organic cave floor, dark violet flesh fused with old concrete". Generate as a 4×4 grid of seamless tiles. Verify seams by tiling ×4 in the preview. |
-| ☐ | Wall autotile: 16-tile (4-bit mask) top-face set + 3 front-face variants | P2 | Ribbed tissue walls with cable roots. Front faces are 32×32 and show depth. |
-| ☐ | Pressure plate (up/down), membrane door (closed/opening 3f/open), crawlspace vent (closed/open), pustule light (3f), rest-shrine (White-Root sapling, 2f) | P2 | Props on the decor layer. |
-| ☐ | Corrupted-estate variant (base reclaim): recolor of floor/walls toward brick/concrete | P2 | `recolor.py`. |
+| ✅ | Floor ×4 variants (`floor_plain` `0`, `floor_crack1` `1`, `floor_crack2` `2`, `floor_vein` `3`), `floor_puddle` (`4`), `void` (`6`), `floor_altar` (`7`), `arena_rune` (`26`), `rubble` (`27`) | P2 | `assets/sprites/tiles/dungeon_tiles.png` + `.json` (Seamless Palette v2 organic concrete/flesh-stone tiles preserving `DungeonScene.ts` exact indices). `qa_sheet.py --allow-fx` PASS. |
+| ✅ | Walls & Architecture (`wall_top` `8`, `wall_front` `9`, `wall_conduit` `10`, `wall_pillar` `12`, `wall_eye` `13`, `archway` `14`, `pipe` `15`) | P2 | Ribbed tissue walls, cable-root conduit, brass-banded pillar, watching Echo-Mind wall eye, archway, and Old Engineer industrial pipe (`ART-06`, `[AWAITING FEEDBACK]`). |
+| ✅ | Interactive Props (`pressure_plate_up/down` `16..17`, `membrane_door_closed/opening/open` `18..20`, `vent_closed/open` `21..22`, `pustule_light` `23`, `rest_shrine_dormant/lit` `24..25`) | P2 | Brass/teal pressure plates, fleshy membrane doors, brass crawlspace vents, bioluminescent pustule light, and White-Root rest shrines (`ART-06`, `[AWAITING FEEDBACK]`). |
+| ✅ | Corrupted-estate variant (`floor_estate` `5`, `wall_estate` `11`) | P2 | Ruined Hollow Haven brick/stone floor and masonry wall for `isBaseReclaim` mode (`ART-06`, `[AWAITING FEEDBACK]`). |
 
 ### 5.9 UI (P3)
 | ✓ | Key / file | Size | Notes |

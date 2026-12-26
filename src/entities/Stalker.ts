@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { GameConfig } from '../config/GameConfig';
 import { Events } from '../config/Events';
+import { AudioSystem } from '../systems/AudioSystem';
 import {
     triggerWhiteHitFlash,
     stepEntityKnockback,
@@ -420,6 +421,7 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
 
     public setAwarenessState(state: EnemyAwarenessState, point?: { x: number; y: number }, now: number = Date.now()) {
         if (this.awarenessState === state && state !== 'suspicious') return;
+        const prevState = this.awarenessState;
         this.awarenessState = state;
         if (state === 'suspicious') {
             this.investigatePoint = point ?? { x: this.target.x, y: this.target.y };
@@ -429,6 +431,9 @@ export class Stalker extends Phaser.Physics.Arcade.Sprite {
             this.investigatePoint = null;
             this.lostTargetAt = 0;
             this.showStateIndicator('!');
+            if (prevState !== 'hunt') {
+                AudioSystem.playFromScene(this.scene, 'sfx_enemy_alert', { x: this.x, y: this.y });
+            }
         } else if (state === 'return') {
             this.showStateIndicator('zZ');
         } else {

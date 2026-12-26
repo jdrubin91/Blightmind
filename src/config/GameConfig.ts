@@ -272,5 +272,17 @@ export const GameConfig = Object.freeze({
         fullDrawShakeMs: 70,
         fullDrawShakeIntensity: 0.004,
         maxBurstParticles: 8
+    }),
+    audio: Object.freeze({
+        defaultMaxRangePx: 720,
+        sfxCooldownMs: 65,
+        uiMoveCooldownMs: 45,
+        deepPulseBpm: 60,
+        deepPulseIntervalMs: 1000,
+        deepPulseZeroThreshold: 0.02,
+        ambienceMotifMinIntervalMs: 7000,
+        ambienceMotifMaxIntervalMs: 14000,
+        proximityUpdateIntervalMs: 1000,
+        maxActiveVoices: 16
     })
 });

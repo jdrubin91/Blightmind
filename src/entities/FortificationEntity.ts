@@ -3,6 +3,7 @@ import { FortificationRecord } from './Fortification';
 import { ProjectileSystem } from '../systems/ProjectileSystem';
 import { GameConfig } from '../config/GameConfig';
 import { DamageType } from '../types';
+import { AudioSystem } from '../systems/AudioSystem';
 
 /**
  * FortificationEntity — Physical Overworld Structure
@@ -175,6 +176,7 @@ export class FortificationEntity {
                 if (time - this.lastFireTime >= FortificationEntity.SENTRY_FIRE_INTERVAL_MS) {
                     this.lastFireTime = time;
                     projectileSystem.fireTurretBolt(this.x, this.y, dx, dy, FortificationEntity.SENTRY_DAMAGE);
+                    AudioSystem.playFromScene(this.scene, 'sfx_turret', { x: this.x, y: this.y });
                 }
             }
         }

@@ -13,6 +13,7 @@ import { Events } from '../config/Events';
 import { GameConfig } from '../config/GameConfig';
 import { DebugFlags } from '../config/DebugFlags';
 import { triggerCameraShake } from '../utils/GameFeel';
+import { AudioSystem } from './AudioSystem';
 
 export interface FlowCell {
     cost: number;
@@ -498,6 +499,10 @@ export class BlightNightSystem {
                     enemy.lastAttackTime = now;
                     const remainingHp = this.heartStone.takeDamage(BlightNightSystem.HORDE_STONE_ATTACK_DAMAGE);
                     this.worldState.setHeartStoneHp(remainingHp);
+                    AudioSystem.playFromScene(this.scene, 'sfx_heartstone_hit', {
+                        x: this.heartStone.x,
+                        y: this.heartStone.y
+                    });
 
                     if (remainingHp <= 0) {
                         this.handleSoftGameOver();
@@ -555,6 +560,7 @@ export class BlightNightSystem {
         this.worldState.corruptBaseZone(GameConfig.world.baseSafeRadius);
 
         console.log('[BlightNightSystem] The Heart-Stone shatters. Base fallen.');
+        AudioSystem.playFromScene(this.scene, 'sfx_heartstone_shatter');
 
         if (this.scene.cameras?.main) {
             triggerCameraShake(this.scene, 800, 0.04);

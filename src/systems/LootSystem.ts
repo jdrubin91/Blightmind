@@ -5,6 +5,7 @@ import { SpiderBot } from '../entities/SpiderBot';
 import { Stalker } from '../entities/Stalker';
 import { GameConfig } from '../config/GameConfig';
 import { Events } from '../config/Events';
+import { AudioSystem } from './AudioSystem';
 
 export interface ThreadPickupItem {
     id: string;
@@ -176,6 +177,7 @@ export class LootSystem {
                 if (dist <= LootSystem.COLLECT_RADIUS) {
                     // Collect!
                     this.worldState.getInventory().threads += p.amount;
+                    AudioSystem.playFromScene(this.scene, p.amount >= 15 ? 'sfx_pickup_pure' : 'sfx_pickup');
                     if (p.sprite?.destroy) p.sprite.destroy();
                     this.pickups.splice(i, 1);
                     continue;
@@ -237,6 +239,7 @@ export class LootSystem {
         if (node.charges <= 0) return false;
         this.activeTargetNode = node;
         this.spiderBot.startLooting(node.x, node.y);
+        AudioSystem.playFromScene(this.scene, 'sfx_sparky_chirp');
         return true;
     }
 

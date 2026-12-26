@@ -18,7 +18,7 @@ export class GlassSpikes extends Phaser.Physics.Arcade.Image {
         this.triggered = true;
         const speedMultiplier = Math.max(0, 1 - GameConfig.traps.glassSpikesSpeedPenalty);
         enemy.applyPermanentSpeedPenalty?.(speedMultiplier);
-        this.scene?.events?.emit(Events.TRAP_TRIGGERED, { x: this.x, y: this.y });
+        this.scene?.events?.emit(Events.TRAP_TRIGGERED, { type: 'glassSpikes', x: this.x, y: this.y });
         this.consume();
         return true;
     }
