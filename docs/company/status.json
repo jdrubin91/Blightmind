@@ -2,62 +2,62 @@
   "schema_version": 1,
   "project_id": "blightmind",
   "project_name": "Blightmind",
-  "updated_at": "2026-12-25T04:54:49+00:00",
+  "updated_at": "2026-12-26T04:55:43+00:00",
   "headline": "ART-00 Master Palette v2 (64 colors harmonized with map.png) + Style Board v2 (style_board_v2.png + 4\u00d7 contact/GIF/map.png \u00d72 proofs in UX_ART_LOG.md [AWAITING FEEDBACK]) + qa_sheet.py --allow-fx + public/favicon.ico (P2-5)",
-  "overall_progress_pct": 77,
+  "overall_progress_pct": 87,
   "completion_estimate": {
     "estimated_date": "2026-12-27",
     "earliest_date": "2026-12-27",
     "latest_date": "2026-12-28",
-    "remaining_weeks": 0.4,
-    "remaining_units": 16.0,
+    "remaining_weeks": 0.3,
+    "remaining_units": 13.3,
     "units_per_week": 40.0,
     "calibration_units_per_10pct": 10.0,
     "target_label": "Vertical Slice (M0\u2013M4)",
     "source": "auto",
     "pinned_date": false,
     "is_paused": false,
-    "basis": "~16 u across 8 open deliverables (~2 u/item) at 40 u/wk (40% budget)"
+    "basis": "~13.3 u across 5 open deliverables (~2.67 u/item) at 40 u/wk (40% budget)"
   },
   "autopilot": {
     "status": "active",
     "weekly_budget_pct": 40,
     "iso_week": "2026-W52",
-    "units_spent_week": 34.0,
+    "units_spent_week": 40.0,
     "units_cap_week": 40.0,
     "target_branch": "main"
   },
   "build_health": {
     "passing": true,
-    "summary": "PASS (41 files, 309 tests) + npm run build + qa_sheet.py (7/7) + Chrome PASS",
-    "tests_passed": 309,
-    "tests_total": 309
+    "summary": "PASS (42 files, 318 tests) + npm run build + qa_sheet.py (62/62) + Chrome PASS W/ WARNINGS",
+    "tests_passed": 318,
+    "tests_total": 318
   },
-  "attention_count": 1,
+  "attention_count": 0,
   "open_inbox_count": 0,
-  "awaiting_art_count": 1,
+  "awaiting_art_count": 0,
   "latest_commit": {
-    "sha": "ae48634",
-    "date": "2026-12-24",
+    "sha": "eca551d",
+    "date": "2026-12-25",
     "relative_time": "1 second ago",
-    "subject": "feat(auto): ship ART-05 base/horde, M2 Tutorial/Reticle/Save&Quit, portrait mobile & Chrome PASS",
+    "subject": "feat(auto): ship ART-06 dungeon/boss art, M3 DSP AudioSystem & Deep-Pulse, weekly wrap",
     "author": "Jonathan D. Rubin"
   },
   "next_queue": [
     {
-      "title": "ART-06: Blight Artery Dungeon & Strain Heart Boss Art (Phase 6) (dungeon_tiles 32\u00d732 concrete/flesh-stone autotile + corrupted-estate recolor, strain_heart 192\u00d7192, vessel 64\u00d764, boss_spore, slam_telegraph, blight_fog) (D18\u2013D21), plus any CEO ART-05 revisions.",
+      "title": "Dungeon & Boss QA Remediation (P1-13/14, P2-13..16, Polish-2): fix DungeonScene door setSize after refreshBody() (P1-13), Sparky 'guard' hold on puzzle plates (P1-14), broken Vessel clearTint() (P2-13), darknessTexture/fogSprite depth above y-sorted entities (P2-14), F6 debug hotkey in DungeonScene (P2-15), \"HOLY\" -> \"WHITE-ROOT\" lore label (P2-16), and dungeon title depth (Polish-2).",
       "units": "2 units",
+      "owner": "lead-engineer"
+    },
+    {
+      "title": "ART-07: Phase 7 Brass UI & Key Art Pack (assets/ui/) (watch_frame, panel_9slice, buttons, icons, reticle, joystick, title_bg, logo, ending_bg) (D18\u2013D21), plus any CEO ART-06 revisions (completes M2 100%).",
+      "units": "3 units",
       "owner": "art-ux-director"
     },
     {
-      "title": "M3 Kickoff \u2014 Moody DSP / WebAudio Soundscape (AudioSystem Phase 8): tools/audio/make_sfx.mjs (D24), browser autoplay unlock, master/SFX/ambience buses wired to GameSettings, bow draw/release, arrow impact, ambient wind/drone, Blight Night horn, 60 bpm Deep-Pulse, and Sparky chirps.",
-      "units": "2 units",
-      "owner": "lead-engineer + art-ux-director"
-    },
-    {
-      "title": "Friday Weekly Wrap (6u budget): live Chrome QA sweep across ART-06 Dungeon/Strain Heart + M3 Audio SFX/WebAudio + GameConfig pacing tune (D10\u2013D15), banking cleanly inside 40u weekly cap (queuing ART-07 UI art pack & M4 itch.io/GitHub Pages ship for 2026-W53).",
-      "units": "2 units",
-      "owner": "qa-playtest-lead + lead-engineer"
+      "title": "M4 Balance, Full QA Sweep & Public Web Slice Prep: GameConfig pacing tune (D10\u2013D15), integration tests, 60 FPS stress QA (30 horde + 6 turrets), and launch-gate audit before public GitHub Pages + itch.io deploy.",
+      "units": "3 units",
+      "owner": "lead-engineer + qa-playtest-lead + marketing-storefront"
     }
   ],
   "visuals": [
