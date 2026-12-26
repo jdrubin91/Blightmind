@@ -1,0 +1,18 @@
+{
+  "frameWidth": 48,
+  "frameHeight": 16,
+  "totalCols": 1,
+  "totalRows": 4,
+  "slice": {
+    "left": 12,
+    "right": 12,
+    "top": 4,
+    "bottom": 4
+  },
+  "states": {
+    "normal": 0,
+    "hover": 1,
+    "pressed": 2,
+    "disabled": 3
+  }
+}

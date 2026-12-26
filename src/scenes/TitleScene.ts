@@ -50,28 +50,44 @@ export class TitleScene extends Phaser.Scene {
         bg.fillStyle(0x0b0a10, 1);
         bg.fillRect(0, 0, width, height);
 
-        // Decorative background map tint if loaded
-        if (this.textures.exists('map_bg')) {
+        // ART-07 Title Key Art with subtle dark readability scrim (fallback to map_bg tint)
+        if (this.textures?.exists?.('ui_title_bg') && typeof this.add?.image === 'function') {
+            const titleBg = this.add.image(width / 2, height / 2, 'ui_title_bg');
+            titleBg.setDisplaySize(width, height);
+            const scrim = this.add.graphics();
+            scrim.fillStyle(0x0b0a10, 0.48);
+            scrim.fillRect(0, 0, width, height);
+        } else if (this.textures?.exists?.('map_bg') && typeof this.add?.image === 'function') {
             const mapBg = this.add.image(width / 2, height / 2, 'map_bg');
             mapBg.setDisplaySize(width, height);
             mapBg.setAlpha(0.12);
             mapBg.setTint(0x4a3b69);
         }
 
-        // Title text
-        this.add.text(width / 2, height * 0.28, 'BLIGHTMIND', {
-            fontFamily: GameConfig.ui.fontFamily,
-            fontSize: compact ? '68px' : '56px',
-            color: '#e2d7c5',
-            stroke: '#181425',
-            strokeThickness: 6
-        }).setOrigin(0.5);
+        // ART-07 Brass Logo (fallback to crisp Pixelify Sans title text)
+        if (this.textures?.exists?.('ui_logo') && typeof this.add?.image === 'function') {
+            const logo = this.add.image(width / 2, Math.round(height * 0.21), 'ui_logo');
+            logo.setOrigin?.(0.5);
+            if (width < 700 && typeof logo.setScale === 'function') {
+                logo.setScale(Math.max(0.5, (width - 40) / 640));
+            }
+        } else {
+            this.add.text(width / 2, height * 0.28, 'BLIGHTMIND', {
+                fontFamily: GameConfig.ui.fontFamily,
+                fontSize: compact ? '68px' : '56px',
+                color: '#e2d7c5',
+                stroke: '#181425',
+                strokeThickness: 6
+            }).setOrigin(0.5);
+        }
 
         // Subtitle
-        this.add.text(width / 2, height * 0.36, 'The Loom is Broken. The Blight Remembers.', {
+        this.add.text(width / 2, height * 0.37, 'The Loom is Broken. The Blight Remembers.', {
             fontFamily: GameConfig.ui.fontFamily,
             fontSize: compact ? '20px' : '16px',
-            color: '#938499'
+            color: '#d8ccb8',
+            stroke: '#0b0a10',
+            strokeThickness: 3
         }).setOrigin(0.5);
 
         // Menu buttons

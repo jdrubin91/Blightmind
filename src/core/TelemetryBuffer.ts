@@ -1,6 +1,24 @@
 import { DamageTelemetry } from '../types';
 import { GameConfig } from '../config/GameConfig';
 
+const DAMAGE_TYPE_LABELS: Readonly<Record<string, string>> = Object.freeze({
+    holy: 'WHITE-ROOT',
+    pierce: 'PIERCE',
+    slash: 'SLASH',
+    blunt: 'BLUNT',
+    fire: 'EMBER',
+    shock: 'ARC'
+});
+
+/**
+ * Formats an internal DamageType / telemetry key into BLIGHT_LORE.md player-facing copy
+ * while keeping internal enum & save serialization keys unchanged.
+ */
+export function formatDamageTypeLabel(type: string): string {
+    const normalized = (type || '').trim().toLowerCase();
+    return DAMAGE_TYPE_LABELS[normalized] ?? normalized.toUpperCase();
+}
+
 /**
  * TelemetryBuffer (Adaptive Intelligence)
  * 

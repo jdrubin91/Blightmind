@@ -3,6 +3,8 @@ import { DungeonScene } from '../../scenes/DungeonScene';
 import { WorldState } from '../WorldState';
 import { DungeonGenerator } from '../../dungeons/DungeonGenerator';
 import { Events } from '../../config/Events';
+import { GameConfig } from '../../config/GameConfig';
+import { DebugFlags } from '../../config/DebugFlags';
 import { DamageType } from '../../types';
 
 describe('DungeonEncounter Integration (Phase 6.2 - 6.8)', () => {
@@ -401,7 +403,7 @@ describe('DungeonEncounter Integration (Phase 6.2 - 6.8)', () => {
         expect(scene.add.renderTexture).toHaveBeenCalledWith(640, 360, 640, 360);
         expect(scene.darknessTexture.setOrigin).toHaveBeenCalledWith(0.5, 0.5);
         expect(scene.darknessTexture.setScrollFactor).toHaveBeenCalledWith(0);
-        expect(scene.darknessTexture.setDepth).toHaveBeenCalledWith(40);
+        expect(scene.darknessTexture.setDepth).toHaveBeenCalledWith(GameConfig.dungeon.darknessDepth);
         expect(scene.add.tileSprite).toHaveBeenCalledWith(640, 360, 640, 360, 'blight_fog');
 
         // Place Weaver at arbitrary dungeon world position and align camera worldView around it
@@ -557,5 +559,251 @@ describe('DungeonEncounter Integration (Phase 6.2 - 6.8)', () => {
             placeTrap: false
         });
         expect(scene.player.body.velocity.y).toBeLessThan(0);
+    });
+
+    it('P1-13: calls refreshBody() BEFORE sizing sealed door StaticBody to 3 tiles centered on corridor', () => {
+        const TILE = DungeonGenerator.TILE_SIZE;
+        const createdColliders: any[] = [];
+
+        scene.physics.add.staticSprite = vi.fn((wx: number, wy: number) => {
+            const callOrder: string[] = [];
+            const body: any = {
+                enable: true,
+                width: TILE,
+                height: TILE,
+                x: wx - TILE / 2,
+                y: wy - TILE / 2,
+                offset: { x: 0, y: 0 },
+                setSize: vi.fn((w: number, h: number, center: boolean = true) => {
+                    callOrder.push('body.setSize');
+                    body.width = w;
+                    body.height = h;
+                    if (center) {
+                        body.offset.x = TILE / 2 - w / 2;
+                        body.offset.y = TILE / 2 - h / 2;
+                        body.x = wx - w / 2;
+                        body.y = wy - h / 2;
+                    }
+                    return body;
+                })
+            };
+            const collider: any = {
+                x: wx,
+                y: wy,
+                callOrder,
+                body,
+                setVisible: vi.fn().mockReturnThis(),
+                refreshBody: vi.fn(() => {
+                    callOrder.push('refreshBody');
+                    // Mimic Phaser StaticBody.updateFromGameObject() resetting body to 32x32 frame size
+                    body.width = TILE;
+                    body.height = TILE;
+                    body.x = wx - TILE / 2;
+                    body.y = wy - TILE / 2;
+                    return collider;
+                }),
+                setSize: vi.fn((w: number, h: number) => {
+                    callOrder.push('sprite.setSize');
+                    body.setSize(w, h, true);
+                    return collider;
+                })
+            };
+            createdColliders.push(collider);
+            return collider;
+        });
+
+        scene.init({ artery: { r: 55, c: 55 } });
+        scene.create();
+
+        expect(createdColliders.length).toBeGreaterThan(0);
+        for (const col of createdColliders) {
+            expect(col.callOrder[0]).toBe('refreshBody');
+            expect(col.callOrder[1]).toBe('body.setSize');
+            expect(col.body.width).toBe(TILE * 3);
+            expect(col.body.height).toBe(TILE);
+            // Spans wx - 48 to wx + 48, blocking corridor edge tiles x=39, 40, 41
+            expect(col.body.x).toBe(col.x - (TILE * 3) / 2);
+            expect(col.body.x + col.body.width).toBe(col.x + (TILE * 3) / 2);
+        }
+    });
+
+    it('P1-14: puts Sparky into guard mode anchored on puzzle plate so Sparky stays held across update() and latches door open', () => {
+        scene.init({ artery: { r: 55, c: 55 } });
+        scene.create();
+
+        const plates = scene['plateEntities'];
+        expect(plates.length).toBe(2);
+
+        // Player walks to plate 0 and presses E to assign Sparky
+        scene.player.x = plates[0].x;
+        scene.player.y = plates[0].y;
+        scene.inputManager = { poll: () => ({ interact: true }) };
+        scene['handleInteractions']();
+
+        expect(scene.spiderBot.getBehaviorMode()).toBe('guard');
+        expect(scene.spiderBot.x).toBe(plates[0].x);
+        expect(scene.spiderBot.y).toBe(plates[0].y);
+
+        // Player walks away to plate 1; run multiple Sparky updates -> Sparky MUST remain on plate 0
+        scene.player.x = plates[1].x;
+        scene.player.y = plates[1].y;
+        const setVelSpy = vi.spyOn(scene.spiderBot, 'setVelocity');
+        for (let frame = 0; frame < 10; frame++) {
+            scene.spiderBot.update(1000 + frame * 16, 16);
+        }
+        expect(scene.spiderBot.getBehaviorMode()).toBe('guard');
+        expect(scene.spiderBot.x).toBe(plates[0].x);
+        expect(scene.spiderBot.y).toBe(plates[0].y);
+        expect(setVelSpy).toHaveBeenLastCalledWith(0, 0);
+
+        // Both plates pressed -> puzzle door unseals and latches open even after player walks off plate 1
+        scene['updatePressurePlates']();
+        const puzzleDoor = scene['doorEntities'].find((d: any) => d.id.includes('puzzle'));
+        expect(puzzleDoor).toBeDefined();
+        expect(puzzleDoor.sealed).toBe(false);
+        expect(puzzleDoor.collider.body.enable).toBe(false);
+
+        // Player walks off plate 1 toward the door -> puzzle door stays unsealed
+        scene.player.x = puzzleDoor.sprite.x;
+        scene.player.y = puzzleDoor.sprite.y + 32;
+        scene['updatePressurePlates']();
+        expect(puzzleDoor.sealed).toBe(false);
+        expect(puzzleDoor.collider.body.enable).toBe(false);
+
+        // Pressing E on plate 0 again recalls Sparky cleanly back to follow mode
+        scene.player.x = plates[0].x;
+        scene.player.y = plates[0].y;
+        scene['handleInteractions']();
+        expect(scene.spiderBot.getBehaviorMode()).toBe('follow');
+    });
+
+    it('P2-14 & Polish-2: orders DungeonScene depths strictly as entities < fogSprite < darknessTexture < ChargeReticle < header', () => {
+        const graphicsDepths: number[] = [];
+        const textDepths: Array<{ text: string; depth: number }> = [];
+        let fogDepth = -1;
+        let darknessDepth = -1;
+
+        scene.add.graphics = vi.fn(() => ({
+            setDepth: vi.fn((d: number) => {
+                graphicsDepths.push(d);
+                return { setVisible: vi.fn() };
+            }),
+            setVisible: vi.fn().mockReturnThis(),
+            clear: vi.fn().mockReturnThis(),
+            fillStyle: vi.fn().mockReturnThis(),
+            fillRect: vi.fn().mockReturnThis(),
+            lineStyle: vi.fn().mockReturnThis(),
+            beginPath: vi.fn().mockReturnThis(),
+            moveTo: vi.fn().mockReturnThis(),
+            lineTo: vi.fn().mockReturnThis(),
+            strokePath: vi.fn().mockReturnThis()
+        }));
+        scene.add.text = vi.fn((_x: number, _y: number, txt: string) => {
+            const obj: any = {
+                setOrigin: vi.fn().mockReturnThis(),
+                setDepth: vi.fn((d: number) => {
+                    textDepths.push({ text: txt, depth: d });
+                    return obj;
+                }),
+                setText: vi.fn().mockReturnThis(),
+                setColor: vi.fn().mockReturnThis(),
+                setVisible: vi.fn().mockReturnThis(),
+                setPosition: vi.fn().mockReturnThis(),
+                destroy: vi.fn()
+            };
+            return obj;
+        });
+        scene.add.renderTexture = vi.fn().mockReturnValue({
+            setOrigin: vi.fn().mockReturnThis(),
+            setScrollFactor: vi.fn().mockReturnThis(),
+            setDepth: vi.fn((d: number) => { darknessDepth = d; return {}; }),
+            clear: vi.fn(),
+            fill: vi.fn(),
+            erase: vi.fn(),
+            destroy: vi.fn()
+        });
+        scene.add.tileSprite = vi.fn().mockReturnValue({
+            setOrigin: vi.fn().mockReturnThis(),
+            setScrollFactor: vi.fn().mockReturnThis(),
+            setDepth: vi.fn((d: number) => { fogDepth = d; return {}; }),
+            setAlpha: vi.fn().mockReturnThis(),
+            tilePositionX: 0,
+            tilePositionY: 0,
+            destroy: vi.fn()
+        });
+
+        scene.init({ artery: { r: 55, c: 55 } });
+        scene.create();
+
+        const maxDungeonY = scene.getLayout().height * DungeonGenerator.TILE_SIZE; // 2880
+        const reticleDepth = graphicsDepths.find(d => d === GameConfig.dungeon.reticleDepth);
+        const headerEntry = textDepths.find(t => t.text.includes('BLIGHT ARTERY'));
+
+        expect(fogDepth).toBe(GameConfig.dungeon.fogDepth);
+        expect(darknessDepth).toBe(GameConfig.dungeon.darknessDepth);
+        expect(reticleDepth).toBe(GameConfig.dungeon.reticleDepth);
+        expect(headerEntry?.depth).toBe(GameConfig.dungeon.headerDepth);
+
+        expect(maxDungeonY).toBeLessThan(fogDepth);
+        expect(fogDepth).toBeLessThan(darknessDepth);
+        expect(darknessDepth).toBeLessThan(reticleDepth!);
+        expect(reticleDepth!).toBeLessThan(headerEntry!.depth);
+    });
+
+    it('P2-15: installs F6 debug enemy-clear hotkey in DungeonScene when DebugFlags.enabled is true and uninstalls on shutdown', () => {
+        const kbHandlers = new Map<string, Function>();
+        const sceneListeners = new Map<string, Function[]>();
+        scene.input.keyboard = {
+            createCursorKeys: vi.fn(() => ({})),
+            addKeys: vi.fn(() => ({})),
+            on: vi.fn((ev: string, fn: Function) => kbHandlers.set(ev, fn)),
+            off: vi.fn((ev: string) => kbHandlers.delete(ev))
+        };
+        scene.events = {
+            on: vi.fn((ev: string, fn: Function) => {
+                if (!sceneListeners.has(ev)) sceneListeners.set(ev, []);
+                sceneListeners.get(ev)!.push(fn);
+            }),
+            emit: vi.fn((ev: string, ...args: any[]) => {
+                for (const fn of sceneListeners.get(ev) ?? []) fn(...args);
+            })
+        };
+        scene.game = { events: { emit: vi.fn() } };
+
+        try {
+            DebugFlags.setDebugOverride(true);
+            scene.init({ artery: { r: 55, c: 55 } });
+            scene.create();
+
+            const f6Handler = kbHandlers.get('keydown-F6');
+            expect(f6Handler).toBeDefined();
+
+            // Enter Pack Room 1 -> spawns Alpha + Stalkers and seals doors
+            const pack1 = scene.getLayout().rooms.find((r: any) => r.id === 'room_pack_1');
+            scene.player.x = pack1.center.x;
+            scene.player.y = pack1.center.y;
+            scene['checkRoomTriggers']();
+
+            const pack1Doors = scene['doorEntities'].filter((d: any) => d.roomId === 'room_pack_1');
+            expect(pack1Doors.every((d: any) => d.sealed)).toBe(true);
+            expect(scene.enemies.getChildren().some((e: any) => e.active)).toBe(true);
+
+            // Press F6 -> preventDefault called, all active dungeon pack enemies defeated, doors unseal
+            const fakeEvent = { preventDefault: vi.fn() };
+            f6Handler!(fakeEvent);
+
+            expect(fakeEvent.preventDefault).toHaveBeenCalledTimes(1);
+            expect(scene.enemies.getChildren().some((e: any) => e.active)).toBe(false);
+            expect(scene['clearedRoomIds'].has('room_pack_1')).toBe(true);
+            expect(pack1Doors.every((d: any) => !d.sealed)).toBe(true);
+
+            // Shutdown uninstalls debug hotkeys cleanly
+            scene.events.emit('shutdown');
+            expect(scene.input.keyboard.off).toHaveBeenCalledWith('keydown-F6', expect.any(Function));
+            expect(kbHandlers.has('keydown-F6')).toBe(false);
+        } finally {
+            DebugFlags.setDebugOverride(null);
+            DebugFlags.isGodMode = false;
+        }
     });
 });

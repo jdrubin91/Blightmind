@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import {
     ChargeReticle,
     computeChargeReticleState,
+    computeReticleFrame,
     resolveReticleWorldPosition,
     shouldHideCanvasCursor
 } from '../../ui/ChargeReticle';
@@ -176,5 +177,47 @@ describe('ChargeReticle (§7.2 / §7.5)', () => {
 
         reticle.destroy();
         expect(canvas.style.cursor).toBe('');
+    });
+
+    it('ART-07: steps ui_reticle sprite frames 0->1->2->3 by bow draw charge and cleans up on destroy', () => {
+        expect(computeReticleFrame(0)).toBe(0);
+        expect(computeReticleFrame(0.3)).toBe(1);
+        expect(computeReticleFrame(0.75)).toBe(2);
+        expect(computeReticleFrame(1.0)).toBe(3);
+
+        const { scene } = makeMockScene();
+        const mockSprite: any = {
+            x: 0,
+            y: 0,
+            frame: 0,
+            visible: false,
+            setOrigin: vi.fn().mockReturnThis(),
+            setDepth: vi.fn().mockReturnThis(),
+            setVisible: vi.fn(function (this: any, v: boolean) { this.visible = v; return this; }),
+            setPosition: vi.fn(function (this: any, x: number, y: number) { this.x = x; this.y = y; return this; }),
+            setFrame: vi.fn(function (this: any, f: number) { this.frame = f; return this; }),
+            destroy: vi.fn()
+        };
+        scene.textures = { exists: vi.fn((k: string) => k === 'ui_reticle') };
+        scene.add.sprite = vi.fn(() => mockSprite);
+
+        const reticle = new ChargeReticle(scene, 5000);
+        expect(scene.add.sprite).toHaveBeenCalledWith(0, 0, 'ui_reticle', 0);
+
+        reticle.update({ playerX: 100, playerY: 100, aimX: 1, aimY: 0, charge01: 0, nowMs: 100 });
+        expect(mockSprite.visible).toBe(true);
+        expect(mockSprite.frame).toBe(0);
+
+        reticle.update({ playerX: 100, playerY: 100, aimX: 1, aimY: 0, charge01: 0.7, nowMs: 200 });
+        expect(mockSprite.frame).toBe(2);
+
+        reticle.update({ playerX: 100, playerY: 100, aimX: 1, aimY: 0, charge01: 1.0, nowMs: 300 });
+        expect(mockSprite.frame).toBe(3);
+
+        reticle.hideAndRestoreCursor();
+        expect(mockSprite.visible).toBe(false);
+
+        reticle.destroy();
+        expect(mockSprite.destroy).toHaveBeenCalledTimes(1);
     });
 });

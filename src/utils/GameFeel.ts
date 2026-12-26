@@ -219,11 +219,14 @@ export function triggerWhiteHitFlash(
     if (typeof scene?.time?.delayedCall === 'function') {
         scene.time.delayedCall(durationMs, () => {
             target._isHitFlashing = false;
-            if (target.active === false) return;
+            const isDestroyed = 'scene' in target && !target.scene;
+            if (isDestroyed) return;
             if (typeof target.clearTint === 'function') {
                 target.clearTint();
             }
-            onRestore?.();
+            if (target.active !== false) {
+                onRestore?.();
+            }
         });
     } else {
         target._isHitFlashing = false;

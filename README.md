@@ -1,82 +1,100 @@
-# Blightmind — Survival Attrition
+# Blightmind — Survival Attrition (V2.0 Web Vertical Slice)
 
-**Mission:** A 100×100 persistent world survival game set in overgrown modern ruins. An atmospheric blend of real-time attrition combat, territorial reclamation, and defensive base management against the adaptive Blightmind.
+**A persistent 100×100 territory survival-attrition game set in overgrown modern ruins.** Play as **The Weaver** alongside **Sparky** (your weathered-brass Weaver-Bot), hunt adaptive **Soot-Walker** packs, fortify **Hollow Haven** around the **Heart-Stone**, descend into **Blight Arteries** to shatter the **Strain Heart**, and hold the line through **Blight Night**.
 
-> **Current Milestone:** Single-Player Web Vertical Slice (see [VERTICAL_SLICE_PLAN.md](file:///Users/jrubin/Repositories/Blightmind/VERTICAL_SLICE_PLAN.md)). Multiplayer mesh (Gun.js/CRDT) and native wrapping (Capacitor/Steam) are architected and deferred to Phase 10.
+- **Play Live (GitHub Pages):** [https://jdrubin91.github.io/Blightmind/](https://jdrubin91.github.io/Blightmind/)
+- **Mobile Touch Preview:** Append `?touch=1` (e.g., `?touch=1` or `http://localhost:5173/?touch=1`)
+- **Debug Mode:** Append `?debug=1` for live telemetry HUD & developer hotkeys
+
+> **Current Milestone:** Single-Player Web Vertical Slice V2.0 (see [VERTICAL_SLICE_PLAN.md](VERTICAL_SLICE_PLAN.md)). Phase 10 multiplayer mesh (Gun.js/CRDT) and native wrappers (Capacitor/Steam) remain scaffolded and deferred.
+
+---
+
+## Core Vertical Slice Features
+
+- **100×100 Persistent Overworld**: Real-time territory reclamation, fog-of-war discovery, Heart-Beacon forward outposts (50 Threads, radius 3), finite Blight population, and bounded offline drift (`<= 8` cells, zero offline Heart-Stone damage).
+- **Loom-Bow & Adaptive Combat**: Charged White-Root arrows (30 dmg + knockback), Tracking Arrows (+25% vulnerability + 10-minute Map Table heat zones + Sparky 300px proximity ping), and 3 deployable field traps (`Vine-Snare`, `Glass-Spikes`, `Noisemaker`).
+- **The Echo-Mind**: Tracks your damage mix and adapts resistance up to a 35% cap, telegraphed on HUD and inside the Weaver's Watch.
+- **Blight Arteries & Strain Heart Boss**: Multi-room procedural dungeons with sealed membrane corridors, Sparky pressure-plate puzzle, solo stealth crawlspace bypass, White-Root sanctuary node, and 3-vessel Strain Heart boss encounters with checkpoint persistence.
+- **Hollow Haven & Blight Night**: Perimeter fortifications (`Wall`, `Sentry Turret`, `Spike Pit`, `Pit`), gameplay-driven Dusk Threat -> 4-minute Hollow Haven prep countdown -> 3-wave siege with Signal-Alpha armor auras, Soft Game Over, and Base Reclaim dungeon.
+- **Weaver's Watch & Diegetic Audio**: 5-tab weathered-brass pocket watch (`Sparky`, `Traps & Arrows`, `Map Table`, `Upgrades`, `Sanctuary & Log`), pause/settings modal (`ESC`), and procedural WebAudio SFX + 60 bpm Deep-Pulse heartbeat.
 
 ---
 
 ## Technical Stack
-- **Engine**: Phaser 3 (TypeScript / Vite)
-- **Viewport**: 1280×720 FIT, Pixel Art mode (`pixelArt: true`, `roundPixels: true`)
-- **Persistence**: LocalStorage with automatic periodic autosave & offline drift simulation via `HostManager`
-- **Networking (Planned Phase 10)**: Gun.js (P2P State Sync) + CRDT mesh
-- **Testing**: Vitest (`npx vitest run`) + TypeScript (`npm run typecheck`)
+
+- **Engine**: Phaser 3 (TypeScript `strict: true`, Vite 5 with vendor chunk splitting)
+- **Viewport**: 1280×720 FIT, native pixel art (`pixelArt: true`, `roundPixels: true`)
+- **Persistence**: LocalStorage autosave + backwards-compatible V1.2 schema migration via `HostManager`
+- **Testing**: Vitest (`npm run check` = `tsc --noEmit && vitest run`)
 
 ---
 
-## 🎮 Controls
+## Controls
 
-| Action | Keyboard / Mouse | Gamepad | Mobile Touch |
+| Action | Keyboard / Mouse | Gamepad | Mobile Touch (`?touch=1`) |
 | :--- | :--- | :--- | :--- |
-| **Movement** | `W` / `A` / `S` / `D` | Left Thumbstick | Virtual Joystick |
-| **Aim** | Mouse Cursor | Right Thumbstick / Move Dir | Aim Vector |
-| **Draw / Fire Bow** | Left Mouse Button (Hold) / `F` | Right Trigger / `A` Button | Fire Button (Hold) |
-| **Switch Arrow** | `Q` / Mouse Scroll | `Y` Button / D-Pad Up | Ammo Switcher Icon |
-| **Dodge Roll** | `Space` | `B` Button | Dodge Button |
-| **Interact** | `E` (Contextual prompt) | `X` Button | Tap Context Prompt |
-| **Quick Trap 1 (Vine-Snare)** | `1` | D-Pad Left | Trap Slot 1 |
-| **Quick Trap 2 (Glass-Spikes)** | `2` | D-Pad Down | Trap Slot 2 |
-| **Quick Trap 3 (Noisemaker)** | `3` | D-Pad Right | Trap Slot 3 |
-| **Weaver's Watch** | `Tab` / `ESC` | View / Select Button | Watch Icon |
-| **Map Screen** | `M` | Menu / Start Button | Map Icon |
+| **Movement** | `W` / `A` / `S` / `D` | Left Stick | Left Virtual Stick |
+| **Aim** | Mouse Cursor | Right Stick / Move Dir | Right Virtual Stick |
+| **Draw / Fire Loom-Bow** | Hold Left Click / `F` | Right Trigger / `A` | Right Stick Hold & Release |
+| **Switch Arrow** | `Q` / Mouse Wheel | `Y` / D-Pad Up | `Q` Arc Button |
+| **Dodge Roll** | `Space` | `B` | `DODGE` Arc Button |
+| **Interact / Place Sparky** | `E` | `X` | `E` Arc Button |
+| **Select / Deploy Trap** | `1` / `2` / `3` + `T` | D-Pad + LB | `TRAP` Arc Button |
+| **Weaver's Watch (5 Tabs)** | `Tab` (`1–5` / `←→` tabs) | Select / View | `WATCH` Button |
+| **Pause / Settings** | `ESC` (or `[SETTINGS]` HUD button) | Start | `[SETTINGS]` Button |
+| **Hollow Haven Perimeter Build** | `Z` Wall, `X` Sentry, `C` Spikes, `V` Pit, `B` Repair | — | — |
+| **Base Shortcuts** | `R` Restock Traps, `U` Watch Upgrades | — | — |
 
 ---
 
-## 🛠️ Developer Hotkeys & Debug Mode
+## Developer Hotkeys (`?debug=1`)
 
-Launch the web build with `?debug=1` query parameter (e.g. `http://localhost:5173/?debug=1`) to enable cheat shortcuts and diagnostics:
+Launch with `?debug=1` (e.g., `http://localhost:5173/?debug=1`) to enable the diagnostic HUD footer and developer hotkeys:
 
-| Key | Debug Action | Description |
+| Key | Action | Scope |
 | :--- | :--- | :--- |
-| `F1` | **+100 Pure Thread** | Adds 100 thread supplies to inventory |
-| `F2` | **+50 All Traps** | Refills all 3 trap types to 50 |
-| `F3` | **Purify Artery** | Immediately purifies current Artery / cleanses tunnel |
-| `F4` | **Trigger Blight Night** | Immediately forces the weekly Blight Night horde siege |
-| `F5` | **Toggle Godmode** | Weaver becomes invulnerable to all damage |
-| `F6` | **Cycle Teleport** | Teleports player between Base `[50, 50]` and the 3 Arteries |
-| `F9` | **Toggle Overlay** | Shows live diagnostics (FPS, population, camera pos, state) |
+| `F1` | Trigger Blight Night (30s fast prep countdown) | Overworld (`MainScene`) |
+| `F2` | Grant +500 Threads | Overworld & Dungeon |
+| `F3` | Reveal Full 100×100 Map | Overworld (`MainScene`) |
+| `F4` | Toggle Weaver God Mode | Overworld & Dungeon |
+| `F5` | Teleport to Nearest Unpurified Artery | Overworld (`MainScene`) |
+| `F6` | Clear Visible / Active Dungeon Enemies | Overworld & Dungeon |
+| `F9` | Wipe LocalStorage Save & Reload | Global |
 
 ---
 
-## 🎨 Art & Audio Pipeline
+## Art & Audio Pipeline
 
-- **Art Direction**: 32-color curated palette, post-apocalyptic modern ruins with overgrown flora and Old Engineer technology.
-- **Master Art Plan**: See [ART_ASSET_PLAN.md](file:///Users/jrubin/Repositories/Blightmind/ART_ASSET_PLAN.md) for color palettes, prompt recipes, and the P1–P3 asset manifest.
-- **Python Art Tools**: Located in `tools/art/`:
-  - `remove_background.py`: Chroma-key & alpha cleanup for raw generator outputs.
-  - `quantize_palette.py`: Strict color quantization against the canonical palette.
+- **Art Direction**: Curated 48–64 color Style Board v2 palette harmonized with `map.png`, modern overgrown ruins + weathered-brass Old Engineer tech (see [ART_ASSET_PLAN.md](ART_ASSET_PLAN.md) and [BLIGHT_LORE.md](BLIGHT_LORE.md)).
+- **Python Art Pipeline (`tools/art/`)**: `.venv/bin/python tools/art/<script>.py` + sprite QA validator `qa_sheet.py`.
+- **Audio Runtime**: WebAudio procedural SFX + ambient stems + 60 bpm Deep-Pulse wired in `src/systems/AudioSystem.ts`.
 
 ---
 
-## 🚀 Getting Started
+## Local Development & Packaging
 
 1. **Install Dependencies**:
    ```bash
    npm install
    ```
 
-2. **Run Quality Verification (Headless)**:
+2. **Typecheck & Run Full Test Suite**:
    ```bash
-   npm run check       # Runs typecheck (tsc) + vitest run
+   npm run check        # Runs tsc --noEmit && vitest run
    ```
 
 3. **Run Local Dev Server**:
    ```bash
-   npm run dev
+   npm run dev          # http://localhost:5173/
    ```
 
 4. **Production Build**:
    ```bash
-   npm run build
+   npm run build        # Outputs dist/ with vendor-phaser chunk split
+   ```
+
+5. **Package itch.io HTML5 Zip**:
+   ```bash
+   npm run package:itch # Builds dist/ -> release/blightmind-vertical-slice-web.zip (index.html at root)
    ```

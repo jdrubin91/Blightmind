@@ -79,6 +79,28 @@ export const SFX_KEYS = [
 
 export type SfxKey = typeof SFX_KEYS[number];
 
+export const UI_ICON_FRAMES = Object.freeze({
+    vine_snare: 0,
+    glass_spikes: 1,
+    noisemaker: 2,
+    damage_arrow: 3,
+    tracking_arrow: 4,
+    threads: 5,
+    pure_thread: 6,
+    sparky: 7,
+    leg_servos: 8,
+    capacitor: 9,
+    deep_scan: 10,
+    momentum: 11,
+    silent_thread: 12,
+    heart_stone: 13,
+    beacon: 14,
+    wall: 15,
+    turret: 16,
+    spike_pit: 17,
+    pit: 18
+});
+
 function buildAssetManifest(): AssetEntry[] {
     const manifest: AssetEntry[] = [
         {
@@ -357,7 +379,36 @@ function buildAssetManifest(): AssetEntry[] {
         { key: 'map_bg', type: 'image', path: 'assets/tiles/map.png' },
         { key: 'map_grid', type: 'json', path: 'map_grid.json' },
         { key: 'style_board', type: 'image', path: 'assets/style/style_board.png' },
-        { key: 'blightmind_palette', type: 'image', path: 'assets/palette/blightmind.png' }
+        { key: 'blightmind_palette', type: 'image', path: 'assets/palette/blightmind.png' },
+        // ART-07 Phase 7 Brass UI & Key Art Pack
+        { key: 'ui_title_bg', type: 'image', path: 'assets/ui/title_bg.png' },
+        { key: 'ui_ending_bg', type: 'image', path: 'assets/ui/ending_bg.png' },
+        { key: 'ui_logo', type: 'image', path: 'assets/ui/logo.png' },
+        { key: 'ui_watch_frame', type: 'image', path: 'assets/ui/watch_frame.png' },
+        { key: 'ui_panel_9slice', type: 'image', path: 'assets/ui/panel_9slice.png' },
+        {
+            key: 'ui_buttons',
+            type: 'spritesheet',
+            path: 'assets/ui/buttons.png',
+            frameWidth: 48,
+            frameHeight: 16
+        },
+        {
+            key: 'ui_icons',
+            type: 'spritesheet',
+            path: 'assets/ui/icons.png',
+            frameWidth: 16,
+            frameHeight: 16
+        },
+        {
+            key: 'ui_reticle',
+            type: 'spritesheet',
+            path: 'assets/ui/reticle.png',
+            frameWidth: 32,
+            frameHeight: 32
+        },
+        { key: 'ui_joystick_base', type: 'image', path: 'assets/ui/joystick_base.png' },
+        { key: 'ui_joystick_knob', type: 'image', path: 'assets/ui/joystick_knob.png' }
     ];
 
     // Player individual directional animation frames

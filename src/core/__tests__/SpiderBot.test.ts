@@ -308,4 +308,38 @@ describe('SpiderBot — Perched State (V2.0 / Phase 3.3)', () => {
         expect(shadowMock.x).toBe(180);
         expect(shadowMock.y).toBe(136);
     });
+
+    it('P1-14: stays anchored at guard coordinates across update() ticks even as the Weaver walks away', () => {
+        const { bot, mockTarget } = buildSpiderBot({ botX: 100, botY: 100, targetX: 100, targetY: 100 });
+
+        // First perch on Weaver
+        bot.update(1000, 16);
+        expect(bot.getIsPerched()).toBe(true);
+
+        // Assign Sparky to guard a pressure plate at (320, 480)
+        bot.setPosition(320, 480);
+        bot.setBehaviorMode('guard', 320, 480);
+        expect(bot.getBehaviorMode()).toBe('guard');
+        expect(bot.getIsPerched()).toBe(false);
+        expect(bot.getGuardAnchor()).toEqual({ x: 320, y: 480 });
+
+        // Weaver walks far away to the second plate
+        mockTarget.x = 640;
+        mockTarget.y = 480;
+        const velSpy = vi.spyOn(bot, 'setVelocity');
+
+        for (let i = 0; i < 5; i++) {
+            bot.update(1016 + i * 16, 16);
+        }
+
+        expect(bot.x).toBe(320);
+        expect(bot.y).toBe(480);
+        expect(bot.getIsPerched()).toBe(false);
+        expect(velSpy).toHaveBeenLastCalledWith(0, 0);
+
+        // Returning to player switches guard back to follow
+        bot.returnToPlayer();
+        expect(bot.getBehaviorMode()).toBe('follow');
+        expect(bot.getGuardAnchor()).toBeNull();
+    });
 });

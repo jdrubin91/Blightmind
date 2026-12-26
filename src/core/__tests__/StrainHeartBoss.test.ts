@@ -208,4 +208,83 @@ describe('StrainHeartBoss (Phase 6.5)', () => {
         targets[1].takeDamage(40, 'pierce');
         expect(resumedBoss.getActiveVessel()?.hp).toBe(60);
     });
+
+    it('P2-13: clears white hit-flash tint on broken vessels immediately and when 60ms timer fires after deactivation', () => {
+        const delayedQueue: Array<{ ms: number; cb: () => void }> = [];
+        const deferredScene: any = {
+            add: {
+                sprite: vi.fn().mockImplementation((x, y, key, frame) => {
+                    const spr: any = {
+                        x,
+                        y,
+                        key,
+                        frame,
+                        active: true,
+                        scene: null,
+                        tintedWhite: false,
+                        setDepth: vi.fn().mockReturnThis(),
+                        setScale: vi.fn().mockReturnThis(),
+                        setAlpha: vi.fn().mockReturnThis(),
+                        setFrame: vi.fn(function (this: any, f: number) { this.frame = f; return this; }),
+                        setActive: vi.fn(function (this: any, a: boolean) { this.active = a; return this; }),
+                        setTintFill: vi.fn(function (this: any) { this.tintedWhite = true; return this; }),
+                        clearTint: vi.fn(function (this: any) { this.tintedWhite = false; return this; }),
+                        play: vi.fn().mockReturnThis(),
+                        destroy: vi.fn(function (this: any) { this.scene = undefined; })
+                    };
+                    spr.scene = deferredScene;
+                    return spr;
+                }),
+                graphics: vi.fn().mockReturnValue({
+                    setDepth: vi.fn().mockReturnThis(),
+                    clear: vi.fn().mockReturnThis(),
+                    fillStyle: vi.fn().mockReturnThis(),
+                    fillRect: vi.fn().mockReturnThis()
+                })
+            },
+            anims: { exists: vi.fn().mockReturnValue(true) },
+            events: { emit: vi.fn() },
+            time: {
+                delayedCall: vi.fn((ms: number, cb: () => void) => {
+                    delayedQueue.push({ ms, cb });
+                })
+            }
+        };
+
+        const freshArtery = new BlightArtery(new WorldState(), 25, 25);
+        const deferredBoss = new StrainHeartBoss(
+            deferredScene,
+            400,
+            200,
+            [
+                { id: 'vessel-1', x: 400, y: 120 },
+                { id: 'vessel-2', x: 320, y: 260 },
+                { id: 'vessel-3', x: 480, y: 260 }
+            ],
+            new StrainHeart(freshArtery),
+            mockPlayer
+        );
+
+        const vessel1Sprite = deferredBoss.getVesselEntities()[0].sprite as any;
+        expect(vessel1Sprite.active).toBe(true);
+
+        // Breaking shot triggers 60ms white flash AND transitions vessel to broken frame 3 + active=false
+        deferredBoss.takeDamage(100);
+        expect(vessel1Sprite.setTintFill).toHaveBeenCalledWith(0xffffff);
+        expect(vessel1Sprite.frame).toBe(3);
+        expect(vessel1Sprite.active).toBe(false);
+        // syncVesselStates immediately cleared tint so broken vessel is not stuck white
+        expect(vessel1Sprite.clearTint).toHaveBeenCalled();
+        expect(vessel1Sprite.tintedWhite).toBe(false);
+
+        // Even if tinted again before the 60ms flash callback fires on the deactivated non-destroyed sprite,
+        // the callback clears tint cleanly instead of aborting on active === false.
+        vessel1Sprite.tintedWhite = true;
+        vessel1Sprite.clearTint.mockClear();
+        const flashEntry = delayedQueue.find(e => e.ms === 60);
+        expect(flashEntry).toBeDefined();
+        flashEntry!.cb();
+        expect(vessel1Sprite.clearTint).toHaveBeenCalledTimes(1);
+        expect(vessel1Sprite.tintedWhite).toBe(false);
+    });
 });

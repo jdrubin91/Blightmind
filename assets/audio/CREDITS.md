@@ -43,3 +43,4 @@ Blightmind's audio pipeline is built for drop-in replacement with external CC0 o
 | :--- | :--- | :--- | :--- |
 | `sfx_*.wav` (33 baseline cues) | Blightmind Studio (`tools/audio/make_sfx.mjs`) | Studio Original / CC0 | Deterministic PCM DSP synthesis |
 | Procedural Ambience & 60 bpm Deep-Pulse | Blightmind Studio (`src/systems/AudioSystem.ts`) | Studio Original / CC0 | WebAudio synth bed; swappable via `setMusicSlot()` |
+| `public/fonts/PixelifySans-*.ttf` (Regular, Medium, SemiBold, Bold) | Stefie Justprince (via Google Fonts) | SIL Open Font License (OFL) 1.1 | Bundled locally for crisp pixel UI typography (`D22`) |

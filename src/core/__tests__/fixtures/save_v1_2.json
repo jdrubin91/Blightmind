@@ -1,0 +1,181 @@
+{
+  "grid": [
+    [
+      { "row": 0, "col": 0, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 0, "col": 1, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 0, "col": 2, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 0, "col": 3, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 0, "col": 4, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 0, "col": 5, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 0, "col": 6, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 0, "col": 7, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 0, "col": 8, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 0, "col": 9, "owner": "blight", "capturedAt": 1700000000000 }
+    ],
+    [
+      { "row": 1, "col": 0, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 1, "col": 1, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 1, "col": 2, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 1, "col": 3, "owner": "human", "capturedAt": 1700000000000 },
+      { "row": 1, "col": 4, "owner": "human", "capturedAt": 1700000000000 },
+      { "row": 1, "col": 5, "owner": "human", "capturedAt": 1700000000000 },
+      { "row": 1, "col": 6, "owner": "human", "capturedAt": 1700000000000 },
+      { "row": 1, "col": 7, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 1, "col": 8, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 1, "col": 9, "owner": "blight", "capturedAt": 1700000000000 }
+    ],
+    [
+      { "row": 2, "col": 0, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 2, "col": 1, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 2, "col": 2, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 2, "col": 3, "owner": "human", "capturedAt": 1700000000000 },
+      { "row": 2, "col": 4, "owner": "human", "capturedAt": 1700000000000 },
+      { "row": 2, "col": 5, "owner": "human", "capturedAt": 1700000000000 },
+      { "row": 2, "col": 6, "owner": "human", "capturedAt": 1700000000000 },
+      { "row": 2, "col": 7, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 2, "col": 8, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 2, "col": 9, "owner": "blight", "capturedAt": 1700000000000 }
+    ],
+    [
+      { "row": 3, "col": 0, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 3, "col": 1, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 3, "col": 2, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 3, "col": 3, "owner": "human", "capturedAt": 1700000000000 },
+      { "row": 3, "col": 4, "owner": "human", "capturedAt": 1700000000000 },
+      { "row": 3, "col": 5, "owner": "human", "capturedAt": 1700000000000 },
+      { "row": 3, "col": 6, "owner": "human", "capturedAt": 1700000000000 },
+      { "row": 3, "col": 7, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 3, "col": 8, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 3, "col": 9, "owner": "blight", "capturedAt": 1700000000000 }
+    ],
+    [
+      { "row": 4, "col": 0, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 4, "col": 1, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 4, "col": 2, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 4, "col": 3, "owner": "human", "capturedAt": 1700000000000 },
+      { "row": 4, "col": 4, "owner": "human", "capturedAt": 1700000000000 },
+      { "row": 4, "col": 5, "owner": "human", "capturedAt": 1700000000000 },
+      { "row": 4, "col": 6, "owner": "human", "capturedAt": 1700000000000 },
+      { "row": 4, "col": 7, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 4, "col": 8, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 4, "col": 9, "owner": "blight", "capturedAt": 1700000000000 }
+    ],
+    [
+      { "row": 5, "col": 0, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 5, "col": 1, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 5, "col": 2, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 5, "col": 3, "owner": "human", "capturedAt": 1700000000000 },
+      { "row": 5, "col": 4, "owner": "human", "capturedAt": 1700000000000 },
+      { "row": 5, "col": 5, "owner": "human", "capturedAt": 1700000000000 },
+      { "row": 5, "col": 6, "owner": "human", "capturedAt": 1700000000000 },
+      { "row": 5, "col": 7, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 5, "col": 8, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 5, "col": 9, "owner": "blight", "capturedAt": 1700000000000 }
+    ],
+    [
+      { "row": 6, "col": 0, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 6, "col": 1, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 6, "col": 2, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 6, "col": 3, "owner": "human", "capturedAt": 1700000000000 },
+      { "row": 6, "col": 4, "owner": "human", "capturedAt": 1700000000000 },
+      { "row": 6, "col": 5, "owner": "human", "capturedAt": 1700000000000 },
+      { "row": 6, "col": 6, "owner": "human", "capturedAt": 1700000000000 },
+      { "row": 6, "col": 7, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 6, "col": 8, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 6, "col": 9, "owner": "blight", "capturedAt": 1700000000000 }
+    ],
+    [
+      { "row": 7, "col": 0, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 7, "col": 1, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 7, "col": 2, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 7, "col": 3, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 7, "col": 4, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 7, "col": 5, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 7, "col": 6, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 7, "col": 7, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 7, "col": 8, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 7, "col": 9, "owner": "blight", "capturedAt": 1700000000000 }
+    ],
+    [
+      { "row": 8, "col": 0, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 8, "col": 1, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 8, "col": 2, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 8, "col": 3, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 8, "col": 4, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 8, "col": 5, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 8, "col": 6, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 8, "col": 7, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 8, "col": 8, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 8, "col": 9, "owner": "blight", "capturedAt": 1700000000000 }
+    ],
+    [
+      { "row": 9, "col": 0, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 9, "col": 1, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 9, "col": 2, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 9, "col": 3, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 9, "col": 4, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 9, "col": 5, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 9, "col": 6, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 9, "col": 7, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 9, "col": 8, "owner": "blight", "capturedAt": 1700000000000 },
+      { "row": 9, "col": 9, "owner": "blight", "capturedAt": 1700000000000 }
+    ]
+  ],
+  "lastSaved": 1700000000000,
+  "telemetry": {
+    "slash": 10,
+    "pierce": 60,
+    "blunt": 0,
+    "fire": 0,
+    "holy": 30
+  },
+  "inventory": {
+    "threads": 145,
+    "relics": 2
+  },
+  "beacons": [
+    { "r": 48, "c": 52 }
+  ],
+  "structures": [
+    { "id": "wall_47_50", "type": "wall", "r": 47, "c": 50, "hp": 90 }
+  ],
+  "tunnels": [
+    { "r": 20, "c": 20 },
+    { "r": 20, "c": 80 },
+    { "r": 80, "c": 50 }
+  ],
+  "purifiedZones": [],
+  "heartStoneHp": 85,
+  "isHeartStoneFallen": false,
+  "totalBlightPopulation": 96,
+  "taggedEnemyIds": ["legacy_stalker_1"],
+  "worldAgeMs": 3600000,
+  "playerProfile": {
+    "maxScarf": 100,
+    "currentMaxScarf": 80,
+    "scarf": 65,
+    "neuralSkills": ["momentum"],
+    "sparky": {
+      "lastStunTriggeredAt": 0,
+      "upgrades": {
+        "legServos": 1,
+        "capacitorTweak": 1,
+        "deepScan": false
+      }
+    },
+    "traps": {
+      "vineSnare": 2,
+      "glassSpikes": 3,
+      "noisemaker": 1
+    },
+    "trackingArrows": 2,
+    "fragment": null,
+    "lastPos": { "x": 2080, "y": 2080 },
+    "stats": {
+      "kills": 14,
+      "deaths": 1,
+      "tunnelsPurified": 0,
+      "playTimeMs": 1200000
+    }
+  }
+}

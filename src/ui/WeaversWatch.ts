@@ -1,11 +1,12 @@
 import Phaser from 'phaser';
 import { WorldState } from '../core/WorldState';
-import { TelemetryBuffer } from '../core/TelemetryBuffer';
+import { TelemetryBuffer, formatDamageTypeLabel } from '../core/TelemetryBuffer';
 import { SpiderBot } from '../entities/SpiderBot';
 import { TrapCounts, TrapInventory } from '../traps/TrapInventory';
 import { NetworkManager } from '../network/NetworkManager';
 import { Events } from '../config/Events';
 import { GameConfig } from '../config/GameConfig';
+import { UI_ICON_FRAMES } from '../config/AssetManifest';
 import { ResourceNodeType } from '../systems/LootSystem';
 import { AudioSystem } from '../systems/AudioSystem';
 
@@ -98,8 +99,16 @@ export class WeaversWatch extends Phaser.Scene {
         // Backdrop
         this.add.rectangle(width / 2, height / 2, width, height, 0x05080d, 0.84).setScrollFactor(0);
 
+        // ART-07 Pocket-Watch Weathered-Brass Frame (behind inner dark-glass panels)
+        const hasWatchFrame = Boolean(this.textures?.exists?.('ui_watch_frame') && typeof this.add?.image === 'function');
+        if (hasWatchFrame) {
+            this.add.image(offsetX + 400, offsetY + 300, 'ui_watch_frame')
+                .setOrigin(0.5)
+                .setScrollFactor(0);
+        }
+
         // Outer pocket-watch dark-glass & weathered-brass casing
-        const frame = this.add.rectangle(offsetX + 400, offsetY + 306, 772, 554, GameConfig.ui.darkGlass, 0.96)
+        const frame = this.add.rectangle(offsetX + 400, offsetY + 306, 772, 554, GameConfig.ui.darkGlass, hasWatchFrame ? 0.82 : 0.96)
             .setOrigin(0.5)
             .setScrollFactor(0);
         (frame as any).setStrokeStyle?.(2, GameConfig.ui.brassLight, 0.95);
@@ -251,6 +260,18 @@ export class WeaversWatch extends Phaser.Scene {
         return [box, heading];
     }
 
+    private hasUiIcons(): boolean {
+        return Boolean(this.textures?.exists?.('ui_icons') && typeof this.add?.sprite === 'function');
+    }
+
+    private addUiIcon(x: number, y: number, frame: number, scale: number = 1.25): Phaser.GameObjects.Sprite | null {
+        if (!this.hasUiIcons()) return null;
+        return this.add.sprite(x, y, 'ui_icons', frame)
+            .setOrigin(0, 0.5)
+            .setScale(scale)
+            .setScrollFactor(0);
+    }
+
     // ─── Tab 0: [1] SPARKY ────────────────────────────────────────────────────
 
     private buildSparkyTab(x: number, y: number): Array<{ setVisible?: (v: boolean) => any }> {
@@ -260,10 +281,14 @@ export class WeaversWatch extends Phaser.Scene {
 
         const sx = x + 28;
         const sy = y + 48;
+        const iconPad = this.hasUiIcons() ? 24 : 0;
         const style = { fontFamily: GameConfig.ui.fontFamily, fontSize: '14px', color: '#e9dfd0' };
 
-        this.cooldownText = this.add.text(sx, sy, 'Cooldown: READY', style).setScrollFactor(0);
-        this.modeText = this.add.text(sx, sy + 26, `Mode: ${this.localSparkyMode.toUpperCase()}`, style).setScrollFactor(0);
+        const sparkyIcon = this.addUiIcon(sx, sy + 8, UI_ICON_FRAMES.sparky);
+        if (sparkyIcon) items.push(sparkyIcon);
+
+        this.cooldownText = this.add.text(sx + iconPad, sy, 'Cooldown: READY', style).setScrollFactor(0);
+        this.modeText = this.add.text(sx + iconPad, sy + 26, `Mode: ${this.localSparkyMode.toUpperCase()}`, style).setScrollFactor(0);
         items.push(this.cooldownText, this.modeText);
 
         const modeHeader = this.add.text(sx, sy + 60, 'Tactical Directive:', {
@@ -369,10 +394,16 @@ export class WeaversWatch extends Phaser.Scene {
         }).setScrollFactor(0);
         items.push(restockHint);
 
-        const arrowInfo = this.add.text(x + 402, y + 52, [
+        const iconPad = this.hasUiIcons() ? 24 : 0;
+        const dmgArrowIcon = this.addUiIcon(x + 402, y + 60, UI_ICON_FRAMES.damage_arrow);
+        const trkArrowIcon = this.addUiIcon(x + 402, y + 138, UI_ICON_FRAMES.tracking_arrow);
+        if (dmgArrowIcon) items.push(dmgArrowIcon);
+        if (trkArrowIcon) items.push(trkArrowIcon);
+
+        const arrowInfo = this.add.text(x + 402 + iconPad, y + 52, [
             'WHITE-ROOT DAMAGE ARROW',
             '• Infinite charges — hold draw to charge.',
-            '• Full draw (>= 700ms): 30 HOLY dmg + knockback.',
+            `• Full draw (>= ${GameConfig.bow.fullDrawMs}ms): ${GameConfig.bow.damageMax} WHITE-ROOT dmg + knockback.`,
             '',
             'TRACKING ARROW (3/3)',
             '• Tags target for 10 min (+25% dmg taken).',
@@ -474,6 +505,20 @@ export class WeaversWatch extends Phaser.Scene {
         }).setScrollFactor(0);
         items.push(legend);
 
+        // Compact sanctuary & fortification icon strip beneath the Cartography Key
+        const sanctFrames = [
+            UI_ICON_FRAMES.heart_stone,
+            UI_ICON_FRAMES.beacon,
+            UI_ICON_FRAMES.wall,
+            UI_ICON_FRAMES.turret,
+            UI_ICON_FRAMES.spike_pit,
+            UI_ICON_FRAMES.pit
+        ];
+        sanctFrames.forEach((frameIdx, i) => {
+            const ic = this.addUiIcon(mapX + 332 + i * 28, mapY + 292, frameIdx, 1.25);
+            if (ic) items.push(ic);
+        });
+
         return items;
     }
 
@@ -501,24 +546,29 @@ export class WeaversWatch extends Phaser.Scene {
 
     private buildTrapPanel(x: number, y: number): Array<{ setVisible?: (v: boolean) => any }> {
         this.trapItemTexts = [];
+        const created: Array<{ setVisible?: (v: boolean) => any }> = [];
+        const iconPad = this.hasUiIcons() ? 24 : 0;
         const traps: TrapCounts = this.trapInventory.getCounts();
-        const items: [string, number][] = [
-            ['Vine-Snare', traps.vineSnare],
-            ['Glass-Spikes', traps.glassSpikes],
-            ['Noisemaker', traps.noisemaker]
+        const items: [string, number, number][] = [
+            ['Vine-Snare', traps.vineSnare, UI_ICON_FRAMES.vine_snare],
+            ['Glass-Spikes', traps.glassSpikes, UI_ICON_FRAMES.glass_spikes],
+            ['Noisemaker', traps.noisemaker, UI_ICON_FRAMES.noisemaker]
         ];
 
-        items.forEach(([name, count], i) => {
+        items.forEach(([name, count, iconFrame], i) => {
             const color = count > 0 ? '#66ffaa' : '#ff6666';
             const indicator = count > 0 ? '●' : '○';
-            const textObj = this.add.text(x, y + i * 26, `${indicator} ${name}: ${count}`, {
+            const ic = this.addUiIcon(x, y + i * 26 + 8, iconFrame);
+            if (ic) created.push(ic);
+            const textObj = this.add.text(x + iconPad, y + i * 26, `${indicator} ${name}: ${count}`, {
                 fontFamily: GameConfig.ui.fontFamily,
                 fontSize: '15px',
                 color
             }).setScrollFactor(0);
             this.trapItemTexts.push(textObj);
+            created.push(textObj);
         });
-        return [...this.trapItemTexts];
+        return created;
     }
 
     private refreshTrapPanel() {
@@ -541,10 +591,14 @@ export class WeaversWatch extends Phaser.Scene {
 
     private buildUpgradePanel(x: number, y: number): Array<{ setVisible?: (v: boolean) => any }> {
         const created: Array<{ setVisible?: (v: boolean) => any }> = [];
+        const iconPad = this.hasUiIcons() ? 24 : 0;
         const style = { fontFamily: GameConfig.ui.fontFamily, fontSize: '14px', color: '#eef7fb' };
         const threads = this.worldState.getInventory().threads;
 
-        this.threadsText = this.add.text(x, y, `Threads: ${threads}`, {
+        const threadsIcon = this.addUiIcon(x, y + 10, UI_ICON_FRAMES.threads);
+        if (threadsIcon) created.push(threadsIcon);
+
+        this.threadsText = this.add.text(x + iconPad, y, `Threads: ${threads}`, {
             fontFamily: GameConfig.ui.fontFamily,
             fontSize: '16px',
             color: '#f2c14e',
@@ -552,11 +606,12 @@ export class WeaversWatch extends Phaser.Scene {
         }).setScrollFactor(0);
         created.push(this.threadsText);
 
-        const upgrades: { label: string; cost: number; desc: string; action: () => void; statusFn: () => string }[] = [
+        const upgrades: { label: string; cost: number; desc: string; iconFrame: number; action: () => void; statusFn: () => string }[] = [
             {
                 label: 'Leg Servos +1',
                 cost: 100,
                 desc: 'Increases Sparky scuttle & salvage speed (+20 px/s per level)',
+                iconFrame: UI_ICON_FRAMES.leg_servos,
                 action: () => { if (this.spiderBot) this.spiderBot.upgrades.legServos++; },
                 statusFn: () => `Lv ${this.spiderBot?.upgrades.legServos ?? 0}`
             },
@@ -564,6 +619,7 @@ export class WeaversWatch extends Phaser.Scene {
                 label: 'Capacitor Tweak +1',
                 cost: 150,
                 desc: 'Reduces Ancient Light Panic Stun cooldown toward 5m floor',
+                iconFrame: UI_ICON_FRAMES.capacitor,
                 action: () => { if (this.spiderBot && this.spiderBot.upgrades.capacitorTweak < 3) this.spiderBot.upgrades.capacitorTweak++; },
                 statusFn: () => `Lv ${this.spiderBot?.upgrades.capacitorTweak ?? 0}/3`
             },
@@ -571,6 +627,7 @@ export class WeaversWatch extends Phaser.Scene {
                 label: 'Deep-Scan',
                 cost: 200,
                 desc: 'Unlocks long-range Artery & hidden vent telemetry',
+                iconFrame: UI_ICON_FRAMES.deep_scan,
                 action: () => { if (this.spiderBot) this.spiderBot.upgrades.deepScan = true; },
                 statusFn: () => this.spiderBot?.upgrades.deepScan ? 'ONLINE' : 'OFFLINE'
             }
@@ -579,7 +636,10 @@ export class WeaversWatch extends Phaser.Scene {
         upgrades.forEach((upg, i) => {
             const btnY = y + 36 + i * 72;
 
-            const btn = this.add.text(x, btnY, `[ ${upg.label} — ${upg.cost} threads ]`, {
+            const upgIcon = this.addUiIcon(x, btnY + 14, upg.iconFrame);
+            if (upgIcon) created.push(upgIcon);
+
+            const btn = this.add.text(x + iconPad, btnY, `[ ${upg.label} — ${upg.cost} threads ]`, {
                 fontFamily: GameConfig.ui.fontFamily,
                 fontSize: '14px',
                 color: '#88ddff',
@@ -612,7 +672,7 @@ export class WeaversWatch extends Phaser.Scene {
             this.upgradeStatusTexts.push(statusText);
             (statusText as any)._statusFn = upg.statusFn;
 
-            const descText = this.add.text(x + 8, btnY + 34, upg.desc, {
+            const descText = this.add.text(x + iconPad + 8, btnY + 34, upg.desc, {
                 fontFamily: GameConfig.ui.fontFamily,
                 fontSize: '12px',
                 color: '#a3998a'
@@ -633,7 +693,7 @@ export class WeaversWatch extends Phaser.Scene {
         const created: Array<{ setVisible?: (v: boolean) => any }> = [];
         const dominant = TelemetryBuffer.getDominantAdaptationFrom(this.worldState.getTelemetry());
         const statusMsg = dominant
-            ? `ECHO-MIND: ADAPTING TO ${dominant.type.toUpperCase()} (${dominant.percent}%)`
+            ? `ECHO-MIND: ADAPTING TO ${formatDamageTypeLabel(dominant.type)} (${dominant.percent}%)`
             : 'ECHO-MIND: NO ADAPTATION ACTIVE (<10%)';
 
         this.echoMindStatusText = this.add.text(telemetryX, telemetryY, statusMsg, {
@@ -643,15 +703,21 @@ export class WeaversWatch extends Phaser.Scene {
             fontStyle: 'bold'
         }).setScrollFactor(0);
 
-        const countersInfo = this.add.text(telemetryX, telemetryY + 26, 'Counters: Tracking (+25%), White-Root (HOLY), Sparky, Traps', {
+        const countersInfo = this.add.text(telemetryX, telemetryY + 26, 'Counters: Tracking (+25%), White-Root Full-Draw, Sparky, Traps', {
             fontFamily: GameConfig.ui.fontFamily,
             fontSize: '12px',
             color: '#93d5b2'
         }).setScrollFactor(0);
 
+        const iconPad = this.hasUiIcons() ? 24 : 0;
         const profile = this.worldState.getPlayerProfile();
         const skills = new Set(profile?.neuralSkills ?? []);
-        const neuralLines = this.add.text(telemetryX, telemetryY + 60, [
+        const momentumIcon = this.addUiIcon(telemetryX, telemetryY + 86, UI_ICON_FRAMES.momentum, 1.0);
+        const silentIcon = this.addUiIcon(telemetryX, telemetryY + 106, UI_ICON_FRAMES.silent_thread, 1.0);
+        if (momentumIcon) created.push(momentumIcon);
+        if (silentIcon) created.push(silentIcon);
+
+        const neuralLines = this.add.text(telemetryX + iconPad, telemetryY + 60, [
             'Permanent Neural Skills (Artery Unlocks):',
             `• Momentum (+20% Speed): ${skills.has('momentum') ? 'UNLOCKED' : 'SEALED'}`,
             `• Silent Thread (-50% Noise): ${skills.has('silentThread') ? 'UNLOCKED' : 'SEALED'}`
@@ -665,8 +731,11 @@ export class WeaversWatch extends Phaser.Scene {
         const mendCost = GameConfig.player.scarfMendCostThreads;
         const mendAmt = GameConfig.player.scarfMendAmount;
 
+        const heartStoneIcon = this.addUiIcon(mendX, mendY + 8, UI_ICON_FRAMES.heart_stone);
+        if (heartStoneIcon) created.push(heartStoneIcon);
+
         this.scarfMendStatusText = this.add.text(
-            mendX,
+            mendX + iconPad,
             mendY,
             `Heart-Stone Scarf: ${profile.currentMaxScarf}/${profile.maxScarf}`,
             { fontFamily: GameConfig.ui.fontFamily, fontSize: '14px', color: '#eef7fb' }
@@ -849,7 +918,7 @@ export class WeaversWatch extends Phaser.Scene {
         if (this.echoMindStatusText) {
             const dominant = TelemetryBuffer.getDominantAdaptationFrom(this.worldState.getTelemetry());
             if (dominant) {
-                this.echoMindStatusText.setText(`ECHO-MIND: ADAPTING TO ${dominant.type.toUpperCase()} (${dominant.percent}%)`);
+                this.echoMindStatusText.setText(`ECHO-MIND: ADAPTING TO ${formatDamageTypeLabel(dominant.type)} (${dominant.percent}%)`);
                 this.echoMindStatusText.setColor('#e08cff');
             } else {
                 this.echoMindStatusText.setText('ECHO-MIND: NO ADAPTATION ACTIVE (<10%)');

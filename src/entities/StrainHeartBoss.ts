@@ -421,6 +421,9 @@ export class StrainHeartBoss {
 
             if (vData.isBroken) {
                 ent.sprite.setFrame(3); // broken
+                if (typeof ent.sprite.clearTint === 'function') {
+                    ent.sprite.clearTint();
+                }
             } else if (isActiveTarget) {
                 ent.sprite.setFrame(vData.hp < vData.maxHp * 0.5 ? 2 : 1); // cracked or active
             } else {
@@ -481,6 +484,9 @@ export class StrainHeartBoss {
         for (const ent of this.vesselEntities) {
             ent.hpBar.clear();
             ent.sprite.setFrame(3); // broken
+            if (typeof ent.sprite.clearTint === 'function') {
+                ent.sprite.clearTint();
+            }
             if (typeof ent.sprite.setActive === 'function') {
                 ent.sprite.setActive(false);
             } else {

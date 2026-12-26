@@ -88,4 +88,26 @@ describe('AssetManifest (Phase 1.1 / Phase 2.5)', () => {
         expect(createdAnims.get('signal_alpha_float_south')).toMatchObject({ frameRate: 6, repeat: -1 });
         expect(createdAnims.get('signal_alpha_float_north-east')).toMatchObject({ frameRate: 6, repeat: -1 });
     });
+
+    it('ART-07: registers all 10 Phase 7 Brass UI & Key Art assets and verifies files exist on disk', () => {
+        const rootDir = path.resolve(__dirname, '../../..');
+        const expectedUi = [
+            { key: 'ui_title_bg', type: 'image', path: 'assets/ui/title_bg.png' },
+            { key: 'ui_ending_bg', type: 'image', path: 'assets/ui/ending_bg.png' },
+            { key: 'ui_logo', type: 'image', path: 'assets/ui/logo.png' },
+            { key: 'ui_watch_frame', type: 'image', path: 'assets/ui/watch_frame.png' },
+            { key: 'ui_panel_9slice', type: 'image', path: 'assets/ui/panel_9slice.png' },
+            { key: 'ui_buttons', type: 'spritesheet', path: 'assets/ui/buttons.png', frameWidth: 48, frameHeight: 16 },
+            { key: 'ui_icons', type: 'spritesheet', path: 'assets/ui/icons.png', frameWidth: 16, frameHeight: 16 },
+            { key: 'ui_reticle', type: 'spritesheet', path: 'assets/ui/reticle.png', frameWidth: 32, frameHeight: 32 },
+            { key: 'ui_joystick_base', type: 'image', path: 'assets/ui/joystick_base.png' },
+            { key: 'ui_joystick_knob', type: 'image', path: 'assets/ui/joystick_knob.png' }
+        ];
+
+        for (const spec of expectedUi) {
+            const found = AssetManifest.find(e => e.key === spec.key);
+            expect(found, `Missing ART-07 manifest entry: ${spec.key}`).toMatchObject(spec);
+            expect(fs.existsSync(path.resolve(rootDir, spec.path)), `Missing ART-07 file on disk: ${spec.path}`).toBe(true);
+        }
+    });
 });

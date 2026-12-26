@@ -44,7 +44,7 @@ export class DebugFlags {
      * Installs global debug hotkeys on a scene if debug mode is active.
      */
     public static install(scene: Phaser.Scene, options: DebugInstallOptions = {}) {
-        if (!this.enabled || !scene.input?.keyboard) return;
+        if (!this.enabled || !scene.input?.keyboard || typeof scene.input.keyboard.on !== 'function') return;
 
         // Prevent duplicate bindings if called more than once on the same scene
         this.uninstall(scene);

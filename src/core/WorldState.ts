@@ -1001,9 +1001,22 @@ export class WorldState {
 
         const defProfile = createDefaultPlayerProfile();
         if (data.playerProfile) {
+            const rawMaxScarf = typeof data.playerProfile.maxScarf === 'number' && Number.isFinite(data.playerProfile.maxScarf)
+                ? Math.max(GameConfig.player.minMaxHealth, data.playerProfile.maxScarf)
+                : defProfile.maxScarf;
+            const rawCurrentMaxScarf = typeof data.playerProfile.currentMaxScarf === 'number' && Number.isFinite(data.playerProfile.currentMaxScarf)
+                ? Math.max(GameConfig.player.minMaxHealth, Math.min(rawMaxScarf, data.playerProfile.currentMaxScarf))
+                : defProfile.currentMaxScarf;
+            const rawScarf = typeof data.playerProfile.scarf === 'number' && Number.isFinite(data.playerProfile.scarf)
+                ? Math.max(0, Math.min(rawCurrentMaxScarf, data.playerProfile.scarf))
+                : defProfile.scarf;
+
             this.playerProfile = {
                 ...defProfile,
                 ...data.playerProfile,
+                maxScarf: rawMaxScarf,
+                currentMaxScarf: rawCurrentMaxScarf,
+                scarf: rawScarf,
                 sparky: {
                     ...defProfile.sparky,
                     ...(data.playerProfile.sparky ?? {}),

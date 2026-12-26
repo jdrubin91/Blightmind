@@ -3,7 +3,8 @@ import { WorldState } from '../core/WorldState';
 import { DebugFlags } from '../config/DebugFlags';
 import { Events } from '../config/Events';
 import { GameConfig } from '../config/GameConfig';
-import { TelemetryBuffer } from '../core/TelemetryBuffer';
+import { UI_ICON_FRAMES } from '../config/AssetManifest';
+import { TelemetryBuffer, formatDamageTypeLabel } from '../core/TelemetryBuffer';
 import { Minimap } from '../ui/Minimap';
 import { GameSettingsData, loadGameSettings, saveGameSettings } from '../core/GameSettings';
 import { TouchOverlaySnapshot, isCompactPortraitViewport } from '../core/TouchInput';
@@ -38,7 +39,11 @@ export class HudScene extends Phaser.Scene {
     private trapText!: Phaser.GameObjects.Text;
     private trapHeaderText?: Phaser.GameObjects.Text;
     private trapPillTexts: Phaser.GameObjects.Text[] = [];
+    private trapPillIcons: Phaser.GameObjects.Sprite[] = [];
     private trapPillGraphics?: Phaser.GameObjects.Graphics;
+    private arrowIcon?: Phaser.GameObjects.Sprite;
+    private threadsIcon?: Phaser.GameObjects.Sprite;
+    private sparkyIcon?: Phaser.GameObjects.Sprite;
     private sparkyText!: Phaser.GameObjects.Text;
     private sparkyRingGraphics?: Phaser.GameObjects.Graphics;
     private echoMindText!: Phaser.GameObjects.Text;
@@ -51,6 +56,11 @@ export class HudScene extends Phaser.Scene {
     private debugText?: Phaser.GameObjects.Text;
     private touchOverlayGraphics?: Phaser.GameObjects.Graphics;
     private touchButtonLabels: Phaser.GameObjects.Text[] = [];
+    private leftStickBase?: Phaser.GameObjects.Image;
+    private leftStickKnob?: Phaser.GameObjects.Image;
+    private rightStickBase?: Phaser.GameObjects.Image;
+    private rightStickKnob?: Phaser.GameObjects.Image;
+    private hasUiIcons: boolean = false;
     private tutorialBg?: Phaser.GameObjects.Graphics;
     private tutorialText?: Phaser.GameObjects.Text;
     private tutorialState: TutorialStateSnapshot | null = null;
@@ -100,6 +110,14 @@ export class HudScene extends Phaser.Scene {
         this.pausedGameplaySceneKey = null;
         this.settingsModalObjects = [];
         this.trapPillTexts = [];
+        this.trapPillIcons = [];
+        this.arrowIcon = undefined;
+        this.threadsIcon = undefined;
+        this.sparkyIcon = undefined;
+        this.leftStickBase = undefined;
+        this.leftStickKnob = undefined;
+        this.rightStickBase = undefined;
+        this.rightStickKnob = undefined;
         this.touchButtonLabels = [];
         this.activeInteractPrompt = '';
         this.lastScarfKey = '';
@@ -108,9 +126,11 @@ export class HudScene extends Phaser.Scene {
         this.portraitTipDismissed = false;
         this.isCompactPortrait = isCompactPortraitViewport() || isCompactPortraitViewport(width, height);
         this.currentSettings = loadGameSettings(this.registry);
+        this.hasUiIcons = Boolean(this.textures?.exists?.('ui_icons') && typeof this.add?.sprite === 'function');
 
         const compactScale = this.isCompactPortrait ? GameConfig.ui.hudCompactScale : 1;
         const px = (n: number) => Math.round(n * compactScale);
+        const topLeftCardW = this.hasUiIcons ? px(398) : px(368);
 
         // Top-Left Weathered-Brass & Dark-Glass Tactical Status Card
         const topLeftBg = this.add.graphics?.();
@@ -118,11 +138,11 @@ export class HudScene extends Phaser.Scene {
             topLeftBg.setDepth?.(1);
             topLeftBg.setScrollFactor?.(0);
             topLeftBg.fillStyle(GameConfig.ui.darkGlass, 0.88);
-            topLeftBg.fillRect(12, 12, px(368), px(96));
+            topLeftBg.fillRect(12, 12, topLeftCardW, px(96));
             topLeftBg.lineStyle?.(2, GameConfig.ui.brassLight, 0.95);
-            topLeftBg.strokeRect?.(12, 12, px(368), px(96));
+            topLeftBg.strokeRect?.(12, 12, topLeftCardW, px(96));
             topLeftBg.lineStyle?.(1, GameConfig.ui.brassDark, 0.75);
-            topLeftBg.strokeRect?.(15, 15, px(368) - 6, px(96) - 6);
+            topLeftBg.strokeRect?.(15, 15, topLeftCardW - 6, px(96) - 6);
         }
 
         this.scarfText = this.add.text(20, 18, 'SCARF: 100 / 100', {
@@ -136,7 +156,15 @@ export class HudScene extends Phaser.Scene {
         this.scarfBarGraphics?.setScrollFactor?.(0);
         this.drawScarfBar(100, 100);
 
-        this.arrowText = this.add.text(20, 12 + px(32), 'ARROW: WHITE-ROOT DAMAGE [Q]', {
+        const arrowIconPad = this.hasUiIcons ? px(20) : 0;
+        if (this.hasUiIcons) {
+            this.arrowIcon = this.add.sprite(20, 12 + px(42), 'ui_icons', UI_ICON_FRAMES.damage_arrow)
+                .setOrigin(0, 0.5)
+                .setScale(compactScale)
+                .setDepth(3);
+        }
+
+        this.arrowText = this.add.text(20 + arrowIconPad, 12 + px(32), 'ARROW: WHITE-ROOT DAMAGE [Q]', {
             fontFamily: GameConfig.ui.fontFamily,
             fontSize: `${px(13)}px`,
             color: '#93b589',
@@ -161,10 +189,20 @@ export class HudScene extends Phaser.Scene {
         this.trapPillGraphics?.setDepth?.(2);
         this.trapPillGraphics?.setScrollFactor?.(0);
 
+        const pillStep = this.hasUiIcons ? 104 : 92;
+        const pillTextOffset = this.hasUiIcons ? 20 : 4;
         const pillDefaults = ['1:VINE(3)', '2:GLASS(3)', '3:NOISE(3)'];
+        const trapIconFrames = [UI_ICON_FRAMES.vine_snare, UI_ICON_FRAMES.glass_spikes, UI_ICON_FRAMES.noisemaker];
         pillDefaults.forEach((label, idx) => {
-            const pillX = 12 + px(86 + idx * 92);
-            const pill = this.add.text(pillX, 12 + px(61), label, {
+            const boxX = 12 + px(82 + idx * pillStep);
+            if (this.hasUiIcons) {
+                const ic = this.add.sprite(boxX + px(10), 12 + px(69), 'ui_icons', trapIconFrames[idx])
+                    .setOrigin(0.5, 0.5)
+                    .setScale(0.8 * compactScale)
+                    .setDepth(3);
+                this.trapPillIcons.push(ic);
+            }
+            const pill = this.add.text(boxX + px(pillTextOffset), 12 + px(61), label, {
                 fontFamily: GameConfig.ui.fontFamily,
                 fontSize: `${px(12)}px`,
                 color: idx === 0 ? '#fff2d6' : '#9c8f7d'
@@ -215,6 +253,13 @@ export class HudScene extends Phaser.Scene {
             topRightBg.strokeRect?.(width - cardW - 9, 15, cardW - 6, cardH - 6);
         }
 
+        if (this.hasUiIcons) {
+            this.threadsIcon = this.add.sprite(width - cardW - 4, 26, 'ui_icons', UI_ICON_FRAMES.threads)
+                .setOrigin(0, 0.5)
+                .setScale(compactScale)
+                .setDepth(3);
+        }
+
         this.threadText = this.add.text(width - 20, 18, 'THREADS: 0', {
             fontFamily: GameConfig.ui.fontFamily,
             fontSize: `${px(15)}px`,
@@ -231,6 +276,13 @@ export class HudScene extends Phaser.Scene {
         this.sparkyRingGraphics?.setDepth?.(3);
         this.sparkyRingGraphics?.setScrollFactor?.(0);
         this.drawSparkyBadge(true);
+
+        if (this.hasUiIcons) {
+            this.sparkyIcon = this.add.sprite(width - 12 - px(14), 12 + px(44), 'ui_icons', UI_ICON_FRAMES.sparky)
+                .setOrigin(0.5, 0.5)
+                .setScale(0.8 * compactScale)
+                .setDepth(4);
+        }
 
         const worldState: WorldState | undefined = this.registry?.get?.('worldState');
         if (worldState) {
@@ -438,6 +490,22 @@ export class HudScene extends Phaser.Scene {
             this.toastTimer = undefined;
             this.touchButtonLabels = [];
             this.trapPillTexts = [];
+            this.trapPillIcons.forEach(ic => ic.destroy?.());
+            this.trapPillIcons = [];
+            this.arrowIcon?.destroy?.();
+            this.arrowIcon = undefined;
+            this.threadsIcon?.destroy?.();
+            this.threadsIcon = undefined;
+            this.sparkyIcon?.destroy?.();
+            this.sparkyIcon = undefined;
+            this.leftStickBase?.destroy?.();
+            this.leftStickKnob?.destroy?.();
+            this.rightStickBase?.destroy?.();
+            this.rightStickKnob?.destroy?.();
+            this.leftStickBase = undefined;
+            this.leftStickKnob = undefined;
+            this.rightStickBase = undefined;
+            this.rightStickKnob = undefined;
             this.settingsModalObjects = [];
             this.minimap = undefined;
             this.tutorialBg = undefined;
@@ -475,11 +543,13 @@ export class HudScene extends Phaser.Scene {
         if (!this.trapPillGraphics) return;
         this.trapPillGraphics.clear();
         const scale = this.isCompactPortrait ? GameConfig.ui.hudCompactScale : 1;
+        const pillStep = this.hasUiIcons ? 104 : 92;
+        const pillW = this.hasUiIcons ? 100 : 88;
         const slots = ['vineSnare', 'glassSpikes', 'noisemaker'];
         slots.forEach((slot, idx) => {
-            const px = 12 + Math.round((82 + idx * 92) * scale);
+            const px = 12 + Math.round((82 + idx * pillStep) * scale);
             const py = 12 + Math.round(58 * scale);
-            const pw = Math.round(88 * scale);
+            const pw = Math.round(pillW * scale);
             const ph = Math.round(22 * scale);
             const isSel = selected === slot;
             this.trapPillGraphics!.fillStyle(isSel ? 0x2d2118 : 0x171322, 0.95);
@@ -885,30 +955,85 @@ export class HudScene extends Phaser.Scene {
         if (!this.touchOverlayGraphics) return;
         this.touchOverlayGraphics.clear();
 
+        const hideSticks = () => {
+            this.leftStickBase?.setVisible?.(false);
+            this.leftStickKnob?.setVisible?.(false);
+            this.rightStickBase?.setVisible?.(false);
+            this.rightStickKnob?.setVisible?.(false);
+        };
+
         if (!snapshot || !snapshot.enabled || hidden) {
             this.touchButtonLabels.forEach(lbl => lbl.setVisible(false));
+            hideSticks();
             return;
         }
 
-        // Left & right joystick visualization
+        // Left & right joystick visualization (ART-07 brass joystick sprites when loaded, procedural fallback otherwise)
         const stickRadius = snapshot.stickMaxRadius || GameConfig.touch.stickMaxRadiusPx;
         const aimDeadzone = snapshot.aimDeadzone || GameConfig.touch.aimDeadzonePx;
         const knobRadius = snapshot.compactPortrait ? 22 : 16;
         const labelFontSize = snapshot.compactPortrait ? '16px' : '11px';
+        const hasJoystickArt = Boolean(
+            this.textures?.exists?.('ui_joystick_base') &&
+            this.textures?.exists?.('ui_joystick_knob') &&
+            typeof this.add?.image === 'function'
+        );
 
-        if (snapshot.leftStick.active) {
-            this.touchOverlayGraphics.lineStyle?.(2, GameConfig.ui.brassLight, 0.7);
-            this.touchOverlayGraphics.strokeCircle?.(snapshot.leftStick.originX, snapshot.leftStick.originY, stickRadius);
-            this.touchOverlayGraphics.fillStyle(0xe5bc73, 0.55);
-            this.touchOverlayGraphics.fillCircle?.(snapshot.leftStick.currentX, snapshot.leftStick.currentY, knobRadius);
-        }
-        if (snapshot.rightStick.active) {
-            this.touchOverlayGraphics.lineStyle?.(2, snapshot.rightStick.outsideDeadzone ? 0x3fb6b0 : GameConfig.ui.brassDark, 0.75);
-            this.touchOverlayGraphics.strokeCircle?.(snapshot.rightStick.originX, snapshot.rightStick.originY, stickRadius);
-            this.touchOverlayGraphics.lineStyle?.(1, 0xff8888, 0.55);
-            this.touchOverlayGraphics.strokeCircle?.(snapshot.rightStick.originX, snapshot.rightStick.originY, aimDeadzone);
-            this.touchOverlayGraphics.fillStyle(snapshot.rightStick.outsideDeadzone ? 0x3fb6b0 : 0x8a7d72, 0.6);
-            this.touchOverlayGraphics.fillCircle?.(snapshot.rightStick.currentX, snapshot.rightStick.currentY, knobRadius - 1);
+        if (hasJoystickArt) {
+            const baseScale = (stickRadius * 2) / 96;
+            const knobScale = (knobRadius * 2) / 48;
+
+            if (snapshot.leftStick.active) {
+                if (!this.leftStickBase) {
+                    this.leftStickBase = this.add.image(0, 0, 'ui_joystick_base').setScrollFactor(0).setDepth(18);
+                }
+                if (!this.leftStickKnob) {
+                    this.leftStickKnob = this.add.image(0, 0, 'ui_joystick_knob').setScrollFactor(0).setDepth(19);
+                }
+                this.leftStickBase.setPosition(snapshot.leftStick.originX, snapshot.leftStick.originY).setScale(baseScale).setAlpha(0.85).setVisible(true);
+                this.leftStickKnob.setPosition(snapshot.leftStick.currentX, snapshot.leftStick.currentY).setScale(knobScale).setAlpha(0.95).setVisible(true);
+            } else {
+                this.leftStickBase?.setVisible(false);
+                this.leftStickKnob?.setVisible(false);
+            }
+
+            if (snapshot.rightStick.active) {
+                if (!this.rightStickBase) {
+                    this.rightStickBase = this.add.image(0, 0, 'ui_joystick_base').setScrollFactor(0).setDepth(18);
+                }
+                if (!this.rightStickKnob) {
+                    this.rightStickKnob = this.add.image(0, 0, 'ui_joystick_knob').setScrollFactor(0).setDepth(19);
+                }
+                this.rightStickBase.setPosition(snapshot.rightStick.originX, snapshot.rightStick.originY).setScale(baseScale).setAlpha(0.85).setVisible(true);
+                this.rightStickKnob.setPosition(snapshot.rightStick.currentX, snapshot.rightStick.currentY).setScale(knobScale).setAlpha(0.95).setVisible(true);
+                if (snapshot.rightStick.outsideDeadzone) {
+                    this.rightStickKnob.setTint?.(0x9ef0e6);
+                } else {
+                    this.rightStickKnob.clearTint?.();
+                }
+                // Keep subtle aim-deadzone cancel cue
+                this.touchOverlayGraphics.lineStyle?.(1, 0xff8888, 0.45);
+                this.touchOverlayGraphics.strokeCircle?.(snapshot.rightStick.originX, snapshot.rightStick.originY, aimDeadzone);
+            } else {
+                this.rightStickBase?.setVisible(false);
+                this.rightStickKnob?.setVisible(false);
+            }
+        } else {
+            hideSticks();
+            if (snapshot.leftStick.active) {
+                this.touchOverlayGraphics.lineStyle?.(2, GameConfig.ui.brassLight, 0.7);
+                this.touchOverlayGraphics.strokeCircle?.(snapshot.leftStick.originX, snapshot.leftStick.originY, stickRadius);
+                this.touchOverlayGraphics.fillStyle(0xe5bc73, 0.55);
+                this.touchOverlayGraphics.fillCircle?.(snapshot.leftStick.currentX, snapshot.leftStick.currentY, knobRadius);
+            }
+            if (snapshot.rightStick.active) {
+                this.touchOverlayGraphics.lineStyle?.(2, snapshot.rightStick.outsideDeadzone ? 0x3fb6b0 : GameConfig.ui.brassDark, 0.75);
+                this.touchOverlayGraphics.strokeCircle?.(snapshot.rightStick.originX, snapshot.rightStick.originY, stickRadius);
+                this.touchOverlayGraphics.lineStyle?.(1, 0xff8888, 0.55);
+                this.touchOverlayGraphics.strokeCircle?.(snapshot.rightStick.originX, snapshot.rightStick.originY, aimDeadzone);
+                this.touchOverlayGraphics.fillStyle(snapshot.rightStick.outsideDeadzone ? 0x3fb6b0 : 0x8a7d72, 0.6);
+                this.touchOverlayGraphics.fillCircle?.(snapshot.rightStick.currentX, snapshot.rightStick.currentY, knobRadius - 1);
+            }
         }
 
         // Right-arc buttons
@@ -1080,9 +1205,11 @@ export class HudScene extends Phaser.Scene {
             if (arrowType === 'tracking') {
                 this.arrowText.setText(`ARROW: TRACKING (${trackingRemaining}/3) [Q]`);
                 this.arrowText.setColor('#88ddff');
+                this.arrowIcon?.setFrame?.(UI_ICON_FRAMES.tracking_arrow);
             } else {
                 this.arrowText.setText('ARROW: WHITE-ROOT DAMAGE [Q]');
                 this.arrowText.setColor('#93b589');
+                this.arrowIcon?.setFrame?.(UI_ICON_FRAMES.damage_arrow);
             }
         }
 
@@ -1110,7 +1237,7 @@ export class HudScene extends Phaser.Scene {
         if (this.echoMindText) {
             const dominant = TelemetryBuffer.getDominantAdaptationFrom(worldState.getTelemetry());
             if (dominant) {
-                this.echoMindText.setText(`ECHO-MIND: ADAPTING TO ${dominant.type.toUpperCase()} (${dominant.percent}%)`);
+                this.echoMindText.setText(`ECHO-MIND: ADAPTING TO ${formatDamageTypeLabel(dominant.type)} (${dominant.percent}%)`);
                 this.echoMindText.setVisible(true);
             } else {
                 this.echoMindText.setVisible(false);

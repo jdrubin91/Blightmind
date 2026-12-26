@@ -1,0 +1,12 @@
+{
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "totalCols": 4,
+  "totalRows": 1,
+  "stages": {
+    "idle": 0,
+    "half": 1,
+    "near_full": 2,
+    "full": 3
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "frameWidth": 16,
+  "frameHeight": 16,
+  "totalCols": 8,
+  "totalRows": 3,
+  "icons": {
+    "vine_snare": 0,
+    "glass_spikes": 1,
+    "noisemaker": 2,
+    "damage_arrow": 3,
+    "tracking_arrow": 4,
+    "threads": 5,
+    "pure_thread": 6,
+    "sparky": 7,
+    "leg_servos": 8,
+    "capacitor": 9,
+    "deep_scan": 10,
+    "momentum": 11,
+    "silent_thread": 12,
+    "heart_stone": 13,
+    "beacon": 14,
+    "wall": 15,
+    "turret": 16,
+    "spike_pit": 17,
+    "pit": 18
+  }
+}

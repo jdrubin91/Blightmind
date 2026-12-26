@@ -122,11 +122,18 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
         this.scene.events?.emit?.(Events.SPIDER_BOT_REQUEST_TARGET, this);
     }
 
-    public setBehaviorMode(mode: 'follow' | 'guard' | 'patrol'): void {
+    public setBehaviorMode(mode: 'follow' | 'guard' | 'patrol', anchorX?: number, anchorY?: number): void {
         this.behaviorMode = mode;
         if (mode === 'guard') {
-            this.guardAnchor = { x: this.x, y: this.y };
+            this.guardAnchor = {
+                x: anchorX ?? this.x,
+                y: anchorY ?? this.y
+            };
             this.isPerched = false;
+            if (this.scene?.textures?.exists?.('sparky') && typeof this.setTexture === 'function') {
+                this.setTexture('sparky');
+            }
+            this.setVelocity(0, 0);
         } else {
             this.guardAnchor = null;
         }
@@ -136,17 +143,30 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
         return this.behaviorMode;
     }
 
+    public getGuardAnchor(): { x: number; y: number } | null {
+        return this.guardAnchor ? { ...this.guardAnchor } : null;
+    }
+
     private guardUpdate(): void {
+        this.isPerched = false;
         const anchor = this.guardAnchor ?? { x: this.target.x, y: this.target.y };
         const dx = anchor.x - this.x;
         const dy = anchor.y - this.y;
         const dist = Math.hypot(dx, dy);
         const speed = GameConfig.sparky.baseSpeed + this.upgrades.legServos * GameConfig.sparky.legServoSpeedBonus;
-        if (dist > 16) {
+        if (dist > 6) {
             const angle = Math.atan2(dy, dx);
             this.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
+            this.updateScuttleAnimation(dx, dy);
         } else {
             this.setVelocity(0, 0);
+            const animKey = 'sparky_idle_south';
+            if (this.anims && typeof this.anims.play === 'function' && this.scene?.anims?.exists(animKey)) {
+                this.anims.play(animKey, true);
+            }
+        }
+        if (typeof this.setDepth === 'function') {
+            this.setDepth(this.y);
         }
         this.syncShadow(this.active && this.visible);
     }
@@ -422,6 +442,9 @@ export class SpiderBot extends Phaser.Physics.Arcade.Sprite {
         this.isLooting = false;
         this.lootingTarget = null;
         this.lootProgressMs = 0;
+        if (this.behaviorMode === 'guard') {
+            this.setBehaviorMode('follow');
+        }
         console.log('[SpiderBot] Returning to the Weaver. The Deep-Pulse fades.');
     }
 

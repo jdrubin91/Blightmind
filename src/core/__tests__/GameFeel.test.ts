@@ -20,7 +20,8 @@ import {
     triggerCameraShake,
     applyDirectionalKnockback,
     stepEntityKnockback,
-    spawnBurstParticles
+    spawnBurstParticles,
+    triggerWhiteHitFlash
 } from '../../utils/GameFeel';
 
 function buildJuiceMockScene(opts: { withParticles?: boolean } = {}) {
@@ -415,5 +416,39 @@ describe('M1 Game-Feel Juice & Polish (UX_ART_LOG.md §4)', () => {
         settingsMap.set('settings', { screenShake: true });
         expect(triggerCameraShake(scene, 100, 0.01)).toBe(true);
         expect(shake).toHaveBeenCalledWith(100, 0.01);
+    });
+
+    it('P2-13: triggerWhiteHitFlash clears tint on deactivated non-destroyed sprites and safely skips destroyed sprites', () => {
+        const { scene, delayedCallbacks } = buildJuiceMockScene();
+        const onRestoreInactive = vi.fn();
+        const deactivatedSprite: any = {
+            active: true,
+            scene,
+            setTintFill: vi.fn(),
+            clearTint: vi.fn()
+        };
+
+        triggerWhiteHitFlash(deactivatedSprite, scene, onRestoreInactive, 60);
+        // Deactivated before 60ms timer fires (e.g., broken boss vessel staying visible at frame 3)
+        deactivatedSprite.active = false;
+        delayedCallbacks[0].cb();
+
+        expect(deactivatedSprite.clearTint).toHaveBeenCalledTimes(1);
+        expect(onRestoreInactive).not.toHaveBeenCalled();
+
+        // Destroyed sprite (scene === undefined) must NOT call clearTint
+        delayedCallbacks.length = 0;
+        const destroyedSprite: any = {
+            active: true,
+            scene,
+            setTintFill: vi.fn(),
+            clearTint: vi.fn()
+        };
+        triggerWhiteHitFlash(destroyedSprite, scene, vi.fn(), 60);
+        destroyedSprite.active = false;
+        destroyedSprite.scene = undefined;
+        delayedCallbacks[0].cb();
+
+        expect(destroyedSprite.clearTint).not.toHaveBeenCalled();
     });
 });

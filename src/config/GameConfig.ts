@@ -185,6 +185,12 @@ export const GameConfig = Object.freeze({
         vesselMaxHp: 100,
         vesselRegenPerHour: 0.05
     }),
+    dungeon: Object.freeze({
+        fogDepth: 4800,
+        darknessDepth: 4900,
+        reticleDepth: 5000,
+        headerDepth: 5100
+    }),
     save: Object.freeze({
         autosaveIntervalMs: 30000,
         storageKey: 'blightmind_world_state'

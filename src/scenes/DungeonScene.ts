@@ -21,7 +21,8 @@ import { StrainHeartBoss } from '../entities/StrainHeartBoss';
 import { ChargeReticle } from '../ui/ChargeReticle';
 import { Events } from '../config/Events';
 import { GameConfig } from '../config/GameConfig';
-import { InputState, Owner } from '../types';
+import { DebugFlags } from '../config/DebugFlags';
+import { DamageType, InputState, Owner } from '../types';
 import { triggerCameraShake } from '../utils/GameFeel';
 import { AudioSystem, computeDeepPulseProximity } from '../systems/AudioSystem';
 
@@ -222,15 +223,16 @@ export class DungeonScene extends Phaser.Scene {
         this.setupDarknessLayer();
 
         // 6b. Bow Charge Reticle (above darkness layer)
-        this.chargeReticle = new ChargeReticle(this, 45);
+        this.chargeReticle = new ChargeReticle(this, GameConfig.dungeon.reticleDepth);
 
         // 7. Ensure HudScene overlay always renders above DungeonScene darkness
         if (typeof this.scene?.bringToTop === 'function') {
             this.scene.bringToTop('HudScene');
         }
 
-        // 8. Event Listeners
+        // 8. Event Listeners & ?debug=1 Hotkeys (P2-15)
         this.setupEventListeners();
+        this.installDebugHotkeys();
 
         // 9. Phase 8 AudioSystem (dungeon mood + Deep-Pulse)
         this.audioSystem = AudioSystem.getInstance(this);
@@ -241,7 +243,7 @@ export class DungeonScene extends Phaser.Scene {
         this.unbindAudioEvents?.();
         this.unbindAudioEvents = this.audioSystem.bindSceneGameplayAudio(this);
 
-        // UI Header notification
+        // UI Header notification (above darkness layer & reticle)
         const titleText = this.isBaseReclaim ? 'RECLAIM HOLLOW HAVEN' : 'BLIGHT ARTERY — THE THROAT OF THE WORLD';
         if (typeof this.add?.text === 'function') {
             this.add.text(this.spawnPoint.x, this.spawnPoint.y - 120, titleText, {
@@ -250,7 +252,7 @@ export class DungeonScene extends Phaser.Scene {
                 fontStyle: 'bold',
                 stroke: '#120c18',
                 strokeThickness: 3
-            }).setOrigin(0.5).setDepth(25);
+            }).setOrigin(0.5).setDepth(GameConfig.dungeon.headerDepth);
         }
     }
 
@@ -308,11 +310,17 @@ export class DungeonScene extends Phaser.Scene {
                     const doorSprite = this.add.sprite(wx, wy, 'dungeon_tiles', isSealed ? 18 : 20).setDepth(3);
                     const collider = this.physics.add.staticSprite(wx, wy, 'dungeon_tiles', isSealed ? 18 : 20);
                     collider.setVisible(false);
-                    if (typeof collider.setSize === 'function') {
-                        collider.setSize(TILE * 3, TILE);
-                    }
+                    // P1-13: refreshBody() MUST precede sizing the StaticBody so updateFromGameObject()
+                    // does not overwrite the 3-tile corridor width back to 32x32.
                     if (typeof collider.refreshBody === 'function') {
                         collider.refreshBody();
+                    }
+                    if (collider.body && typeof (collider.body as Phaser.Physics.Arcade.StaticBody).setSize === 'function') {
+                        (collider.body as Phaser.Physics.Arcade.StaticBody).setSize(TILE * 3, TILE, true);
+                    } else if (typeof collider.setBodySize === 'function') {
+                        collider.setBodySize(TILE * 3, TILE, true);
+                    } else if (typeof collider.setSize === 'function') {
+                        collider.setSize(TILE * 3, TILE);
                     }
                     if (collider.body) {
                         collider.body.enable = isSealed;
@@ -365,7 +373,7 @@ export class DungeonScene extends Phaser.Scene {
             this.darknessTexture.setOrigin(0.5, 0.5);
         }
         this.darknessTexture.setScrollFactor(0);
-        this.darknessTexture.setDepth(40);
+        this.darknessTexture.setDepth(GameConfig.dungeon.darknessDepth);
 
         // Single reusable light-mask stamp in 1:1 world-pixel RT space (zero per-frame allocations)
         if (typeof this.add?.circle === 'function') {
@@ -380,7 +388,7 @@ export class DungeonScene extends Phaser.Scene {
                 this.fogSprite.setOrigin(0.5, 0.5);
             }
             this.fogSprite.setScrollFactor(0);
-            this.fogSprite.setDepth(39);
+            this.fogSprite.setDepth(GameConfig.dungeon.fogDepth);
             this.fogSprite.setAlpha(0);
         }
     }
@@ -429,6 +437,8 @@ export class DungeonScene extends Phaser.Scene {
         });
 
         this.events.on('shutdown', () => {
+            DebugFlags.uninstall(this);
+            this.spiderBot?.setBehaviorMode?.('follow');
             this.unbindAudioEvents?.();
             this.unbindAudioEvents = undefined;
             this.audioSystem?.detachScene(this);
@@ -459,6 +469,28 @@ export class DungeonScene extends Phaser.Scene {
             this.doorEntities = [];
             this.plateEntities = [];
             this.activeRoomId = null;
+        });
+    }
+
+    private installDebugHotkeys() {
+        if (!DebugFlags.enabled) return;
+        DebugFlags.install(this, {
+            onAddThreads: (amount: number) => {
+                if (this.worldState) {
+                    this.worldState.getInventory().threads += amount;
+                }
+            },
+            onKillVisibleEnemies: () => {
+                if (!this.enemies) return;
+                const activeEnemies = [...this.enemies.getChildren()];
+                for (const enemy of activeEnemies as any[]) {
+                    if (!enemy?.active) continue;
+                    if (typeof enemy.takeDamage === 'function') {
+                        enemy.takeDamage(9999, DamageType.HOLY);
+                    }
+                }
+                this.checkRoomClear();
+            }
         });
     }
 
@@ -562,6 +594,15 @@ export class DungeonScene extends Phaser.Scene {
 
     private onEnterRoom(room: DungeonRoom) {
         this.activeRoomId = room.id;
+
+        // If Sparky was guarding a solved puzzle plate, automatically resume follow when Weaver moves on
+        if (
+            room.type !== 'puzzle_room' &&
+            this.clearedRoomIds.has('room_puzzle') &&
+            this.spiderBot?.getBehaviorMode?.() === 'guard'
+        ) {
+            this.spiderBot.setBehaviorMode('follow');
+        }
 
         if (room.type === 'pack_room' && !this.clearedRoomIds.has(room.id) && !this.startedRoomIds.has(room.id)) {
             this.startedRoomIds.add(room.id);
@@ -713,17 +754,24 @@ export class DungeonScene extends Phaser.Scene {
             }
         }
 
-        // If both plates held: open puzzle exit door
+        // If both plates held: latch puzzle room solved and keep puzzle exit door open
         if (this.plateEntities.length >= 2) {
-            const bothHeld = platesHeldCount >= 2;
             const puzzleRoom = this.layout.rooms.find(r => r.type === 'puzzle_room');
             if (puzzleRoom) {
+                const alreadySolved = this.clearedRoomIds.has(puzzleRoom.id);
+                const bothHeld = platesHeldCount >= 2;
+                const shouldBeOpen = alreadySolved || bothHeld;
+                if (bothHeld && !alreadySolved) {
+                    this.clearedRoomIds.add(puzzleRoom.id);
+                    this.audioSystem?.playSfx('sfx_door_membrane');
+                    this.game?.events?.emit?.(Events.HUD_PROMPT, 'The twin plates lock. The membrane unseals.');
+                }
                 for (const door of this.doorEntities) {
                     if (door.roomId === puzzleRoom.id || door.id.includes('puzzle') || Math.abs(door.sprite.y - puzzleRoom.y * 32) < 32) {
-                        door.sealed = !bothHeld;
-                        door.sprite.setFrame(bothHeld ? 20 : 18);
+                        door.sealed = !shouldBeOpen;
+                        door.sprite.setFrame(shouldBeOpen ? 20 : 18);
                         if (door.collider.body) {
-                            door.collider.body.enable = !bothHeld;
+                            door.collider.body.enable = !shouldBeOpen;
                         }
                     }
                 }
@@ -783,13 +831,29 @@ export class DungeonScene extends Phaser.Scene {
             }
         }
 
-        // 4. Command Sparky to Pressure Plate
+        // 4. Command Sparky to Pressure Plate (P1-14: guard-anchor on plate, or recall on second interact)
         for (const plate of this.plateEntities) {
             const dist = Phaser.Math.Distance.Between(px, py, plate.x, plate.y);
-            if (dist < 40 && plate.heldBy !== 'player') {
+            if (dist < 40) {
+                const guardAnchor = this.spiderBot.getGuardAnchor?.();
+                const isGuardingThisPlate =
+                    this.spiderBot.getBehaviorMode?.() === 'guard' &&
+                    guardAnchor != null &&
+                    Phaser.Math.Distance.Between(guardAnchor.x, guardAnchor.y, plate.x, plate.y) < 24;
+
+                if (isGuardingThisPlate) {
+                    this.spiderBot.setBehaviorMode('follow');
+                    this.audioSystem?.playSfx('sfx_sparky_chirp');
+                    this.game?.events?.emit?.(Events.HUD_PROMPT, 'Sparky recalled from the pressure plate.');
+                    console.log(`[DungeonScene] Sparky recalled from pressure plate [${plate.id}].`);
+                    return;
+                }
+
                 this.dungeonSession.assignSparkyToPressurePlate(plate.id);
                 this.spiderBot.setPosition(plate.x, plate.y);
+                this.spiderBot.setBehaviorMode('guard', plate.x, plate.y);
                 this.audioSystem?.playSfx('sfx_sparky_chirp');
+                this.game?.events?.emit?.(Events.HUD_PROMPT, 'Sparky holds the pressure plate.');
                 console.log(`[DungeonScene] Sparky assigned to hold pressure plate [${plate.id}].`);
                 return;
             }
@@ -949,6 +1013,7 @@ export class DungeonScene extends Phaser.Scene {
     }
 
     private returnToOverworld(isWipe: boolean, wipeX?: number, wipeY?: number) {
+        this.spiderBot?.setBehaviorMode?.('follow');
         const profile = this.worldState?.getPlayerProfile();
         if (profile && this.player) {
             profile.maxScarf = this.player.getBaseMaxHealth();

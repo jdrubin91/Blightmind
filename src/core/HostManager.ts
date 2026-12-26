@@ -108,10 +108,12 @@ export class HostManager {
 
         for (let r = 0; r < oldSize; r++) {
             for (let c = 0; c < oldSize; c++) {
+                const cell = oldData.grid[r][c];
                 newGrid[r + offset][c + offset] = {
-                    ...oldData.grid[r][c],
+                    ...cell,
                     row: r + offset,
-                    col: c + offset
+                    col: c + offset,
+                    discovered: cell.discovered ?? (cell.owner === Owner.HUMAN)
                 };
             }
         }
@@ -132,6 +134,8 @@ export class HostManager {
             taggedLocations: oldData.taggedLocations || [],
             worldAgeMs: oldData.worldAgeMs ?? 0,
             playerProfile: oldData.playerProfile ?? undefined,
+            worldSeed: oldData.worldSeed,
+            arteryProgress: oldData.arteryProgress ?? {},
             pendingBlightNight: oldData.pendingBlightNight ?? false
         };
     }

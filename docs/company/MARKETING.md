@@ -2,7 +2,19 @@
 
 > **Owner**: `marketing-storefront` (aligned with `game-director`, `art-ux-director`, `qa-playtest-lead`, and CEO)
 > **Target Release (`INBOX-002` / `D7` / `D8`)**: **Free Public Web Vertical Slice on GitHub Pages + itch.io** (desktop browser + full mobile touch browser play, built for founder & family)
-> **Status**: Storefront Copy & Capture Brief Ready for M4 Prep (External publishing gated on CEO sign-off via `launch-gate`)
+> **Status**: **Storefront Copy, Press Kit & Launch Devlog Ready for `launch-gate`** *(All deliverables drafted locally under `docs/marketing/`; external publishing gated on `launch-gate` audit & CEO sign-off)*
+
+---
+
+## 0. M4 Launch Deliverables Index (`docs/marketing/`)
+
+| Deliverable | File Path | Status | Purpose |
+| :--- | :--- | :---: | :--- |
+| **itch.io Storefront Copy & Embed Spec** | [`docs/marketing/ITCH_STORE_PAGE.md`](../marketing/ITCH_STORE_PAGE.md) | **Ready for `launch-gate`** | Ready-to-paste itch.io metadata, `1280×720` HTML5 embed settings, body copy, Desktop/Gamepad/Mobile (`?touch=1`) controls table, tags & content rating |
+| **Press Kit & Media Fact Sheet** | [`docs/marketing/PRESS_KIT.md`](../marketing/PRESS_KIT.md) | **Ready for `launch-gate`** | Fact sheet, elevator pitch, full `BLIGHT_LORE.md` overview, 64-color Style Board v2 / DSP audio craft notes & exact `cover`/`banner`/`art01..art07` asset manifest |
+| **Launch Devlog #01** | [`docs/marketing/DEVLOG_01_VERTICAL_SLICE.md`](../marketing/DEVLOG_01_VERTICAL_SLICE.md) | **Ready for `launch-gate`** | Launch-day announcement introducing `V2.0` Web Vertical Slice, `ART-00..07` overhaul, tactical combat feel & family-friendly browser/mobile play |
+| **Storefront Cover Art (`630×500`)** | [`docs/marketing/cover_630x500.png`](../marketing/cover_630x500.png) | **Art Track (`ART-07` / M4)** | itch.io catalog cover thumbnail |
+| **Storefront / Press Banner (`1280×720`)** | [`docs/marketing/banner_1280x720.png`](../marketing/banner_1280x720.png) | **Art Track (`ART-07` / M4)** | 16:9 itch.io header banner & press kit hero image |
 
 ---
 
@@ -45,7 +57,7 @@
 
 ## 2. itch.io Storefront Page Draft
 
-> *Ready to paste once M4 `launch-gate` passes and CEO approves external storefront creation/publishing.*
+> *Full ready-to-paste storefront copy, HTML5 embed configuration (`1280×720`, fullscreen, mobile-friendly), tags, and content rating live in [`docs/marketing/ITCH_STORE_PAGE.md`](../marketing/ITCH_STORE_PAGE.md). Summary preserved below for quick studio reference.*
 
 ### Metadata & Fields
 - **Title**: `Blightmind`
@@ -80,21 +92,23 @@
 - **Persistent World Attrition**: Finite Soot-Walker packs across a 100×100 ruined city map, permanent limb-crippling traps, telegraphed Echo-Mind resistance, and a 90-second **Unravelling** push-and-pull (with gentle capped offline drift).
 - **Forward Outposts & Siege Defense**: Build up to 8 **Heart-Beacons** for field resupply, fortify **Hollow Haven** with brass sentry turrets and spike pits, and kite **Blight Night** waves for **Pure Scarf-Thread**.
 - **3 Procedural Blight Arteries**: Multi-room organic tunnels culminating in the 3-vessel **Strain Heart** boss with persistent vessel checkpoints and permanent **Neural Skill** unlocks.
-- **Zero-Install Desktop & Phone Play**: Plays in-browser with Keyboard/Mouse, Gamepad, or twin-stick Mobile Touch controls.
+- **Moody Synthesized Soundscape**: 33 bespoke offline DSP sound effects layered over procedural WebAudio ruin wind, sparse twilight synth motifs, and a proximity-scaled **60 bpm Deep-Pulse** heartbeat.
+- **Zero-Install Desktop & Phone Play**: Plays in-browser with Keyboard/Mouse, Gamepad, or multi-pointer Twin-Stick Mobile Touch controls (`?touch=1` or auto-detected).
 
 ### Controls Summary (Desktop, Gamepad & Mobile Touch)
-*(Note: Full M2/Phase 7 twin-stick touch controls & Escape pause menu ship prior to M4 storefront launch.)*
+*(Synced with `InputManager.ts`, `TitleScene.ts`, and `TouchInput.ts`; full formatted storefront table in [`docs/marketing/ITCH_STORE_PAGE.md`](../marketing/ITCH_STORE_PAGE.md).)*
 
-| Action | Keyboard & Mouse | Gamepad | Mobile Touch *(M2 / Phase 7.8)* |
+| Action | Keyboard & Mouse | Gamepad | Mobile Twin-Stick *(Auto / `?touch=1`)* |
 | :--- | :--- | :--- | :--- |
 | **Move** | `W` `A` `S` `D` | Left Stick | Left-thumb floating virtual stick |
 | **Aim & Draw Bow** | `Mouse` + Hold `Left Click` (or `F`), release to fire | `Right Stick` + Hold `A` | Right-thumb drag to aim & charge; release to fire *(drag to center to cancel)* |
 | **Switch Arrow (Damage / Tracking)** | `Q` or `Mouse Wheel` | `Y` | Arrow Toggle thumb button |
 | **Dodge Roll** | `Space` | `RB` | Dodge thumb button |
-| **Interact / Send Sparky / Build** | `E` | `B` | Interact thumb button / context tap |
-| **Select & Place Traps** | `1` / `2` / `3`, then `T` | `D-Pad`, then `X` | Quick-Trap thumb button |
+| **Interact / Send Sparky / Descend** | `E` | `B` | Interact thumb button |
+| **Select & Place Traps** | `1` / `2` / `3`, then `T` | `D-Pad Left/Down/Right`, then `X` | Trap thumb button / Watch slot |
+| **Fortify Hollow Haven Perimeter** | `Z` Wall · `X` Sentry · `C` Spike Pit · `V` Pit · `B` Repair | `B` Context Interact | Context Interact at perimeter |
 | **Weaver's Watch (Upgrades / Map Table)** | `Tab` | `Select / View` | Watch HUD button |
-| **Quick Map / Pause** | `M` / `Esc` *(Phase 7.6)* | `Start / Menu` | Map / Pause HUD icon |
+| **Quick Map / Pause & Settings** | `M` / `Esc` | `Start / Menu` | Pause / Settings HUD icon |
 
 ---
 
@@ -135,7 +149,7 @@ Playing the vertical slice with us? Tell us:
 | **1** | **Hollow Haven Awakening & Sparky Perched** | Centered on the glowing **Heart-Stone** at Hollow Haven (`[50,50]`) framed by concrete ruin edges, brass-and-glass relic touches, and drifting twilight **Blight-Dust**. Weaver stands idle with full-length flowing crimson **Scarf**, then takes 3 slow steps south as **Sparky** detaches and scuttles behind. | **Full crimson Scarf** (100/100), crisp brass HUD corner badges, **Sparky Ready** ring, no debug overlay (`?debug=1` OFF). | **4.5s loop** — Peak frame: Sparky perched/hovering beside the glowing Heart-Stone while the Weaver's long scarf ripples in the twilight breeze. |
 | **2** | **Predator Burst Skirmish & White-Root Pierce** | Overworld violet-black Blight frontier near fractured asphalt. An **Alpha** and 3 **Soot-Walkers** spot the Weaver (`!` alert) and trigger a fast **Predator Burst**; Weaver backpedals in 8-dir aim, drops **Glass-Spikes**, charges to full **White-Root** draw, and pierces two lined-up Soot-Walkers (white hit-flash + hit-stop + ash dissolve). | Partial frayed scarf (~65/100), **Tracking / White-Root reticle** at full charge, Echo-Mind adaptation chip visible if triggered, trap counter decrementing. | **5.5s loop** — Peak frame: White-Root arrow mid-pierce connecting two hit-flashed Soot-Walkers as red scarf trails opposite the aim vector. |
 | **3** | **Heart-Beacon Outpost & 90s Unravelling Pushback** | Border between encroaching **Blight creep** tiles and reclaimed **map.png** city ruins. Weaver clears the last Soot-Walker of a pack (radius-4 cell reclamation flash + thread pickup), walks to a frontier cell, and plants a **Heart-Beacon** (`[E]`). End clip with a slow **Unravelling** violet creep tick halting cleanly at the beacon's warm light radius. | Context prompt `[E] Plant Heart-Beacon` → toast *"The Steady Breath falters here."*, minimap flipping violet → clean city tiles, Sparky scavenging a nearby scrap node. | **5.5s loop** — Peak frame: Beacon igniting warm brass/teal light ring pushing back the creeping violet Blight edge while Sparky loots nearby. |
-| **4** | **Blight Night Siege at the Fortified Perimeter** | Hollow Haven under **Blight Night** twilight vignette tint. Brass **Sentry Turrets** rotate (8-dir) firing **FIRE** bolts across **Walls** and **Spike Pits** while a sluggish horde marches toward the Heart-Stone. Weaver kites the flank, sniping a glowing **Signal-Alpha** to drop golden **Pure Scarf-Thread**. | Heart-Stone HP bar visible in HUD, **Blight Night Wave 2/3** banner/counter, Sparky discharging cyan **Panic Stun** ring or zapping flankers. | **6.0s loop** — Peak frame: Crossfire of sentry bolts, Signal-Alpha aura, and Weaver mid-dodge roll with golden Pure Scarf-Thread popping onto asphalt. |
+| **4** | **Blight Night Siege at the Fortified Perimeter** | Hollow Haven under **Blight Night** twilight vignette tint. Brass **Sentry Turrets** rotate (8-dir) firing searing brass bolts across **Walls** and **Spike Pits** while a sluggish horde marches toward the Heart-Stone. Weaver kites the flank, sniping a glowing **Signal-Alpha** to drop golden **Pure Scarf-Thread**. | Heart-Stone HP bar visible in HUD, **Blight Night Wave 2/3** banner/counter, Sparky discharging cyan **Panic Stun** ring or zapping flankers. | **6.0s loop** — Peak frame: Crossfire of sentry bolts, Signal-Alpha aura, and Weaver mid-dodge roll with golden Pure Scarf-Thread popping onto asphalt. |
 | **5** | **Blight Artery Dungeon & Strain Heart Vessel Break** | Inside a dark, pulsing **Blight Artery** (`DungeonScene`, 140px light hole around Weaver + glowing organic veins). **Strain Heart** (192×192 pulsing core) drops a red circular **Tendril Slam** telegraph; Weaver dodges clear and lands a charged shot shattering the active **Vessel** (64×64) in a shockwave burst. | Dungeon darkness vignette, **Vessel HP** / boss telegraph clearly legible, Sparky Panic Stun icon visibly locked/disabled in boss chamber. | **5.0s loop** — Peak frame: Red ground slam telegraph ring just outside Weaver's dodge trail as the glowing Strain Heart vessel fractures in sparks. |
 
 ---

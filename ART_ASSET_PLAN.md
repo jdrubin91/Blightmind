@@ -230,13 +230,13 @@ Frame counts are targets. Use the §2.4 fallbacks if needed and record what ship
 | ✅ | `signal_alpha` | 64 | `256×512` (`PLAYER_DIRECTIONS` 8×4 via `D4-rev`: S, N, E + mirrored W) | 6 | P2 | `assets/sprites/enemies/signal_alpha.png` + `.json` (Style Board v2, ~55px armored pack commander w/ pulsing magenta antenna crown, zero saturated red, `ART-05`, `[APPROVED]`). `qa_sheet.py` PASS. |
 | ✅ | `alert_icons` | 16 | `48×16` (3×1: `!`, `?`, `zZ` in Palette v2) | – | P2 | `assets/sprites/fx/alert_icons.png` + `.json` ready in `assets/sprites/fx/` for `lead-engineer` to wire in `AssetManifest.ts` + `Stalker.ts`. `qa_sheet.py --allow-fx` PASS. |
 
-### 5.4 Boss — the Strain Heart (`ART-06` built via `tools/art/build_art06_dungeon_boss.py`, `[AWAITING FEEDBACK]`)
+### 5.4 Boss — the Strain Heart (`ART-06` built via `tools/art/build_art06_dungeon_boss.py`, `[APPROVED]`)
 | ✓ | Key / file | Frame | Layout | FPS | Pri | Prompt notes / strategy |
 |---|---|---|---|---|---|---|
-| ✅ | `strain_heart` | 192 | `1536×960` (`8×5`): `idle` 6f (`0..5`), `telegraph` 4f (`8..11`), `hurt` 2f (`16..17`), `mutate` 4f (`24..27`), `death` 8f (`32..39`) | 6–8 | P2 | `assets/sprites/boss/strain_heart.png` + `.json` (Palette v2 64c, pulsing violet/magenta/amber biomorphic organ rooted by dark tendrils; ZERO scarf red, `ART-06`, `[AWAITING FEEDBACK]`). `qa_sheet.py --allow-fx` PASS. |
-| ✅ | `vessel` | 64 | `256×64` (`4×1`: `dormant` 0, `active` 1, `cracked` 2, `broken` 3) | – | P2 | `assets/sprites/boss/vessel.png` + `.json` (Palette v2 64c, fleshy node sac states; ZERO scarf red, `ART-06`, `[AWAITING FEEDBACK]`). `qa_sheet.py --allow-fx` PASS. |
-| ✅ | `boss_projectiles` (`boss_spore` / `slam_telegraph`) | 16 / 32 | `boss_spore.png` (`64×16`, `4×1`) + `slam_telegraph.png` (`32×32`, 1f) | 10 | P2 | `assets/sprites/boss/boss_spore.png` (pulsing violet-magenta orb) & `assets/sprites/boss/slam_telegraph.png` (ember-amber/magenta cracked ring decal, ZERO scarf red, `ART-06`, `[AWAITING FEEDBACK]`). `qa_sheet.py --allow-fx` PASS. |
-| ✅ | `blight_fog` | 256 | `256×256` seamless tileable (`0/255` alpha) | – | P2 | `assets/sprites/fx/blight_fog.png` (Periodic cellular Bayer 4×4 dithered dark-violet mist, `ART-06`, `[AWAITING FEEDBACK]`). `qa_sheet.py --allow-fx` PASS. |
+| ✅ | `strain_heart` | 192 | `1536×960` (`8×5`): `idle` 6f (`0..5`), `telegraph` 4f (`8..11`), `hurt` 2f (`16..17`), `mutate` 4f (`24..27`), `death` 8f (`32..39`) | 6–8 | P2 | `assets/sprites/boss/strain_heart.png` + `.json` (Palette v2 64c, pulsing violet/magenta/amber biomorphic organ rooted by dark tendrils; ZERO scarf red, `ART-06`, `[APPROVED]`). `qa_sheet.py --allow-fx` PASS. |
+| ✅ | `vessel` | 64 | `256×64` (`4×1`: `dormant` 0, `active` 1, `cracked` 2, `broken` 3) | – | P2 | `assets/sprites/boss/vessel.png` + `.json` (Palette v2 64c, fleshy node sac states; ZERO scarf red, `ART-06`, `[APPROVED]`). `qa_sheet.py --allow-fx` PASS. |
+| ✅ | `boss_projectiles` (`boss_spore` / `slam_telegraph`) | 16 / 32 | `boss_spore.png` (`64×16`, `4×1`) + `slam_telegraph.png` (`32×32`, 1f) | 10 | P2 | `assets/sprites/boss/boss_spore.png` (pulsing violet-magenta orb) & `assets/sprites/boss/slam_telegraph.png` (ember-amber/magenta cracked ring decal, ZERO scarf red, `ART-06`, `[APPROVED]`). `qa_sheet.py --allow-fx` PASS. |
+| ✅ | `blight_fog` | 256 | `256×256` seamless tileable (`0/255` alpha) | – | P2 | `assets/sprites/fx/blight_fog.png` (Periodic cellular Bayer 4×4 dithered dark-violet mist, `ART-06`, `[APPROVED]`). `qa_sheet.py --allow-fx` PASS. |
 
 ### 5.5 Projectiles, FX, pickups — Combat FX v2 (`ART-03` built via `tools/art/build_enemies_v2.py`, `[APPROVED]`)
 | ✓ | Key / file | Frame | Layout | Pri | Notes |
@@ -268,27 +268,28 @@ Frame counts are targets. Use the §2.4 fallbacks if needed and record what ship
 | ✅ | `blight_creep` | 40 | `160×200` (4×5): 16-tile NESW mask (`0..15`) + 4 interior (`16..19`) | P2 | `assets/sprites/tiles/blight_creep.png` + `.json` (Semi-opaque dark-plum/violet mats, `N1\|E2\|S4\|W8` autotile, `ART-04`, `[APPROVED]`). |
 | ✅ | `fog` | 40 | `160×200` (4×5): 16-tile NESW mask (`0..15`) + full (`16..19`) | P2 | `assets/sprites/tiles/fog.png` + `.json` (Palette v2 `#0b0a10` / `#120c18` Bayer 4×4 dithered soft edges, `ART-04`, `[APPROVED]`). |
 
-### 5.8 Dungeon tileset (`dungeon_tiles.png`, `256×128`, `32×32`, `8×4` cols×rows, `ART-06` `[AWAITING FEEDBACK]`)
+### 5.8 Dungeon tileset (`dungeon_tiles.png`, `256×128`, `32×32`, `8×4` cols×rows, `ART-06` `[APPROVED]`)
 | ✓ | Tiles | Pri | Notes |
 |---|---|---|---|
 | ✅ | Floor ×4 variants (`floor_plain` `0`, `floor_crack1` `1`, `floor_crack2` `2`, `floor_vein` `3`), `floor_puddle` (`4`), `void` (`6`), `floor_altar` (`7`), `arena_rune` (`26`), `rubble` (`27`) | P2 | `assets/sprites/tiles/dungeon_tiles.png` + `.json` (Seamless Palette v2 organic concrete/flesh-stone tiles preserving `DungeonScene.ts` exact indices). `qa_sheet.py --allow-fx` PASS. |
-| ✅ | Walls & Architecture (`wall_top` `8`, `wall_front` `9`, `wall_conduit` `10`, `wall_pillar` `12`, `wall_eye` `13`, `archway` `14`, `pipe` `15`) | P2 | Ribbed tissue walls, cable-root conduit, brass-banded pillar, watching Echo-Mind wall eye, archway, and Old Engineer industrial pipe (`ART-06`, `[AWAITING FEEDBACK]`). |
-| ✅ | Interactive Props (`pressure_plate_up/down` `16..17`, `membrane_door_closed/opening/open` `18..20`, `vent_closed/open` `21..22`, `pustule_light` `23`, `rest_shrine_dormant/lit` `24..25`) | P2 | Brass/teal pressure plates, fleshy membrane doors, brass crawlspace vents, bioluminescent pustule light, and White-Root rest shrines (`ART-06`, `[AWAITING FEEDBACK]`). |
-| ✅ | Corrupted-estate variant (`floor_estate` `5`, `wall_estate` `11`) | P2 | Ruined Hollow Haven brick/stone floor and masonry wall for `isBaseReclaim` mode (`ART-06`, `[AWAITING FEEDBACK]`). |
+| ✅ | Walls & Architecture (`wall_top` `8`, `wall_front` `9`, `wall_conduit` `10`, `wall_pillar` `12`, `wall_eye` `13`, `archway` `14`, `pipe` `15`) | P2 | Ribbed tissue walls, cable-root conduit, brass-banded pillar, watching Echo-Mind wall eye, archway, and Old Engineer industrial pipe (`ART-06`, `[APPROVED]`). |
+| ✅ | Interactive Props (`pressure_plate_up/down` `16..17`, `membrane_door_closed/opening/open` `18..20`, `vent_closed/open` `21..22`, `pustule_light` `23`, `rest_shrine_dormant/lit` `24..25`) | P2 | Brass/teal pressure plates, fleshy membrane doors, brass crawlspace vents, bioluminescent pustule light, and White-Root rest shrines (`ART-06`, `[APPROVED]`). |
+| ✅ | Corrupted-estate variant (`floor_estate` `5`, `wall_estate` `11`) | P2 | Ruined Hollow Haven brick/stone floor and masonry wall for `isBaseReclaim` mode (`ART-06`, `[APPROVED]`). |
 
-### 5.9 UI (P3)
+### 5.9 UI (P3 — `ART-07` built via `tools/art/build_art07_ui.py`, `[AWAITING FEEDBACK]`)
 | ✓ | Key / file | Size | Notes |
 |---|---|---|---|
-| ☐ | `title_bg` | 1280×720 | Key art: the Weaver and Sparky small on a cliff overlooking a ruined, vine-choked city at twilight, violet sky with falling Blight-dust. Painterly pixel art. No text. |
-| ☐ | `logo` | ~640×160 | "BLIGHTMIND" wordmark, pixel letters with threads/vines weaving through. Transparent. If the generated text is garbled (likely), hand-build the logo from the pixel font plus generated vine decorations. |
-| ☐ | `watch_frame` | 960×600 | Weaver's Watch: brass pocket-watch-like device opened flat, glass panels, teal glow, room for 5 tab panels. Plus a `panel_9slice` (48×48, 16 px corners). |
-| ☐ | `buttons` | 9-slice 48×16 | normal/hover/pressed/disabled. |
-| ☐ | `icons` | 16 | vine-snare, glass-spikes, noisemaker, damage arrow, tracking arrow, threads, pure thread, Sparky, leg servos, capacitor, deep-scan, momentum, silent thread, heart-stone, beacon, wall, turret, spike pit, pit. One 8×3 sheet. |
-| ☐ | `reticle` | 32 | 1 × 4 (idle → full draw). |
-| ☐ | `joystick` | 96 base + 48 knob | Translucent brass rings. |
-| ☐ | `ending_bg` | 1280×720 | Dawn over a purified district, white roots glowing, the Weaver and Sparky small. |
-| ☐ | `favicon` | 32 / 180 | Red scarf knot icon. |
-| ☐ | Font | – | Pixelify Sans or Silkscreen (OFL), bundled locally. |
+| ✅ | `title_bg` | 1280×720 | `assets/ui/title_bg.png` (Twilight ruined city key art harmonized with Palette v2 + top-center vignette for title/menu legibility, `ART-07`, `[AWAITING FEEDBACK]`). |
+| ✅ | `logo` | 640×160 | `assets/ui/logo.png` (`Pixelify Sans` weathered antique gold/brass wordmark w/ 2px `#120c18` outline, White-Root & Blight vine accents, transparent RGBA, `ART-07`, `[AWAITING FEEDBACK]`). |
+| ✅ | `watch_frame` / `panel_9slice` | 800×600 / 48×48 | `assets/ui/watch_frame.png` (opened weathered-brass pocket-watch casing + top crown dial + dark-glass bezel aligned to `WeaversWatch.ts`) & `assets/ui/panel_9slice.png` (`48×48`, 16px corners, Palette v2; `qa_sheet.py --allow-fx` PASS, `ART-07`, `[AWAITING FEEDBACK]`). |
+| ✅ | `buttons` | 48×64 (48×16 × 4) | `assets/ui/buttons.png` + `.json` (`0=normal`, `1=hover`, `2=pressed`, `3=disabled`, Palette v2; `qa_sheet.py --allow-fx` PASS, `ART-07`, `[AWAITING FEEDBACK]`). |
+| ✅ | `icons` | 128×48 (16×16 × 8×3) | `assets/ui/icons.png` + `.json` (`0..18` active icons: traps, arrows, spools, Sparky, upgrades, cream-teal `heart_stone`, beacon, wall, `turret`, `spike_pit`, `pit`; ZERO red except `threads` spool; `qa_sheet.py --allow-fx` PASS, `ART-07`, `[AWAITING FEEDBACK]`). |
+| ✅ | `reticle` | 128×32 (32×32 × 4×1) | `assets/ui/reticle.png` + `.json` (4 charge stages idle→White-Root diamond flare, Palette v2, `0/255` alpha; `qa_sheet.py --allow-fx` PASS, `ART-07`, `[AWAITING FEEDBACK]`). |
+| ✅ | `joystick` | 96×96 + 48×48 (144×96) | `assets/ui/joystick_base.png` (`96×96` hollow brass ring w/ compass ticks), `assets/ui/joystick_knob.png` (`48×48` domed brass+teal), `assets/ui/joystick.png` (`144×96`), Palette v2; `qa_sheet.py --allow-fx` PASS (`ART-07`, `[AWAITING FEEDBACK]`). |
+| ✅ | `ending_bg` | 1280×720 | `assets/ui/ending_bg.png` (Golden-teal dawn over purified ruined city w/ White-Root blooms + soft center vignette for Victory stats box, `ART-07`, `[AWAITING FEEDBACK]`). |
+| ✅ | `favicon` | 32 / 180 | `public/favicon.ico` (Red scarf knot icon, bundled). |
+| ✅ | Font | – | `public/fonts/pixelify-sans-latin-{400,600,700}-normal.woff2` + `OFL.txt` (`Pixelify Sans`, bundled locally). |
+| ✅ | Storefront Cover & Banner | 630×500 / 1280×720 | `docs/marketing/cover_630x500.png` (itch.io hero crop + logo) & `docs/marketing/banner_1280x720.png` (press/itch banner + logo + `"THE LOOM IS BROKEN. THE BLIGHT REMEMBERS."`, `ART-07`, `[AWAITING FEEDBACK]`). |
 
 ---
 

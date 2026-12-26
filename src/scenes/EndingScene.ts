@@ -42,8 +42,12 @@ export class EndingScene extends Phaser.Scene {
         const cx = width / 2;
         const cy = height / 2;
 
-        // Background dark vignette
+        // Background dark vignette + ART-07 Victory Key Art behind readability scrim
         this.add.rectangle(cx, cy, width, height, 0x07040d).setOrigin(0.5);
+        if (this.textures?.exists?.('ui_ending_bg') && typeof this.add?.image === 'function') {
+            this.add.image(cx, cy, 'ui_ending_bg').setDisplaySize(width, height);
+            this.add.rectangle(cx, cy, width, height, 0x07040d, 0.54).setOrigin(0.5);
+        }
 
         // Ambient White-Root bloom glow
         const glow = this.add.circle(cx, cy - 80, 240, 0x3fb6b0, 0.15);
@@ -62,14 +66,18 @@ export class EndingScene extends Phaser.Scene {
             fontFamily: GameConfig.ui.fontFamily,
             fontSize: '32px',
             color: '#bff7ff',
-            fontStyle: 'bold'
+            fontStyle: 'bold',
+            stroke: '#07040d',
+            strokeThickness: 5
         }).setOrigin(0.5);
 
         this.add.text(cx, cy - 130, 'The three Blight Arteries wither into ash. The Weaver stands unbroken.', {
             fontFamily: GameConfig.ui.fontFamily,
             fontSize: '16px',
-            color: '#9a93a0',
-            fontStyle: 'italic'
+            color: '#d8d2cf',
+            fontStyle: 'italic',
+            stroke: '#07040d',
+            strokeThickness: 3
         }).setOrigin(0.5);
 
         // Stats Box
