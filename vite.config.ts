@@ -4,12 +4,29 @@ import { defineConfig } from 'vitest/config'
 
 const RUNTIME_ASSET_DIRS = ['sprites', 'tiles', 'ui', 'audio', 'palette']
 const RUNTIME_ASSET_FILES = ['style/style_board.png']
+const EXCLUDED_LEGACY_FILES = new Set([
+  'childv2.png',
+  'childv2_resized_64.png',
+  'childv2_walking_east.png',
+  'childv2_walking_north.png',
+  'childv2_walking_south.png',
+  'spider_botv2.png',
+  'spider_botv2_resized_64.png',
+  'metadata.json'
+])
 
 function copyDirFiltered(src: string, dest: string) {
   if (!fs.existsSync(src)) return
   fs.mkdirSync(dest, { recursive: true })
   for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
-    if (entry.name === '.DS_Store' || entry.name === '_raw' || entry.name.endsWith('.py')) continue
+    if (
+      entry.name === '.DS_Store' ||
+      entry.name === '_raw' ||
+      entry.name.endsWith('.py') ||
+      EXCLUDED_LEGACY_FILES.has(entry.name)
+    ) {
+      continue
+    }
     const srcPath = path.join(src, entry.name)
     const destPath = path.join(dest, entry.name)
     if (entry.isDirectory()) {

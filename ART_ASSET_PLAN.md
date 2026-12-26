@@ -276,20 +276,20 @@ Frame counts are targets. Use the §2.4 fallbacks if needed and record what ship
 | ✅ | Interactive Props (`pressure_plate_up/down` `16..17`, `membrane_door_closed/opening/open` `18..20`, `vent_closed/open` `21..22`, `pustule_light` `23`, `rest_shrine_dormant/lit` `24..25`) | P2 | Brass/teal pressure plates, fleshy membrane doors, brass crawlspace vents, bioluminescent pustule light, and White-Root rest shrines (`ART-06`, `[APPROVED]`). |
 | ✅ | Corrupted-estate variant (`floor_estate` `5`, `wall_estate` `11`) | P2 | Ruined Hollow Haven brick/stone floor and masonry wall for `isBaseReclaim` mode (`ART-06`, `[APPROVED]`). |
 
-### 5.9 UI (P3 — `ART-07` built via `tools/art/build_art07_ui.py`, `[AWAITING FEEDBACK]`)
+### 5.9 UI (P3 — `ART-07` built via `tools/art/build_art07_ui.py`, `[APPROVED]`)
 | ✓ | Key / file | Size | Notes |
 |---|---|---|---|
-| ✅ | `title_bg` | 1280×720 | `assets/ui/title_bg.png` (Twilight ruined city key art harmonized with Palette v2 + top-center vignette for title/menu legibility, `ART-07`, `[AWAITING FEEDBACK]`). |
-| ✅ | `logo` | 640×160 | `assets/ui/logo.png` (`Pixelify Sans` weathered antique gold/brass wordmark w/ 2px `#120c18` outline, White-Root & Blight vine accents, transparent RGBA, `ART-07`, `[AWAITING FEEDBACK]`). |
-| ✅ | `watch_frame` / `panel_9slice` | 800×600 / 48×48 | `assets/ui/watch_frame.png` (opened weathered-brass pocket-watch casing + top crown dial + dark-glass bezel aligned to `WeaversWatch.ts`) & `assets/ui/panel_9slice.png` (`48×48`, 16px corners, Palette v2; `qa_sheet.py --allow-fx` PASS, `ART-07`, `[AWAITING FEEDBACK]`). |
-| ✅ | `buttons` | 48×64 (48×16 × 4) | `assets/ui/buttons.png` + `.json` (`0=normal`, `1=hover`, `2=pressed`, `3=disabled`, Palette v2; `qa_sheet.py --allow-fx` PASS, `ART-07`, `[AWAITING FEEDBACK]`). |
-| ✅ | `icons` | 128×48 (16×16 × 8×3) | `assets/ui/icons.png` + `.json` (`0..18` active icons: traps, arrows, spools, Sparky, upgrades, cream-teal `heart_stone`, beacon, wall, `turret`, `spike_pit`, `pit`; ZERO red except `threads` spool; `qa_sheet.py --allow-fx` PASS, `ART-07`, `[AWAITING FEEDBACK]`). |
-| ✅ | `reticle` | 128×32 (32×32 × 4×1) | `assets/ui/reticle.png` + `.json` (4 charge stages idle→White-Root diamond flare, Palette v2, `0/255` alpha; `qa_sheet.py --allow-fx` PASS, `ART-07`, `[AWAITING FEEDBACK]`). |
-| ✅ | `joystick` | 96×96 + 48×48 (144×96) | `assets/ui/joystick_base.png` (`96×96` hollow brass ring w/ compass ticks), `assets/ui/joystick_knob.png` (`48×48` domed brass+teal), `assets/ui/joystick.png` (`144×96`), Palette v2; `qa_sheet.py --allow-fx` PASS (`ART-07`, `[AWAITING FEEDBACK]`). |
-| ✅ | `ending_bg` | 1280×720 | `assets/ui/ending_bg.png` (Golden-teal dawn over purified ruined city w/ White-Root blooms + soft center vignette for Victory stats box, `ART-07`, `[AWAITING FEEDBACK]`). |
+| ✅ | `title_bg` | 1280×720 | `assets/ui/title_bg.png` (Twilight ruined city key art harmonized with Palette v2 + top-center vignette for title/menu legibility, `ART-07`, `[APPROVED]`). |
+| ✅ | `logo` | 640×160 | `assets/ui/logo.png` (`Pixelify Sans` weathered antique gold/brass wordmark w/ 2px `#120c18` outline, White-Root & Blight vine accents, transparent RGBA, `ART-07`, `[APPROVED]`). |
+| ✅ | `watch_frame` / `panel_9slice` | 800×600 / 48×48 | `assets/ui/watch_frame.png` (opened weathered-brass pocket-watch casing + top crown dial + dark-glass bezel aligned to `WeaversWatch.ts`) & `assets/ui/panel_9slice.png` (`48×48`, 16px corners, Palette v2; `qa_sheet.py --allow-fx` PASS, `ART-07`, `[APPROVED]`). |
+| ✅ | `buttons` | 48×64 (48×16 × 4) | `assets/ui/buttons.png` + `.json` (`0=normal`, `1=hover`, `2=pressed`, `3=disabled`, Palette v2; `qa_sheet.py --allow-fx` PASS, `ART-07`, `[APPROVED]`). |
+| ✅ | `icons` | 128×48 (16×16 × 8×3) | `assets/ui/icons.png` + `.json` (`0..18` active icons: traps, arrows, spools, Sparky, upgrades, cream-teal `heart_stone`, beacon, wall, `turret`, `spike_pit`, `pit`; ZERO red except `threads` spool; `qa_sheet.py --allow-fx` PASS, `ART-07`, `[APPROVED]`). |
+| ✅ | `reticle` | 128×32 (32×32 × 4×1) | `assets/ui/reticle.png` + `.json` (4 charge stages idle→White-Root diamond flare, Palette v2, `0/255` alpha; `qa_sheet.py --allow-fx` PASS, `ART-07`, `[APPROVED]`). |
+| ✅ | `joystick` | 96×96 + 48×48 (144×96) | `assets/ui/joystick_base.png` (`96×96` hollow brass ring w/ compass ticks), `assets/ui/joystick_knob.png` (`48×48` domed brass+teal), `assets/ui/joystick.png` (`144×96`), Palette v2; `qa_sheet.py --allow-fx` PASS (`ART-07`, `[APPROVED]`). |
+| ✅ | `ending_bg` | 1280×720 | `assets/ui/ending_bg.png` (Golden-teal dawn over purified ruined city w/ White-Root blooms + soft center vignette for Victory stats box, `ART-07`, `[APPROVED]`). |
 | ✅ | `favicon` | 32 / 180 | `public/favicon.ico` (Red scarf knot icon, bundled). |
 | ✅ | Font | – | `public/fonts/pixelify-sans-latin-{400,600,700}-normal.woff2` + `OFL.txt` (`Pixelify Sans`, bundled locally). |
-| ✅ | Storefront Cover & Banner | 630×500 / 1280×720 | `docs/marketing/cover_630x500.png` (itch.io hero crop + logo) & `docs/marketing/banner_1280x720.png` (press/itch banner + logo + `"THE LOOM IS BROKEN. THE BLIGHT REMEMBERS."`, `ART-07`, `[AWAITING FEEDBACK]`). |
+| ✅ | Storefront Cover & Banner | 630×500 / 1280×720 | `docs/marketing/cover_630x500.png` (itch.io hero crop + logo) & `docs/marketing/banner_1280x720.png` (press/itch banner + logo + `"THE LOOM IS BROKEN. THE BLIGHT REMEMBERS."`, `ART-07`, `[APPROVED]`). |
 
 ---
 

@@ -253,18 +253,19 @@ export class HudScene extends Phaser.Scene {
             topRightBg.strokeRect?.(width - cardW - 9, 15, cardW - 6, cardH - 6);
         }
 
-        if (this.hasUiIcons) {
-            this.threadsIcon = this.add.sprite(width - cardW - 4, 26, 'ui_icons', UI_ICON_FRAMES.threads)
-                .setOrigin(0, 0.5)
-                .setScale(compactScale)
-                .setDepth(3);
-        }
-
         this.threadText = this.add.text(width - 20, 18, 'THREADS: 0', {
             fontFamily: GameConfig.ui.fontFamily,
             fontSize: `${px(15)}px`,
             color: '#f2c14e'
         }).setOrigin(1, 0).setDepth(3);
+
+        if (this.hasUiIcons) {
+            this.threadsIcon = this.add.sprite(width - 20, 18 + px(9), 'ui_icons', UI_ICON_FRAMES.threads)
+                .setOrigin(1, 0.5)
+                .setScale(compactScale)
+                .setDepth(3);
+            this.syncThreadsIconPosition();
+        }
 
         this.sparkyText = this.add.text(width - 12 - px(30), 12 + px(36), 'SPARKY: READY', {
             fontFamily: GameConfig.ui.fontFamily,
@@ -1104,6 +1105,18 @@ export class HudScene extends Phaser.Scene {
         }
     }
 
+    private syncThreadsIconPosition(): void {
+        if (!this.threadsIcon || !this.threadText) return;
+        const scale = this.isCompactPortrait ? GameConfig.ui.hudCompactScale : 1;
+        const measuredW = typeof (this.threadText as any).width === 'number' && (this.threadText as any).width > 0
+            ? (this.threadText as any).width
+            : (this.threadText.text?.length ?? 10) * Math.round(9 * scale);
+        this.threadsIcon.setPosition?.(
+            this.threadText.x - measuredW - Math.round(6 * scale),
+            this.threadText.y + Math.round(9 * scale)
+        );
+    }
+
     public update(): void {
         const worldState: WorldState = this.registry.get('worldState');
         if (!worldState) return;
@@ -1111,6 +1124,7 @@ export class HudScene extends Phaser.Scene {
         // Sync threads
         const inv = worldState.getInventory();
         this.threadText.setText(`THREADS: ${inv.threads}`);
+        this.syncThreadsIconPosition();
 
         // Try reading player & trap state from active scenes
         const mainScene: any = this.scene?.get?.('MainScene');

@@ -396,14 +396,15 @@ export class WeaversWatch extends Phaser.Scene {
 
         const iconPad = this.hasUiIcons() ? 24 : 0;
         const dmgArrowIcon = this.addUiIcon(x + 402, y + 60, UI_ICON_FRAMES.damage_arrow);
-        const trkArrowIcon = this.addUiIcon(x + 402, y + 138, UI_ICON_FRAMES.tracking_arrow);
+        const trkArrowIcon = this.addUiIcon(x + 402, y + 158, UI_ICON_FRAMES.tracking_arrow);
         if (dmgArrowIcon) items.push(dmgArrowIcon);
         if (trkArrowIcon) items.push(trkArrowIcon);
 
         const arrowInfo = this.add.text(x + 402 + iconPad, y + 52, [
             'WHITE-ROOT DAMAGE ARROW',
             '• Infinite charges — hold draw to charge.',
-            `• Full draw (>= ${GameConfig.bow.fullDrawMs}ms): ${GameConfig.bow.damageMax} WHITE-ROOT dmg + knockback.`,
+            `• Full draw (>= ${GameConfig.bow.fullDrawMs}ms): ${GameConfig.bow.damageMax} WHITE-ROOT dmg`,
+            '  + heavy knockback.',
             '',
             'TRACKING ARROW (3/3)',
             '• Tags target for 10 min (+25% dmg taken).',
@@ -414,7 +415,8 @@ export class WeaversWatch extends Phaser.Scene {
             fontFamily: GameConfig.ui.fontFamily,
             fontSize: '13px',
             color: '#d8e6df',
-            lineSpacing: 6
+            lineSpacing: 6,
+            wordWrap: { width: 296 }
         }).setScrollFactor(0);
         items.push(arrowInfo);
 

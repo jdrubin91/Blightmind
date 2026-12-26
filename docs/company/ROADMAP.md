@@ -45,7 +45,7 @@
 - **Status**: `DONE` (**`100%`** — `Pixelify Sans`, weathered-brass HUD & 5-tab `WeaversWatch`, `TutorialSystem`, `ChargeReticle`, Pause/Settings/Overwrite/Ending flows, multi-pointer `TouchInput`, AND **`ART-07` Phase 7 Brass UI & Key Art Pack (`assets/ui/`)** all wired & verified live on production `dist/` in Chrome **`5/5/5/5/5`** `2026-12-26`)
 - **Key Deliverables**:
   - [x] Bundle local OFL **`Pixelify Sans`** (`D22`) in `public/fonts/` and wire `document.fonts.load` (`2026-12-23`).
-  - [x] Phase 7 UI art pack (`assets/ui/`: `watch_frame`, `panel_9slice`, `buttons`, `icons`, `reticle`, `joystick`, `title_bg`, `logo`, `ending_bg`, `favicon`) — delivered & wired live (`ART-07`, `qa_sheet.py` `30/30` frames PASS, `[AWAITING FEEDBACK]` in `UX_ART_LOG.md`, `2026-12-26`).
+  - [x] Phase 7 UI art pack (`assets/ui/`: `watch_frame`, `panel_9slice`, `buttons`, `icons`, `reticle`, `joystick`, `title_bg`, `logo`, `ending_bg`, `favicon`) — delivered & wired live (`ART-07`, `qa_sheet.py` `30/30` frames PASS, **`[APPROVED]`** `2026-12-26`).
   - [x] Diegetic weathered-brass & dark-glass tactical `HudScene` (`D22`, including Echo-Mind resistance chip per `D15`), custom charge reticle, Pause menu (`ESC`/Start w/ Save & Quit + New Voyage overwrite confirm), and Settings (volumes, screen shake, controls, tutorial skip/restart, mobile aim-snap toggle) (`2026-12-24`, `ART-07` icons/reticle wired `2026-12-26`).
   - [x] `WeaversWatch` 5-tab brass redesign with live trap counts & keyboard/mouse navigation (`2026-12-23`, `ART-07` `watch_frame` + tab icons wired `2026-12-26`).
   - [x] `TutorialSystem` (8 ordered first-time contextual prompts, persisted on `PlayerProfile`, skippable/restartable in Settings, desktop + touch copy) (`2026-12-24`, Chrome `PASS`).
@@ -61,7 +61,7 @@
 
 ### M4: Balance, Full QA Sweep & Public Vertical Slice Ship (Phase 9)
 - **Owner**: `qa-playtest-lead` + `lead-engineer` + `marketing-storefront` | **Gate**: `launch-gate` + CEO Sign-Off
-- **Status**: `DONE` (**`100%` Vertical Slice Release Candidate READY — `launch-gate` `GO`**, awaiting CEO Go/No-Go public publish sign-off in `INBOX-004`)
+- **Status**: `DONE` (**`100%` Vertical Slice Release Candidate APPROVED — `launch-gate` `GO` & `INBOX-004` Option A `[DECIDED]`**, itch.io `9.36 MB` HTML5 zip cut & ready; awaiting CEO choice on repo visibility for GitHub Pages)
 - **Key Deliverables**:
   - [x] `GameConfig.ts` balance pass aligned with D10–D15 (first pack kill < 3m, first artery 25–40m, full slice 2–3h) — audited & locked in `BalancePacing.test.ts` (`2026-12-26`).
   - [x] Logic integration tests (full death & Heart-Stone mending cycle, gameplay-driven Blight Night, artery checkpoint persistence, V1.2 save migration fixture) — shipped in `VerticalSliceIntegration.test.ts` + `save_v1_2.json` (`2026-12-26`).
@@ -74,10 +74,10 @@
 
 ---
 
-## Next Autopilot Safe-Lane Queue (Post-Vertical-Slice — Awaiting CEO `INBOX-004` Sign-Off)
+## Next Autopilot Safe-Lane Queue (Post-Vertical-Slice Launch)
 
-> *Shipped `2026-12-26` (CEO `+35%` Saturday Sprint — `20/35` bonus units used, `60/75` `2026-W52` total):* **M0–M4 Web Vertical Slice (`V2.0`) `100%` COMPLETE** — `ART-06` `[APPROVED]`, **ART-07 Brass UI & Key Art Pack (`[AWAITING FEEDBACK]`)**, all 7 Friday QA fixes (`P1-13/14`, `P2-13..16`, `Polish-2`), Phase `9.1/9.2/9.5` balance/integration/deploy pipeline, full storefront kit (`docs/marketing/`), & production `dist/` live Chrome **`PASS` (`5/5/5/5/5`, `59.7 FPS` siege / `60.5 FPS` mobile, `336/336` tests, `0` errors)** -> **`launch-gate` `GO`**.
+> *Shipped `2026-12-26` (CEO `+35%` Saturday Sprint — `21/35` bonus units used, `61/75` `2026-W52` total):* **M0–M4 Web Vertical Slice (`V2.0`) `100%` COMPLETE & `INBOX-004` Option A APPROVED** — all `8/8` art sets (`ART-00..07`) **`[APPROVED]`**, all 7 Friday QA fixes + `Polish-3..5` fixed, Phase `9.1/9.2/9.5` complete, `9.36 MB` itch.io HTML5 zip verified, & independent prod `dist/` Chrome **`PASS` (`5/5/5/5/4`, `60.1 avg FPS` siege / `60.5 FPS` mobile, `336/336` tests, `0` errors)**.
 
-1. **[CEO Gate | `INBOX-004`]** **Public Web Vertical Slice Release Sign-Off**: CEO reviews `ART-07` proof card + `INBOX-004` to approve enabling GitHub Pages (`https://jdrubin91.github.io/Blightmind/`) and uploading `release/blightmind-vertical-slice-web.zip` to itch.io (or requests pre-launch tweaks).
-2. **[1–2 units | `art-ux-director` / `lead-engineer`]** **CEO Feedback & Polish Sweep (if requested)**: address any `ART-07` visual tweaks or playtest notes from founder & family playtesting.
-3. **[CEO Gate | `D17`]** **Phase 10 Family Co-op Scoping**: remains `PARKED` until explicitly unlocked by CEO after the public Web Vertical Slice ships.
+1. **[CEO Action]** **Public Web Publish**: Upload `release/blightmind-vertical-slice-web.zip` (`9.36 MB`) to itch.io using `docs/marketing/ITCH_STORE_PAGE.md`, and choose whether to flip `jdrubin91/Blightmind` from Private -> Public for GitHub Pages (or host via itch.io / separate public web repo).
+2. **[1–2 units | `lead-engineer` / `art-ux-director`]** **Post-Launch Playtest Feedback**: triage any founder & family playtest notes after public web demo rollout.
+3. **[CEO Gate | `D17`]** **Phase 10 Family Co-op Scoping**: remains `PARKED` until explicitly unlocked by CEO.

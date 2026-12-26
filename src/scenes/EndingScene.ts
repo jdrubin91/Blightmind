@@ -84,6 +84,9 @@ export class EndingScene extends Phaser.Scene {
         const profile = this.worldState?.getPlayerProfile();
         const stats = profile?.stats ?? { kills: 0, deaths: 0, tunnelsPurified: 3, playTimeMs: 0 };
         const playTimeMin = Math.max(1, Math.floor(stats.playTimeMs / 60000));
+        const playTimeLabel = stats.playTimeMs < 60000
+            ? '< 1 minute'
+            : `${playTimeMin} ${playTimeMin === 1 ? 'minute' : 'minutes'}`;
         const cellsReclaimed = this.worldState?.getHumanCellCount?.() ?? 0;
 
         const statBoxY = cy - 10;
@@ -94,7 +97,7 @@ export class EndingScene extends Phaser.Scene {
             `Cells Reclaimed:        ${cellsReclaimed}`,
             `Blight Spores Severed:  ${stats.kills}`,
             `Weaver Re-weaves:       ${stats.deaths}`,
-            `Expedition Time:        ${playTimeMin} minutes`,
+            `Expedition Time:        ${playTimeLabel}`,
             `Neural Skills Mastered: ${profile?.neuralSkills.length ?? 0}`
         ];
 
