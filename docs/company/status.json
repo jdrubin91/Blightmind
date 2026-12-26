@@ -2,62 +2,63 @@
   "schema_version": 1,
   "project_id": "blightmind",
   "project_name": "Blightmind",
-  "updated_at": "2026-12-26T04:55:43+00:00",
-  "headline": "ART-00 Master Palette v2 (64 colors harmonized with map.png) + Style Board v2 (style_board_v2.png + 4\u00d7 contact/GIF/map.png \u00d72 proofs in UX_ART_LOG.md [AWAITING FEEDBACK]) + qa_sheet.py --allow-fx + public/favicon.ico (P2-5)",
-  "overall_progress_pct": 87,
+  "updated_at": "2026-12-26T22:45:13+00:00",
+  "headline": "CEO +35% Saturday Sprint \u2014 ART-07 Brass UI/Key Art + M4 Balance/Integration/Deploy + Full launch-gate GO (5/5/5/5/4): fixed all 7 Friday QA findings (P1-13/14, P2-13..16, Polish-2), shipped & wired all 10 ART-07 UI/key art assets (title_bg, ending_bg, logo, watch_frame, panel_9slice, buttons, icons, reticle, joystick_base/knob, [AWAITING FEEDBACK]) + storefront cover_630x500/banner_1280x720, shipped BalancePacing.test.ts (9.1), VerticalSliceIntegration.test.ts + save_v1_2.json (9.2), Vite vendor-phaser + dist/assets/ copy plugin, .github/workflows/pages.yml, npm run package:itch, README.md (9.5), & docs/marketing/{ITCH_STORE_PAGE,PRESS_KIT,DEVLOG_01_VERTICAL_SLICE}.md, completing M2 100% & M4 100% with independent read-only production dist/ Chrome PASS (5/5/5/5/4, 60.1 avg / 59.5 min FPS 30-horde+2-alpha+6-turret siege, 60.5 FPS mobile, 802 HTTP / 0 errors) + INBOX-004 [OPEN]",
+  "overall_progress_pct": 100,
+  "overall_progress_source": "explicit",
   "completion_estimate": {
-    "estimated_date": "2026-12-27",
-    "earliest_date": "2026-12-27",
-    "latest_date": "2026-12-28",
-    "remaining_weeks": 0.3,
-    "remaining_units": 13.3,
-    "units_per_week": 40.0,
-    "calibration_units_per_10pct": 10.0,
+    "estimated_date": "2026-12-26",
+    "earliest_date": "2026-12-26",
+    "latest_date": "2026-12-26",
+    "remaining_weeks": 0.0,
+    "remaining_units": 0.0,
+    "units_per_week": 75.0,
+    "calibration_units_per_10pct": 18.75,
     "target_label": "Vertical Slice (M0\u2013M4)",
     "source": "auto",
     "pinned_date": false,
     "is_paused": false,
-    "basis": "~13.3 u across 5 open deliverables (~2.67 u/item) at 40 u/wk (40% budget)"
+    "basis": "All active roadmap milestones complete"
   },
   "autopilot": {
     "status": "active",
     "weekly_budget_pct": 40,
     "iso_week": "2026-W52",
-    "units_spent_week": 40.0,
-    "units_cap_week": 40.0,
+    "units_spent_week": 60.0,
+    "units_cap_week": 75.0,
     "target_branch": "main"
   },
   "build_health": {
     "passing": true,
-    "summary": "PASS (42 files, 318 tests) + npm run build + qa_sheet.py (62/62) + Chrome PASS W/ WARNINGS",
-    "tests_passed": 318,
-    "tests_total": 318
+    "summary": "PASS (44 files, 336 tests) + npm run build + qa_sheet.py (30/30) + prod dist/ Chrome PASS",
+    "tests_passed": 336,
+    "tests_total": 336
   },
-  "attention_count": 0,
-  "open_inbox_count": 0,
-  "awaiting_art_count": 0,
+  "attention_count": 2,
+  "open_inbox_count": 1,
+  "awaiting_art_count": 1,
   "latest_commit": {
-    "sha": "eca551d",
-    "date": "2026-12-25",
-    "relative_time": "1 second ago",
-    "subject": "feat(auto): ship ART-06 dungeon/boss art, M3 DSP AudioSystem & Deep-Pulse, weekly wrap",
+    "sha": "9d12056",
+    "date": "2026-12-26",
+    "relative_time": "16 seconds ago",
+    "subject": "docs(auto): record independent QA scorecard (5/5/5/5/4 GO) & INBOX-004",
     "author": "Jonathan D. Rubin"
   },
   "next_queue": [
     {
-      "title": "Dungeon & Boss QA Remediation (P1-13/14, P2-13..16, Polish-2): fix DungeonScene door setSize after refreshBody() (P1-13), Sparky 'guard' hold on puzzle plates (P1-14), broken Vessel clearTint() (P2-13), darknessTexture/fogSprite depth above y-sorted entities (P2-14), F6 debug hotkey in DungeonScene (P2-15), \"HOLY\" -> \"WHITE-ROOT\" lore label (P2-16), and dungeon title depth (Polish-2).",
-      "units": "2 units",
-      "owner": "lead-engineer"
+      "title": "Public Web Vertical Slice Release Sign-Off: CEO reviews ART-07 proof card + INBOX-004 to approve enabling GitHub Pages (https://jdrubin91.github.io/Blightmind/) and uploading release/blightmind-vertical-slice-web.zip to itch.io (or requests pre-launch tweaks).",
+      "units": "CEO Gate",
+      "owner": "INBOX-004"
     },
     {
-      "title": "ART-07: Phase 7 Brass UI & Key Art Pack (assets/ui/) (watch_frame, panel_9slice, buttons, icons, reticle, joystick, title_bg, logo, ending_bg) (D18\u2013D21), plus any CEO ART-06 revisions (completes M2 100%).",
-      "units": "3 units",
-      "owner": "art-ux-director"
+      "title": "CEO Feedback & Polish Sweep (if requested): address any ART-07 visual tweaks or playtest notes from founder & family playtesting.",
+      "units": "1\u20132 units",
+      "owner": "art-ux-director / lead-engineer"
     },
     {
-      "title": "M4 Balance, Full QA Sweep & Public Web Slice Prep: GameConfig pacing tune (D10\u2013D15), integration tests, 60 FPS stress QA (30 horde + 6 turrets), and launch-gate audit before public GitHub Pages + itch.io deploy.",
-      "units": "3 units",
-      "owner": "lead-engineer + qa-playtest-lead + marketing-storefront"
+      "title": "Phase 10 Family Co-op Scoping: remains PARKED until explicitly unlocked by CEO after the public Web Vertical Slice ships.",
+      "units": "CEO Gate",
+      "owner": "D17"
     }
   ],
   "visuals": [
@@ -67,28 +68,28 @@
       "kind": "image"
     },
     {
-      "label": "style_board_v2.png",
-      "path": "assets/style/style_board_v2.png",
+      "label": "art07_contact_4x.png",
+      "path": "assets/style/proofs/art07/art07_contact_4x.png",
       "kind": "image"
     },
     {
-      "label": "blightmind_v2.png",
-      "path": "assets/palette/blightmind_v2.png",
-      "kind": "image"
-    },
-    {
-      "label": "art00_contact_4x.png",
-      "path": "assets/style/proofs/art00_contact_4x.png",
-      "kind": "image"
-    },
-    {
-      "label": "art00_preview.gif",
-      "path": "assets/style/proofs/art00_preview.gif",
+      "label": "art07_preview.gif",
+      "path": "assets/style/proofs/art07/art07_preview.gif",
       "kind": "gif"
     },
     {
-      "label": "art00_map_composite_2x.png",
-      "path": "assets/style/proofs/art00_map_composite_2x.png",
+      "label": "art07_map_composite_2x.png",
+      "path": "assets/style/proofs/art07/art07_map_composite_2x.png",
+      "kind": "image"
+    },
+    {
+      "label": "watch_frame.png",
+      "path": "assets/ui/watch_frame.png",
+      "kind": "image"
+    },
+    {
+      "label": "panel_9slice.png",
+      "path": "assets/ui/panel_9slice.png",
       "kind": "image"
     }
   ]
