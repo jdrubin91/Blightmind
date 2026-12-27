@@ -2,23 +2,23 @@
   "schema_version": 1,
   "project_id": "blightmind",
   "project_name": "Blightmind",
-  "updated_at": "2026-12-27T01:58:18+00:00",
+  "updated_at": "2026-12-27T05:05:44+00:00",
   "headline": "V3.0 Reboot Approved (INBOX-005 Option A) -> Built & QA-Passed V3-M1 (\"The 2-Minute Fun Gate\" \u2014 hollow_courtyard): shipped V3-ART-01..04 (handcrafted 32\u00d732 world_tileset_avenue.png, ruin_props_destructibles.png, prop_car.png, spore_lobber.png, slash_arc.png, impacts.png, telegraph_ring.png \u2014 qa_sheet.py 37/37 PASS, [AWAITING FEEDBACK]), built ZoneLoader + handcrafted 40\u00d730 hollow_courtyard, PlayerStateMachine (120ms InputBuffer, 3-hit Loom-Blade melee -> Thread Energy -> quick/charged Bow, i-frame Dash w/ dash-cancel, Mending Spool, Sparky Arc-Pulse), CameraRig look-ahead, Steering (LOS + 8-ray whisker + separation) + EncounterDirector + 3 telegraphed archetypes (Soot-Lunger, Spore-Lobber, Ash-Brute), minimalist V3HudScene, DialogueOverlay, & SaveManagerV3 (50/50 files, 357/357 tests), fixed QA-caught P0 Dialogue [E]/[ESC] loop + P1 Mobile/Dock + P2 tile/label polish, and PASSED V3.0 Blind Real-Input Chrome QA (6/6 Automatic Blocker rules PASS, 5/4/4/4/4/4, 0 errors) -> live on https://jdrubin91.github.io/Blightmind/ for CEO Fun Gate (INBOX-006)",
-  "overall_progress_pct": 21,
+  "overall_progress_pct": 22,
   "overall_progress_source": "explicit",
   "completion_estimate": {
-    "estimated_date": "2027-01-13",
-    "earliest_date": "2027-01-10",
-    "latest_date": "2027-01-17",
-    "remaining_weeks": 2.5,
-    "remaining_units": 187.5,
+    "estimated_date": "2027-01-09",
+    "earliest_date": "2027-01-07",
+    "latest_date": "2027-01-13",
+    "remaining_weeks": 2.0,
+    "remaining_units": 148.1,
     "units_per_week": 75.0,
     "calibration_units_per_10pct": 18.75,
     "target_label": "Roadmap Completion",
     "source": "auto",
     "pinned_date": false,
     "is_paused": false,
-    "basis": "100% remaining (~187.5 u est.) at 75 u/wk (40% budget)"
+    "basis": "79% remaining (~148.1 u est.) at 75 u/wk (40% budget)"
   },
   "autopilot": {
     "status": "active",
@@ -34,14 +34,14 @@
     "tests_passed": 357,
     "tests_total": 357
   },
-  "attention_count": 2,
+  "attention_count": 3,
   "open_inbox_count": 1,
-  "awaiting_art_count": 1,
+  "awaiting_art_count": 2,
   "latest_commit": {
-    "sha": "4ad9370",
+    "sha": "00ea003",
     "date": "2026-12-26",
     "relative_time": "0 seconds ago",
-    "subject": "feat(v3): ship V3-M1 2-Minute Fun Gate (hollow_courtyard, V3-ART-01..04, melee/bow/dash FSM, telegraphed AI, Real-Input QA PASS)",
+    "subject": "feat(v3): ship V3-M1B high-craft animations (V3-ART-05 66f), silky walking feel & Bow-First 3-arrow combat",
     "author": "Jonathan D. Rubin"
   },
   "next_queue": [
@@ -68,28 +68,28 @@
       "kind": "image"
     },
     {
-      "label": "v3_m1_contact_4x.png",
-      "path": "assets/style/proofs/v3_m1/v3_m1_contact_4x.png",
+      "label": "v3_m1b_contact_3x.png",
+      "path": "assets/style/proofs/v3_m1b/v3_m1b_contact_3x.png",
       "kind": "image"
     },
     {
-      "label": "v3_m1_preview.gif",
-      "path": "assets/style/proofs/v3_m1/v3_m1_preview.gif",
+      "label": "v3_m1b_animations_preview.gif",
+      "path": "assets/style/proofs/v3_m1b/v3_m1b_animations_preview.gif",
       "kind": "gif"
     },
     {
-      "label": "v3_m1_courtyard_mockup_2x.png",
-      "path": "assets/style/proofs/v3_m1/v3_m1_courtyard_mockup_2x.png",
+      "label": "weaver_run.png",
+      "path": "assets/sprites/v3/weaver_run.png",
       "kind": "image"
     },
     {
-      "label": "world_tileset_avenue.png",
-      "path": "assets/sprites/v3/world_tileset_avenue.png",
+      "label": "weaver_bow.png",
+      "path": "assets/sprites/v3/weaver_bow.png",
       "kind": "image"
     },
     {
-      "label": "ruin_props_destructibles.png",
-      "path": "assets/sprites/v3/ruin_props_destructibles.png",
+      "label": "weaver_dash.png",
+      "path": "assets/sprites/v3/weaver_dash.png",
       "kind": "image"
     }
   ]
