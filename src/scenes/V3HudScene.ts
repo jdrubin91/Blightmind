@@ -3,7 +3,7 @@ import { GameConfig } from '../config/GameConfig';
 import { Events } from '../config/Events';
 import { UI_ICON_FRAMES } from '../config/AssetManifest';
 import { DialogueOverlay, DialoguePayload } from '../ui/DialogueOverlay';
-import { V3TouchOverlaySnapshot } from '../core/V3InputController';
+import { V3_HUD_CLICK_REGISTRY_KEY, V3TouchOverlaySnapshot } from '../core/V3InputController';
 import { isCompactPortraitViewport, isTouchCapabilityDetected } from '../core/TouchInput';
 import { ArrowType } from '../combat/PlayerStateMachine';
 import { loadGameSettings, saveGameSettings } from '../core/GameSettings';
@@ -27,16 +27,18 @@ export interface V3HudSyncPayload {
 }
 
 const ARROW_HUD_META: Record<ArrowType, { name: string; short: string; cost: number; color: number; hex: string }> = {
-    white_root: { name: 'WHITE-ROOT', short: 'W-ROOT', cost: 0, color: 0x9ef0e6, hex: '#9ef0e6' },
-    shock_bolt: { name: 'SHOCK-BOLT', short: 'SHOCK', cost: GameConfig.v3.bow.shockBolt.energyCost, color: 0xffd166, hex: '#ffd166' },
-    vine_barb: { name: 'VINE-BARB', short: 'VINE', cost: GameConfig.v3.bow.vineBarb.energyCost, color: 0x5fe39b, hex: '#5fe39b' }
+    white_root: { name: 'WHITE-ROOT', short: 'W-Root', cost: 0, color: 0x9ef0e6, hex: '#9ef0e6' },
+    shock_bolt: { name: 'SHOCK-BOLT', short: 'Shock', cost: GameConfig.v3.bow.shockBolt.energyCost, color: 0xffd166, hex: '#ffd166' },
+    vine_barb: { name: 'VINE-BARB', short: 'Vine', cost: GameConfig.v3.bow.vineBarb.energyCost, color: 0x5fe39b, hex: '#5fe39b' }
 };
 
 /**
- * V3HudScene — Minimalist Bow-First Action-Adventure HUD Overlay (Zoom 1.0)
+ * V3HudScene — Ultra-Minimal Slingshot Bow-First HUD Overlay (Zoom 1.0)
  *
- * Strictly view-only: receives state snapshots over game.events (Events.V3_*).
- * Hides desktop action dock during Dialogue or Touch Mode and scales cleanly for portrait mobile.
+ * - Clickable top-left Mending Spools (tap to heal; also auto-mends on lethal hit!)
+ * - Clickable Arrow Switcher pills (White-Root, Shock-Bolt, Vine-Barb) on Desktop & Mobile
+ * - Desktop Dock: DRAG Pull Bow · CLICK Use · [1] W-Root [2] Shock [3] Vine · SPC Dash · AUTO Sparky
+ * - Mobile Touch: Left floating move stick + right-side drag bow + single bottom-right DASH pill
  */
 export class V3HudScene extends Phaser.Scene {
     private barGraphics!: Phaser.GameObjects.Graphics;
@@ -47,11 +49,17 @@ export class V3HudScene extends Phaser.Scene {
     private pauseBtn!: Phaser.GameObjects.Text;
     private objectiveText!: Phaser.GameObjects.Text;
 
-    // Compact bottom-left action dock (hidden during Dialogue or Touch Mode)
+    // Compact bottom-left desktop dock (hidden during Dialogue or Touch Mode)
     private dockGraphics!: Phaser.GameObjects.Graphics;
     private dockTexts: Phaser.GameObjects.Text[] = [];
+    private dockHitZones: Phaser.GameObjects.Rectangle[] = [];
     private sparkySlotLabel!: Phaser.GameObjects.Text;
     private arrowSlotLabels: Record<ArrowType, Phaser.GameObjects.Text> = {} as any;
+
+    // Mobile bottom-center clickable arrow pills (visible only in Touch Mode when Dialogue is closed)
+    private mobileArrowGraphics!: Phaser.GameObjects.Graphics;
+    private mobileArrowTexts: Record<ArrowType, Phaser.GameObjects.Text> = {} as any;
+    private mobileArrowHitZones: Phaser.GameObjects.Rectangle[] = [];
 
     // Transient Zone Banner & Toast
     private bannerContainer!: Phaser.GameObjects.Container;
@@ -98,6 +106,10 @@ export class V3HudScene extends Phaser.Scene {
         super('V3HudScene');
     }
 
+    private markHudClick(): void {
+        this.registry?.set?.(V3_HUD_CLICK_REGISTRY_KEY, Date.now());
+    }
+
     public create(): void {
         this.cameras.main.setZoom(1.0);
         const w = this.cameras.main.width;
@@ -110,7 +122,7 @@ export class V3HudScene extends Phaser.Scene {
         this.isCompactMobileHud = this.isTouchActive && (winW <= 500 || isCompactPortraitViewport(winW, winH));
         const sHud = this.isCompactMobileHud ? 1.4 : 1.0;
 
-        // ─── 1. Top-Left Vitals Cluster (Scarf HP, Thread Energy, Spools, Dash Pips) ───
+        // ─── 1. Top-Left Vitals Cluster (Scarf HP, Thread Energy, Clickable Spools, Dash Pips) ───
         this.barGraphics = this.add.graphics().setDepth(100);
 
         this.hpText = this.add.text(Math.round(22 + 152 * sHud + 10), Math.round(14 + 6 * sHud), '100/100', {
@@ -137,6 +149,16 @@ export class V3HudScene extends Phaser.Scene {
             padding: { x: 6, y: 2 }
         }).setDepth(102).setVisible(false);
 
+        // Clickable hit-zone over the 3 Mending Spool circles -> Tap/Click to heal immediately!
+        const spoolHitY = Math.round(14 + 42 * sHud);
+        const spoolHit = this.add.rectangle(Math.round(50 * sHud), spoolHitY, Math.round(72 * sHud), Math.round(26 * sHud), 0x000000, 0)
+            .setDepth(110)
+            .setInteractive({ useHandCursor: true });
+        spoolHit.on('pointerdown', () => {
+            this.markHudClick();
+            this.game.events.emit(Events.V3_HUD_TRIGGER_HEAL);
+        });
+
         // ─── 2. Top-Right Threads & 1-Line Objective Whisper ───
         if (this.textures?.exists?.('ui_icons')) {
             this.add.image(w - Math.round(94 * sHud), Math.round(24 * sHud), 'ui_icons', UI_ICON_FRAMES.threads)
@@ -158,7 +180,9 @@ export class V3HudScene extends Phaser.Scene {
             stroke: '#0b0a10',
             strokeThickness: 2
         }).setOrigin(1, 0.5).setDepth(102).setInteractive({ useHandCursor: true });
+        this.pauseBtn.on('pointerdown', () => this.markHudClick());
         this.pauseBtn.on('pointerup', () => {
+            this.markHudClick();
             this.game.events.emit(Events.V3_PAUSE_TOGGLED);
         });
 
@@ -170,9 +194,10 @@ export class V3HudScene extends Phaser.Scene {
             strokeThickness: 3
         }).setOrigin(1, 0.5).setDepth(102);
 
-        // ─── 3. Bottom-Left Compact Bow-First Action Dock (Desktop only) ───
+        // ─── 3. Bottom-Left Ultra-Minimal Desktop Dock (Clickable Arrow Pills!) ───
         this.dockGraphics = this.add.graphics().setDepth(100);
         this.dockTexts = [];
+        this.dockHitZones = [];
         const dockY = h - 34;
 
         const addDockText = (x: number, y: number, txt: string, color: string, size = '10px') => {
@@ -185,34 +210,76 @@ export class V3HudScene extends Phaser.Scene {
             return t;
         };
 
-        // LMB Draw Bow
-        addDockText(28, dockY - 7, 'LMB', '#f2d9a2');
-        addDockText(28, dockY + 5, 'Draw Bow', '#cfc5b4');
+        // Main gesture hint: DRAG Pull Bow · CLICK Use
+        addDockText(28, dockY - 7, 'DRAG', '#f2d9a2');
+        addDockText(28, dockY + 5, 'Pull Bow', '#cfc5b4');
 
-        // 3 Switchable Arrow Slots (1 White-Root · 2 Shock · 3 Vine via RMB / Q / 1-3)
-        const arrowSlots: Array<{ type: ArrowType; key: string; label: string; x: number }> = [
-            { type: 'white_root', key: '1', label: 'W-Root', x: 112 },
-            { type: 'shock_bolt', key: '2', label: 'Shock 20E', x: 184 },
-            { type: 'vine_barb', key: '3', label: 'Vine 15E', x: 266 }
+        addDockText(98, dockY - 7, 'CLICK', '#f2d9a2');
+        addDockText(98, dockY + 5, 'Use World', '#cfc5b4');
+
+        // 3 Clickable Arrow Type Pills
+        const arrowSlots: Array<{ idx: 0 | 1 | 2; type: ArrowType; key: string; label: string; x: number; w: number }> = [
+            { idx: 0, type: 'white_root', key: '1', label: 'W-Root', x: 168, w: 66 },
+            { idx: 1, type: 'shock_bolt', key: '2', label: 'Shock 20E', x: 240, w: 74 },
+            { idx: 2, type: 'vine_barb', key: '3', label: 'Vine 15E', x: 320, w: 70 }
         ];
         for (const slot of arrowSlots) {
             addDockText(slot.x + 6, dockY - 7, `[${slot.key}]`, '#f2d9a2');
             this.arrowSlotLabels[slot.type] = addDockText(slot.x + 6, dockY + 5, slot.label, '#cfc5b4');
-        }
-        addDockText(344, dockY - 2, 'RMB/Q', '#8f849c', '9px');
 
-        // Dash, Spool, Sparky
-        const utilitySlots = [
-            { key: 'SPC', label: 'Dash', x: 392 },
-            { key: 'R', label: 'Spool', x: 460 },
-            { key: 'E', label: 'Sparky', x: 526 }
+            const hit = this.add.rectangle(slot.x + slot.w * 0.5, dockY + 1, slot.w, 32, 0x000000, 0)
+                .setDepth(110)
+                .setInteractive({ useHandCursor: true });
+            hit.on('pointerdown', () => {
+                this.markHudClick();
+                this.game.events.emit(Events.V3_HUD_SELECT_ARROW, slot.idx);
+            });
+            this.dockHitZones.push(hit);
+        }
+
+        // SPC Dash & AUTO Sparky status
+        addDockText(404, dockY - 7, 'SPC', '#f2d9a2');
+        addDockText(404, dockY + 5, 'Dash', '#cfc5b4');
+
+        addDockText(468, dockY - 7, 'AUTO', '#9ef0e6');
+        this.sparkySlotLabel = addDockText(468, dockY + 5, 'Sparky', '#cfc5b4');
+
+        // ─── 3b. Mobile Bottom-Center Clickable Arrow Pills ───
+        this.mobileArrowGraphics = this.add.graphics().setDepth(181);
+        this.mobileArrowHitZones = [];
+        const mobPillW = this.isCompactMobileHud ? 124 : 96;
+        const mobPillH = this.isCompactMobileHud ? 44 : 34;
+        const mobGap = 10;
+        const mobTotalW = mobPillW * 3 + mobGap * 2;
+        const mobStartX = Math.round((w - mobTotalW) * 0.5);
+        const mobY = h - mobPillH - 18;
+        const mobTypes: Array<{ idx: 0 | 1 | 2; type: ArrowType }> = [
+            { idx: 0, type: 'white_root' },
+            { idx: 1, type: 'shock_bolt' },
+            { idx: 2, type: 'vine_barb' }
         ];
-        for (const s of utilitySlots) {
-            addDockText(s.x + 6, dockY - 7, s.key, '#f2d9a2');
-            const lbl = addDockText(s.x + 6, dockY + 5, s.label, '#cfc5b4');
-            if (s.key === 'E') {
-                this.sparkySlotLabel = lbl;
-            }
+        for (let i = 0; i < mobTypes.length; i++) {
+            const mt = mobTypes[i];
+            const px = mobStartX + i * (mobPillW + mobGap);
+            const meta = ARROW_HUD_META[mt.type];
+            const txt = this.add.text(px + mobPillW * 0.5, mobY + mobPillH * 0.5, meta.short, {
+                fontFamily: GameConfig.ui.fontFamily,
+                fontSize: this.isCompactMobileHud ? '16px' : '13px',
+                fontStyle: 'bold',
+                color: meta.hex,
+                stroke: '#0b0a10',
+                strokeThickness: 3
+            }).setOrigin(0.5).setDepth(183);
+            this.mobileArrowTexts[mt.type] = txt;
+
+            const hit = this.add.rectangle(px + mobPillW * 0.5, mobY + mobPillH * 0.5, mobPillW, mobPillH, 0x000000, 0)
+                .setDepth(185)
+                .setInteractive({ useHandCursor: true });
+            hit.on('pointerdown', () => {
+                this.markHudClick();
+                this.game.events.emit(Events.V3_HUD_SELECT_ARROW, mt.idx);
+            });
+            this.mobileArrowHitZones.push(hit);
         }
 
         // ─── 4. Transient Zone Banner & Toast ───
@@ -308,13 +375,14 @@ export class V3HudScene extends Phaser.Scene {
 
     private redrawHud(): void {
         const s = this.lastState;
+        const w = this.cameras.main.width;
         const h = this.cameras.main.height;
         const sHud = this.isCompactMobileHud ? 1.4 : 1.0;
         const activeMeta = ARROW_HUD_META[s.activeArrowType] ?? ARROW_HUD_META.white_root;
 
         this.barGraphics.clear();
 
-        // 1. Scarf HP Bar (152x12 desktop, 1.4x compact portrait)
+        // 1. Scarf HP Bar
         const hpX = 22;
         const hpY = 14;
         const hpW = Math.round(152 * sHud);
@@ -339,7 +407,7 @@ export class V3HudScene extends Phaser.Scene {
 
         this.hpText.setText(`${Math.ceil(s.hp)}/${s.maxHp}`);
 
-        // 2. Thread Energy Bar (124x7 desktop, 1.4x compact portrait)
+        // 2. Thread Energy Bar
         const enX = 22;
         const enY = Math.round(14 + 20 * sHud);
         const enW = Math.round(124 * sHud);
@@ -358,7 +426,7 @@ export class V3HudScene extends Phaser.Scene {
             .setText(activeMeta.cost > 0 ? `${activeMeta.name} (${activeMeta.cost}E)` : activeMeta.name)
             .setColor(canAffordActive ? activeMeta.hex : '#8b8394');
 
-        // 3. Mending Spool Charges (3 warm crimson-brass circles)
+        // 3. Mending Spool Charges (clickable to heal + auto-mends on lethal hit!)
         const pipY = Math.round(14 + 42 * sHud);
         const pipR = Math.round(6 * sHud);
         for (let i = 0; i < s.maxSpoolCharges; i++) {
@@ -370,7 +438,7 @@ export class V3HudScene extends Phaser.Scene {
             this.barGraphics.strokeCircle(cx, pipY, pipR);
         }
 
-        // 4. Dash Stamina Pips (2 crisp cyan-brass diamonds)
+        // 4. Dash Stamina Pips
         for (let i = 0; i < s.maxDashCharges; i++) {
             const dx = Math.round(22 + 82 * sHud + i * 18 * sHud);
             const filled = i < s.dashCharges;
@@ -397,36 +465,59 @@ export class V3HudScene extends Phaser.Scene {
         this.threadsText.setText(String(s.threads));
         this.objectiveText.setText(s.objective);
 
-        // 7. Bottom-Left Compact Action Dock (strictly hidden when Dialogue is open OR Touch Mode is active)
+        // 7. Mobile Bottom-Center Clickable Arrow Pills
+        this.mobileArrowGraphics.clear();
+        const showMobileArrows = this.isTouchActive && !this.isDialogueOpen;
+        const mobPillW = this.isCompactMobileHud ? 124 : 96;
+        const mobPillH = this.isCompactMobileHud ? 44 : 34;
+        const mobGap = 10;
+        const mobTotalW = mobPillW * 3 + mobGap * 2;
+        const mobStartX = Math.round((w - mobTotalW) * 0.5);
+        const mobY = h - mobPillH - 18;
+        const mobOrder: ArrowType[] = ['white_root', 'shock_bolt', 'vine_barb'];
+
+        for (let i = 0; i < mobOrder.length; i++) {
+            const t = mobOrder[i];
+            const meta = ARROW_HUD_META[t];
+            const selected = s.activeArrowType === t;
+            this.mobileArrowTexts[t]?.setVisible(showMobileArrows);
+            this.mobileArrowHitZones[i]?.setVisible(showMobileArrows);
+            if (showMobileArrows) {
+                const px = mobStartX + i * (mobPillW + mobGap);
+                this.mobileArrowGraphics.fillStyle(selected ? 0x261f38 : GameConfig.ui.darkGlass, selected ? 0.94 : 0.78);
+                this.mobileArrowGraphics.fillRoundedRect(px, mobY, mobPillW, mobPillH, 7);
+                this.mobileArrowGraphics.lineStyle(selected ? 2.2 : 1.4, selected ? meta.color : GameConfig.ui.brassDark, 0.95);
+                this.mobileArrowGraphics.strokeRoundedRect(px, mobY, mobPillW, mobPillH, 7);
+                this.mobileArrowTexts[t]?.setColor(selected ? meta.hex : s.threadEnergy >= meta.cost ? '#cfc5b4' : '#6d6675');
+            }
+        }
+
+        // 8. Bottom-Left Desktop Action Dock (hidden during Dialogue OR Touch Mode)
         this.dockGraphics.clear();
         const showDesktopDock = !this.isDialogueOpen && !this.isTouchActive;
-        for (const t of this.dockTexts) {
-            t.setVisible(showDesktopDock);
-        }
-        if (!showDesktopDock) {
-            return;
-        }
+        for (const t of this.dockTexts) t.setVisible(showDesktopDock);
+        for (const z of this.dockHitZones) z.setVisible(showDesktopDock);
+        if (!showDesktopDock) return;
 
         const dockY = h - 46;
-        const drawSlotBox = (x: number, w: number, borderColor: number, activeBg: boolean, cd: number = 0) => {
+        const drawSlotBox = (x: number, boxW: number, borderColor: number, activeBg: boolean, cd: number = 0) => {
             this.dockGraphics.fillStyle(activeBg ? 0x221c33 : GameConfig.ui.darkGlass, activeBg ? 0.94 : 0.84);
-            this.dockGraphics.fillRoundedRect(x, dockY, w, 30, 5);
+            this.dockGraphics.fillRoundedRect(x, dockY, boxW, 30, 5);
             if (cd > 0) {
                 this.dockGraphics.fillStyle(0x09080f, 0.65);
-                this.dockGraphics.fillRect(x + 1, dockY + 1, Math.round((w - 2) * cd), 28);
+                this.dockGraphics.fillRect(x + 1, dockY + 1, Math.round((boxW - 2) * cd), 28);
             }
             this.dockGraphics.lineStyle(activeBg ? 1.8 : 1.2, borderColor, 0.95);
-            this.dockGraphics.strokeRoundedRect(x, dockY, w, 30, 5);
+            this.dockGraphics.strokeRoundedRect(x, dockY, boxW, 30, 5);
         };
 
-        // LMB Draw Bow
-        drawSlotBox(22, 82, activeMeta.color, false);
+        drawSlotBox(22, 66, activeMeta.color, false); // DRAG Pull Bow
+        drawSlotBox(92, 70, GameConfig.ui.brassLight, false); // CLICK Use
 
-        // 3 Switchable Arrow Types
         const arrowBoxes: Array<{ type: ArrowType; x: number; w: number }> = [
-            { type: 'white_root', x: 112, w: 66 },
-            { type: 'shock_bolt', x: 184, w: 76 },
-            { type: 'vine_barb', x: 266, w: 72 }
+            { type: 'white_root', x: 168, w: 66 },
+            { type: 'shock_bolt', x: 240, w: 74 },
+            { type: 'vine_barb', x: 320, w: 70 }
         ];
         for (const ab of arrowBoxes) {
             const meta = ARROW_HUD_META[ab.type];
@@ -439,19 +530,11 @@ export class V3HudScene extends Phaser.Scene {
             }
         }
 
-        // Dash, Spool, Sparky
-        drawSlotBox(392, 62, s.dashCharges > 0 ? 0x9ef0e6 : GameConfig.ui.brassDark, false);
-        drawSlotBox(460, 60, s.spoolCharges > 0 && s.hp < s.maxHp ? 0xc83748 : GameConfig.ui.brassDark, false);
-        drawSlotBox(
-            526,
-            68,
-            s.nearInteractable || s.sparkyCooldown01 <= 0 ? 0x9ef0e6 : GameConfig.ui.brassDark,
-            false,
-            s.sparkyCooldown01
-        );
+        drawSlotBox(398, 60, s.dashCharges > 0 ? 0x9ef0e6 : GameConfig.ui.brassDark, false); // SPC Dash
+        drawSlotBox(462, 68, s.sparkyCooldown01 <= 0 ? 0x9ef0e6 : GameConfig.ui.brassDark, false, s.sparkyCooldown01); // AUTO Sparky
 
         if (this.sparkySlotLabel) {
-            this.sparkySlotLabel.setText(s.nearInteractable ? 'Use' : s.sparkyCooldown01 > 0 ? 'Rechg' : 'Sparky');
+            this.sparkySlotLabel.setText(s.sparkyCooldown01 > 0 ? 'Rechg' : 'Sparky');
         }
     }
 
@@ -572,12 +655,12 @@ export class V3HudScene extends Phaser.Scene {
             return;
         }
 
-        // Left Move Stick
+        // Left floating move stick
         const stick = snapshot.leftStick;
         if (stick.active) {
             this.touchGraphics.fillStyle(0x13101b, 0.38);
             this.touchGraphics.fillCircle(stick.originX, stick.originY, snapshot.stickMaxRadius);
-            this.touchGraphics.lineStyle(2, GameConfig.ui.brassLight, 0.7);
+            this.touchGraphics.lineStyle(2, GameConfig.ui.brassLight, 0.72);
             this.touchGraphics.strokeCircle(stick.originX, stick.originY, snapshot.stickMaxRadius);
 
             const dx = stick.currentX - stick.originX;
@@ -587,27 +670,22 @@ export class V3HudScene extends Phaser.Scene {
             const kx = len > 0.1 ? stick.originX + (dx / len) * clamped : stick.originX;
             const ky = len > 0.1 ? stick.originY + (dy / len) * clamped : stick.originY;
 
-            this.touchGraphics.fillStyle(0xf2d9a2, 0.78);
+            this.touchGraphics.fillStyle(0xf2d9a2, 0.8);
             this.touchGraphics.fillCircle(kx, ky, 18);
         }
 
-        // Right Thumb Arc Buttons
-        const activeMeta = ARROW_HUD_META[this.lastState.activeArrowType] ?? ARROW_HUD_META.white_root;
-        const fontSize = snapshot.compactPortrait ? '17px' : '13px';
+        // Single clean bottom-right DASH pill
+        const fontSize = snapshot.compactPortrait ? '17px' : '14px';
         const strokeW = snapshot.compactPortrait ? 2.5 : 2;
-
         for (const btn of snapshot.buttons) {
-            const isArrowBtn = btn.id === 'arrow';
-            const borderCol = btn.active || btn.id === 'bow' || isArrowBtn ? activeMeta.color : GameConfig.ui.brassLight;
-            this.touchGraphics.fillStyle(btn.active ? 0x2e2547 : 0x13101b, btn.active ? 0.86 : 0.66);
+            this.touchGraphics.fillStyle(btn.active ? 0x2e2547 : 0x13101b, btn.active ? 0.86 : 0.68);
             this.touchGraphics.fillCircle(btn.x, btn.y, btn.radius);
-            this.touchGraphics.lineStyle(strokeW, borderCol, 0.92);
+            this.touchGraphics.lineStyle(strokeW, btn.active ? 0x9ef0e6 : GameConfig.ui.brassLight, 0.92);
             this.touchGraphics.strokeCircle(btn.x, btn.y, btn.radius);
 
-            const displayLabel = isArrowBtn ? activeMeta.short : btn.label;
             let lbl = this.touchButtonLabels.get(btn.id);
             if (!lbl) {
-                lbl = this.add.text(btn.x, btn.y, displayLabel, {
+                lbl = this.add.text(btn.x, btn.y, btn.label, {
                     fontFamily: GameConfig.ui.fontFamily,
                     fontSize,
                     fontStyle: 'bold',
@@ -617,27 +695,8 @@ export class V3HudScene extends Phaser.Scene {
                 }).setOrigin(0.5).setDepth(182);
                 this.touchButtonLabels.set(btn.id, lbl);
             }
-            lbl.setText(displayLabel);
-            lbl.setColor(isArrowBtn ? activeMeta.hex : '#f2d9a2');
             lbl.setFontSize(fontSize);
             lbl.setPosition(btn.x, btn.y).setVisible(true);
-        }
-
-        // Right drag-aim indicator while drawing Bow on touch
-        const aimStick = snapshot.rightAimStick;
-        if (aimStick.active) {
-            const dx = aimStick.currentX - aimStick.originX;
-            const dy = aimStick.currentY - aimStick.originY;
-            const len = Math.hypot(dx, dy);
-            if (len > 10) {
-                const clamped = Math.min(len, 58);
-                const ax = aimStick.originX + (dx / len) * clamped;
-                const ay = aimStick.originY + (dy / len) * clamped;
-                this.touchGraphics.lineStyle(2.5, activeMeta.color, 0.9);
-                this.touchGraphics.lineBetween(aimStick.originX, aimStick.originY, ax, ay);
-                this.touchGraphics.fillStyle(activeMeta.color, 0.9);
-                this.touchGraphics.fillCircle(ax, ay, 8);
-            }
         }
     }
 

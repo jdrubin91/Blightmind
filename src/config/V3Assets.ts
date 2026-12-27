@@ -9,7 +9,8 @@ export const V3_ASSET_KEYS = Object.freeze({
     IMPACTS: 'v3_impacts',
     TELEGRAPH_RING: 'v3_telegraph_ring',
     SPORE_LOBBER: 'v3_spore_lobber',
-    // V3-M1B High-Craft Animation Sheets
+    // V3-M1B/C High-Craft Animation Sheets
+    WEAVER_IDLE: 'v3_weaver_idle',
     WEAVER_RUN: 'v3_weaver_run',
     WEAVER_BOW: 'v3_weaver_bow',
     WEAVER_DASH: 'v3_weaver_dash',
@@ -24,44 +25,9 @@ export const V3_ASSET_KEYS = Object.freeze({
  */
 export const V3_OPTIONAL_ANIM_ASSETS: readonly AssetEntry[] = Object.freeze([
     {
-        key: V3_ASSET_KEYS.WEAVER_RUN,
+        key: V3_ASSET_KEYS.WEAVER_IDLE,
         type: 'spritesheet',
-        path: 'assets/sprites/v3/weaver_run.png',
-        frameWidth: 64,
-        frameHeight: 64
-    },
-    {
-        key: V3_ASSET_KEYS.WEAVER_BOW,
-        type: 'spritesheet',
-        path: 'assets/sprites/v3/weaver_bow.png',
-        frameWidth: 64,
-        frameHeight: 64
-    },
-    {
-        key: V3_ASSET_KEYS.WEAVER_DASH,
-        type: 'spritesheet',
-        path: 'assets/sprites/v3/weaver_dash.png',
-        frameWidth: 64,
-        frameHeight: 64
-    },
-    {
-        key: V3_ASSET_KEYS.SOOT_LUNGER_COMBAT,
-        type: 'spritesheet',
-        path: 'assets/sprites/v3/soot_lunger_combat.png',
-        frameWidth: 64,
-        frameHeight: 64
-    },
-    {
-        key: V3_ASSET_KEYS.ASH_BRUTE_COMBAT,
-        type: 'spritesheet',
-        path: 'assets/sprites/v3/ash_brute_combat.png',
-        frameWidth: 64,
-        frameHeight: 64
-    },
-    {
-        key: V3_ASSET_KEYS.ENEMY_DISSOLVE,
-        type: 'spritesheet',
-        path: 'assets/sprites/v3/enemy_dissolve.png',
+        path: 'assets/sprites/v3/weaver_idle.png',
         frameWidth: 64,
         frameHeight: 64
     }
@@ -864,7 +830,10 @@ export function registerV3Animations(scene: Phaser.Scene): void {
     ensureAnim('v3_spore_lobber_idle', V3_ASSET_KEYS.SPORE_LOBBER, 0, 3, 5, -1);
     ensureAnim('v3_spore_lobber_spit', V3_ASSET_KEYS.SPORE_LOBBER, 4, 7, 8, 0);
 
-    // V3-M1B High-Craft Animation Sheets (registered automatically when PNGs are present)
+    // V3-M1B/C High-Craft Animation Sheets (registered automatically when PNGs are present)
+    ensureAnim('v3_weaver_idle_south', V3_ASSET_KEYS.WEAVER_IDLE, 0, 5, 6, -1);
+    ensureAnim('v3_weaver_idle_east', V3_ASSET_KEYS.WEAVER_IDLE, 6, 11, 6, -1);
+    ensureAnim('v3_weaver_idle_north', V3_ASSET_KEYS.WEAVER_IDLE, 12, 17, 6, -1);
     ensureAnim('v3_weaver_run_south', V3_ASSET_KEYS.WEAVER_RUN, 0, 7, 13, -1);
     ensureAnim('v3_weaver_run_east', V3_ASSET_KEYS.WEAVER_RUN, 8, 15, 13, -1);
     ensureAnim('v3_weaver_run_north', V3_ASSET_KEYS.WEAVER_RUN, 16, 23, 13, -1);

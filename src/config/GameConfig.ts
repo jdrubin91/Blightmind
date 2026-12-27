@@ -372,6 +372,8 @@ export const GameConfig = Object.freeze({
         }),
         bow: Object.freeze({
             snapThresholdMs: 180,
+            dragDeadzonePx: 16,
+            dragFullPullPx: 96,
             quickDamage: 16,
             quickEnergyCost: 0,
             quickSpeed: 560,
@@ -439,10 +441,28 @@ export const GameConfig = Object.freeze({
             arcPulseCooldownMs: 5000,
             arcPulseRadiusPx: 140,
             arcPulseStunMs: 1200,
-            arcPulseDamage: 10
+            arcPulseDamage: 10,
+            autoStunRangePx: 175,
+            autoStunTelegraphThreshold01: 0.45,
+            autoLootRangePx: 190,
+            swoopSpeed: 290
         }),
         interact: Object.freeze({
-            radiusPx: 56
+            radiusPx: 56,
+            clickDirectRadiusPx: 120,
+            clickWalkMaxRadiusPx: 360
+        }),
+        wind: Object.freeze({
+            baseVx: 36,
+            baseVy: 11,
+            gustPeakVx: 98,
+            gustPeakVy: 26,
+            gustCycleMs: 4800
+        }),
+        scarf: Object.freeze({
+            nodeCount: 14,
+            segmentLengthPx: 3.1,
+            constraintIterations: 4
         }),
         director: Object.freeze({
             maxMeleeTokens: 2,

@@ -140,6 +140,8 @@ describe('P0 Regression — Dialogue Close Guard & V3InputController Latch Flush
             x: 100,
             y: 100,
             setVelocity: vi.fn(),
+            setSparkyOverrideTarget: vi.fn(),
+            sparkySprite: { x: 80, y: 90, setPosition: vi.fn() },
             stepPlayer: vi.fn(() => ({
                 state: 'idle',
                 velocityX: 0,
@@ -159,10 +161,25 @@ describe('P0 Regression — Dialogue Close Guard & V3InputController Latch Flush
                 completedHeal: false,
                 triggeredSparkyPulse: false
             })),
-            fsm: { state: 'idle', activeArrowType: 'white_root', hp: 100, maxHp: 100, threadEnergy: 40, maxThreadEnergy: 100, spoolCharges: 3, maxSpoolCharges: 3, dashCharges: 2, maxDashCharges: 2, getSparkyCooldown01: () => 0 }
+            fsm: {
+                state: 'idle',
+                activeArrowType: 'white_root',
+                hp: 100,
+                maxHp: 100,
+                threadEnergy: 40,
+                maxThreadEnergy: 100,
+                spoolCharges: 3,
+                maxSpoolCharges: 3,
+                dashCharges: 2,
+                maxDashCharges: 2,
+                isSparkyReady: () => false,
+                getSparkyCooldown01: () => 0
+            }
         };
         play.cameraRig = { update: vi.fn() };
-        play.loadedZone = { collisionGrid: [[false]], getRegionAt: () => null, interactables: [] };
+        play.loadedZone = { collisionGrid: [[false]], getRegionAt: () => null, interactables: [], swayingGrass: [], lanternHalos: [] };
+        play.aimGuideGraphics = { clear: vi.fn() };
+        play.hoverHighlightGraphics = { clear: vi.fn() };
         play.interactPromptContainer = { setVisible: vi.fn(), setPosition: vi.fn() };
         play.interactPromptBg = { clear: vi.fn(), fillStyle: vi.fn(), fillRoundedRect: vi.fn(), lineStyle: vi.fn(), strokeRoundedRect: vi.fn() };
         play.interactPromptText = { setText: vi.fn(), width: 80 };

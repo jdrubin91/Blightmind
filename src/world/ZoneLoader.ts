@@ -59,6 +59,7 @@ export interface LoadedZone {
     destructibles: LoadedDestructible[];
     interactables: LoadedInteractable[];
     swayingGrass: SwayingGrassProp[];
+    lanternHalos: Array<{ halo: Phaser.GameObjects.Arc; x: number; y: number }>;
     heartStonePos: { x: number; y: number } | null;
     gateLayer: Phaser.Tilemaps.TilemapLayer | null;
     openGate: (gateId: string) => boolean;
@@ -174,6 +175,7 @@ export class ZoneLoader {
 
         // 4. Decorative & Atmospheric Props (lamps, saplings, planters, benches, reactive swaying grass)
         const swayingGrass: SwayingGrassProp[] = [];
+        const lanternHalos: Array<{ halo: Phaser.GameObjects.Arc; x: number; y: number }> = [];
         for (const prop of zone.props) {
             const pos = tileToWorldCenter(prop.col, prop.row, ts);
             const sprite = scene.add.sprite(pos.x, pos.y, V3_ASSET_KEYS.PROPS, prop.frame);
@@ -203,15 +205,19 @@ export class ZoneLoader {
                 const halo = scene.add.circle(pos.x, pos.y - 4, prop.glowRadius, prop.glowColor, isLantern ? 0.19 : 0.13);
                 halo.setDepth(4);
                 halo.setBlendMode?.(Phaser.BlendModes.ADD);
-                scene.tweens?.add?.({
-                    targets: halo,
-                    alpha: isLantern ? { from: 0.16, to: 0.24 } : { from: 0.09, to: 0.17 },
-                    scale: { from: 0.96, to: 1.05 },
-                    duration: isLantern ? 1750 + (prop.col % 4) * 240 : 2200,
-                    yoyo: true,
-                    repeat: -1,
-                    ease: 'Sine.easeInOut'
-                });
+                if (isLantern) {
+                    lanternHalos.push({ halo, x: pos.x, y: pos.y });
+                } else {
+                    scene.tweens?.add?.({
+                        targets: halo,
+                        alpha: { from: 0.09, to: 0.17 },
+                        scale: { from: 0.96, to: 1.05 },
+                        duration: 2200,
+                        yoyo: true,
+                        repeat: -1,
+                        ease: 'Sine.easeInOut'
+                    });
+                }
             }
         }
 
@@ -344,6 +350,7 @@ export class ZoneLoader {
             destructibles,
             interactables,
             swayingGrass,
+            lanternHalos,
             heartStonePos,
             gateLayer,
             openGate,

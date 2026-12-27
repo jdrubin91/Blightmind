@@ -73,5 +73,8 @@ export const Events = Object.freeze({
     V3_PAUSE_TOGGLED: 'v3_pause_toggled',
     V3_RETURN_TITLE: 'v3_return_title',
     V3_REST_AT_SHRINE_REQUEST: 'v3_rest_at_shrine_request',
-    V3_TOUCH_OVERLAY_SYNC: 'v3_touch_overlay_sync'
+    V3_TOUCH_OVERLAY_SYNC: 'v3_touch_overlay_sync',
+    V3_HUD_SELECT_ARROW: 'v3_hud_select_arrow',
+    V3_HUD_TRIGGER_HEAL: 'v3_hud_trigger_heal',
+    V3_HUD_TRIGGER_DASH: 'v3_hud_trigger_dash'
 });

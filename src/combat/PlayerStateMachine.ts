@@ -26,6 +26,8 @@ export interface PlayerStepInput {
     aimY: number;
     bowHeld: boolean;
     bowReleased: boolean;
+    bowCancelled?: boolean;
+    bowPull01?: number;
     cycleArrowDelta?: -1 | 0 | 1;
     selectArrowIndex?: 0 | 1 | 2 | null;
     dashPressed: boolean;
@@ -233,14 +235,25 @@ export class PlayerStateMachine {
         this.buffer.clear();
     }
 
+    public isSparkyReady(): boolean {
+        return this.sparkyCooldownRemainingMs <= 0 && this.state !== 'dead';
+    }
+
+    public consumeSparkyAutoPulse(): boolean {
+        if (!this.isSparkyReady()) return false;
+        this.sparkyCooldownRemainingMs = GameConfig.v3.sparky.arcPulseCooldownMs;
+        return true;
+    }
+
     public takeDamage(amount: number, nowMs: number): {
         applied: boolean;
         died: boolean;
         damage: number;
         perfectDash: boolean;
+        autoMended: boolean;
     } {
         if (amount <= 0 || this.state === 'dead') {
-            return { applied: false, died: false, damage: 0, perfectDash: false };
+            return { applied: false, died: false, damage: 0, perfectDash: false, autoMended: false };
         }
 
         if (this.isInvulnerable(nowMs)) {
@@ -250,7 +263,7 @@ export class PlayerStateMachine {
                 this.gainThreadEnergy(GameConfig.v3.player.perfectDashEnergyBonus);
                 perfectDash = true;
             }
-            return { applied: false, died: false, damage: 0, perfectDash };
+            return { applied: false, died: false, damage: 0, perfectDash, autoMended: false };
         }
 
         const dmg = Math.max(1, Math.round(amount));
@@ -260,15 +273,24 @@ export class PlayerStateMachine {
         this.velX = 0;
         this.velY = 0;
 
+        // Auto-Mend safety stitch: if lethal hit hits while Mending Spool charges remain, weave automatically!
+        if (this.hp <= 0 && this.spoolCharges > 0) {
+            this.spoolCharges--;
+            this.hp = Math.min(this.maxHp, GameConfig.v3.healSpool.healAmount);
+            this.state = 'hurt';
+            this.invulnerableUntilMs = nowMs + 900;
+            return { applied: true, died: false, damage: dmg, perfectDash: false, autoMended: true };
+        }
+
         if (this.hp <= 0) {
             this.state = 'dead';
             this.buffer.clear();
-            return { applied: true, died: true, damage: dmg, perfectDash: false };
+            return { applied: true, died: true, damage: dmg, perfectDash: false, autoMended: false };
         }
 
         this.state = 'hurt';
         this.invulnerableUntilMs = nowMs + GameConfig.v3.player.hurtIframesMs;
-        return { applied: true, died: false, damage: dmg, perfectDash: false };
+        return { applied: true, died: false, damage: dmg, perfectDash: false, autoMended: false };
     }
 
     private normalizeDir(x: number, y: number, fallbackX: number, fallbackY: number): { x: number; y: number } {
@@ -498,7 +520,7 @@ export class PlayerStateMachine {
             }
         }
 
-        // ─── Bow Charge (Primary Right-Hand Action) ───────────────────────
+        // ─── Bow Charge (Primary Slingshot / Right-Hand Action) ───────────
         if (this.state === 'bow_charge') {
             if (this.canDash(nowMs) && this.buffer.consume('dash', nowMs)) {
                 this.startDash(input.moveX, input.moveY, input.aimX, input.aimY, nowMs);
@@ -507,12 +529,21 @@ export class PlayerStateMachine {
                 return this.finalizeOutput(output);
             }
 
+            // Sliding pointer back inside 16px deadzone cancels draw cleanly without firing!
+            if (input.bowCancelled) {
+                this.bowChargeMs = 0;
+                this.state = moveLen > 0.05 ? 'move' : 'idle';
+                this.stateElapsedMs = 0;
+                return this.finalizeOutput(output);
+            }
+
             const aimDir = this.normalizeDir(input.aimX, input.aimY, this.facingX, this.facingY);
             this.facingX = aimDir.x;
             this.facingY = aimDir.y;
 
             if (input.bowHeld) {
-                this.bowChargeMs = Math.min(GameConfig.v3.bow.chargeFullMs, this.bowChargeMs + deltaMs);
+                const pullMs = Math.max(0, Math.min(1, input.bowPull01 ?? 0)) * GameConfig.v3.bow.chargeFullMs;
+                this.bowChargeMs = Math.min(GameConfig.v3.bow.chargeFullMs, Math.max(this.bowChargeMs + deltaMs, pullMs));
                 const maxSpd = GameConfig.v3.player.moveSpeed * GameConfig.v3.player.bowChargeMoveMul;
                 const nextVel = stepSmoothVelocity(this.velX, this.velY, normMoveX * maxSpd, normMoveY * maxSpd, deltaMs);
                 this.velX = nextVel.vx;
@@ -520,7 +551,11 @@ export class PlayerStateMachine {
                 output.bowCharge01 = Math.min(1, this.bowChargeMs / GameConfig.v3.bow.chargeFullMs);
                 return this.finalizeOutput(output);
             } else {
-                output.emittedArrow = this.buildArrowShot(aimDir.x, aimDir.y, this.bowChargeMs);
+                const effectiveChargeMs = Math.max(
+                    this.bowChargeMs,
+                    Math.max(0, Math.min(1, input.bowPull01 ?? 0)) * GameConfig.v3.bow.chargeFullMs
+                );
+                output.emittedArrow = this.buildArrowShot(aimDir.x, aimDir.y, effectiveChargeMs);
                 this.bowChargeMs = 0;
                 this.state = 'bow_release';
                 this.stateElapsedMs = 0;
@@ -598,13 +633,14 @@ export class PlayerStateMachine {
             return this.finalizeOutput(output);
         }
 
-        if (input.bowHeld) {
+        if (input.bowHeld && !input.bowCancelled) {
             const aimDir = this.normalizeDir(input.aimX, input.aimY, this.facingX, this.facingY);
             this.facingX = aimDir.x;
             this.facingY = aimDir.y;
             this.state = 'bow_charge';
             this.stateElapsedMs = 0;
-            this.bowChargeMs = Math.min(GameConfig.v3.bow.chargeFullMs, deltaMs);
+            const pullMs = Math.max(0, Math.min(1, input.bowPull01 ?? 0)) * GameConfig.v3.bow.chargeFullMs;
+            this.bowChargeMs = Math.min(GameConfig.v3.bow.chargeFullMs, Math.max(deltaMs, pullMs));
             const maxSpd = GameConfig.v3.player.moveSpeed * GameConfig.v3.player.bowChargeMoveMul;
             const nextVel = stepSmoothVelocity(this.velX, this.velY, normMoveX * maxSpd, normMoveY * maxSpd, deltaMs);
             this.velX = nextVel.vx;
@@ -614,11 +650,12 @@ export class PlayerStateMachine {
             return this.finalizeOutput(output);
         }
 
-        if (input.bowReleased) {
+        if (input.bowReleased && !input.bowCancelled) {
             const aimDir = this.normalizeDir(input.aimX, input.aimY, this.facingX, this.facingY);
             this.facingX = aimDir.x;
             this.facingY = aimDir.y;
-            output.emittedArrow = this.buildArrowShot(aimDir.x, aimDir.y, 0);
+            const pullMs = Math.max(0, Math.min(1, input.bowPull01 ?? 0)) * GameConfig.v3.bow.chargeFullMs;
+            output.emittedArrow = this.buildArrowShot(aimDir.x, aimDir.y, pullMs);
             this.state = 'bow_release';
             this.stateElapsedMs = 0;
             output.bowReleaseProgress01 = 0;

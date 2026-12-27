@@ -447,7 +447,14 @@ function buildAssetManifest(): AssetEntry[] {
             frameWidth: 64,
             frameHeight: 64
         },
-        // V3-M1B High-Craft Character & Enemy Animation Sheets
+        // V3-M1B/C High-Craft Character & Enemy Animation Sheets
+        {
+            key: 'v3_weaver_idle',
+            type: 'spritesheet',
+            path: 'assets/sprites/v3/weaver_idle.png',
+            frameWidth: 64,
+            frameHeight: 64
+        },
         {
             key: 'v3_weaver_run',
             type: 'spritesheet',

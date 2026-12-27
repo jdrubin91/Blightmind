@@ -364,17 +364,16 @@ export class TitleScene extends Phaser.Scene {
         }).setOrigin(0.5);
 
         const controlsText = [
-            '• MOVE: W, A, S, D  or  Arrow Keys  or  Left Stick',
-            '• AIM: Mouse Pointer  or  Right Stick',
-            '• DRAW & SHOOT BOW: Left Mouse Button  or  F  or  Pad RT',
-            '  (Quick tap = Snap Shot; Hold 0.45s = Full-Draw Power Shot)',
-            '• SWITCH ARROWS: Right Mouse  or  Q  or  1/2/3  or  Wheel  or  Pad Y',
+            '• MOVE: W, A, S, D  or  Arrow Keys  or  Left Touch Stick',
+            '• PULL & SHOOT BOW (Main Controller): Click & Drag Back on Screen (or F / Pad RT)',
+            '  (Pull further for full power; slide back inside center to cancel)',
+            '• USE WORLD OBJECTS: Click / Tap directly on Shrines, Terminals, Chests, Levers (or E)',
+            '• SWITCH ARROWS: Click HUD Pills  or  RMB / Q / 1-2-3 / Mouse Wheel',
             '  (1 White-Root [∞ Pierce], 2 Shock-Bolt [20E Chain Stun], 3 Vine-Barb [15E Root+Mark])',
-            '• DASH (i-frames & Perfect Dash +20E): Spacebar  or  Shift  or  Pad RB',
-            '• MENDING SPOOL HEAL: R  or  Pad X (3 charges, +45 HP)',
-            '• INTERACT / SPARKY ARC-PULSE: E  or  Pad A',
-            '  (Near shrine/chest/lever = Interact; in combat = Sparky Stun Pulse)',
-            '• PAUSE MENU: ESC  or  Pad Start'
+            '• DASH (i-frames & Perfect Dash +20E): Spacebar  or  Shift  or  Mobile DASH Pill',
+            '• MENDING SPOOLS: Click Top-Left Spools (or R) — also Auto-Mends on lethal hits!',
+            '• SPARKY COMPANION: Automatically Stuns incoming threats & swoops to collect loot!',
+            '• PAUSE MENU: ESC  or  Click [ESC]'
         ].join('\n');
 
         const details = this.add.text(width / 2, height / 2 - 140, controlsText, {

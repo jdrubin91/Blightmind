@@ -9,6 +9,7 @@ import { AudioSystem } from '../systems/AudioSystem';
 import {
     applyDirectionalKnockback,
     clearEntityKnockback,
+    spawnBurstParticles,
     stepEntityKnockback,
     triggerCameraShake,
     triggerWhiteHitFlash
@@ -184,6 +185,20 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
 
     public isRepositioning(): boolean {
         return this.aiState === 'reposition';
+    }
+
+    /**
+     * Returns normalized [0..1] progress through active windup_telegraph, or 0 otherwise.
+     * Used by Automatic Sparky Tactical Stun to interrupt incoming enemy attacks.
+     */
+    public getTelegraphProgress01(): number {
+        if (this.aiState !== 'windup_telegraph' || !this.isAlive()) return 0;
+        const total = this.archetype === 'ash_brute'
+            ? GameConfig.v3.enemies.ashBrute.windupMs
+            : this.archetype === 'spore_lobber'
+                ? GameConfig.v3.enemies.sporeLobber.windupMs
+                : GameConfig.v3.enemies.sootLunger.windupMs;
+        return Math.max(0, Math.min(1, this.stateTimerMs / Math.max(1, total)));
     }
 
     public takeHit(params: {
@@ -530,6 +545,14 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
                 this.setScale(this.baseScale * 1.12, this.baseScale * 0.92);
                 this.aiState = 'attack_active';
                 this.stateTimerMs = 0;
+                spawnBurstParticles(this.scene, this.x, this.y + 4, 'particle_dust', 5, {
+                    minSpeed: 24,
+                    maxSpeed: 74,
+                    lifespanMs: 220,
+                    startScale: 0.85,
+                    tint: 0xd9cdb8,
+                    depth: Math.round(this.y + 2)
+                });
                 AudioSystem.playFromScene(this.scene, 'sfx_dodge', { x: this.x, y: this.y, rate: 1.35 });
             }
             return;
@@ -879,11 +902,21 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
             const phase = speed > 10 ? Math.floor(this.strideTimerMs / stridePeriod) % 2 : 0;
             frame = phase;
 
-            // Heavy Ash-Brute stomp proximity micro-thud!
+            // Heavy Ash-Brute stomp proximity micro-thud + foot dust kick!
             if (this.archetype === 'ash_brute' && speed > 15 && phase !== this.lastStompPhase) {
                 this.lastStompPhase = phase;
-                if (phase === 1 && distToPlayer <= 220) {
-                    triggerCameraShake(this.scene, 45, 0.0015);
+                if (phase === 1) {
+                    spawnBurstParticles(this.scene, this.x, this.y + 5, 'particle_dust', 4, {
+                        minSpeed: 18,
+                        maxSpeed: 54,
+                        lifespanMs: 220,
+                        startScale: 0.9,
+                        tint: 0xb8ad9c,
+                        depth: Math.round(this.y + 2)
+                    });
+                    if (distToPlayer <= 220) {
+                        triggerCameraShake(this.scene, 45, 0.0015);
+                    }
                 }
             }
         }

@@ -189,4 +189,43 @@ describe('PlayerStateMachine (V3-M1B Bow-First Combat & Smooth Movement)', () =>
         const stopped = stepSmoothVelocity(40, 0, 0, 0, 100);
         expect(stopped.vx).toBe(0);
     });
+
+    it('V3-M1C: supports Slingshot pull-distance charge, deadzone cancel, Auto-Mend on lethal hit, and Auto-Sparky cooldown', () => {
+        const fsm = new PlayerStateMachine();
+        let now = 5000;
+
+        // 1. Slingshot pull back (bowPull01 = 1) reaches full draw immediately; sliding back inside deadzone cancels without firing!
+        const drawStep = fsm.step(neutralInput({ bowHeld: true, bowPull01: 1, nowMs: now, deltaMs: 16 }));
+        expect(drawStep.state).toBe('bow_charge');
+        expect(drawStep.bowCharge01).toBe(1);
+
+        now += 16;
+        const cancelStep = fsm.step(neutralInput({ bowHeld: false, bowCancelled: true, nowMs: now, deltaMs: 16 }));
+        expect(cancelStep.emittedArrow).toBeNull();
+        expect(cancelStep.state).toBe('idle');
+
+        // 2. Lethal damage while Mending Spool charges remain triggers Auto-Mend (saves Weaver at 45 HP!)
+        fsm.hp = 15;
+        fsm.spoolCharges = 2;
+        const autoMendRes = fsm.takeDamage(50, now + 50);
+        expect(autoMendRes.applied).toBe(true);
+        expect(autoMendRes.died).toBe(false);
+        expect(autoMendRes.autoMended).toBe(true);
+        expect(fsm.hp).toBe(GameConfig.v3.healSpool.healAmount);
+        expect(fsm.spoolCharges).toBe(1);
+
+        // Lethal damage with 0 spools remaining kills Weaver cleanly
+        fsm.spoolCharges = 0;
+        const lethalRes = fsm.takeDamage(999, now + 2000);
+        expect(lethalRes.died).toBe(true);
+        expect(lethalRes.autoMended).toBe(false);
+        expect(fsm.state).toBe('dead');
+
+        // 3. Autonomous Sparky Arc-Pulse consumes & enforces 5000ms cooldown
+        fsm.respawn();
+        expect(fsm.isSparkyReady()).toBe(true);
+        expect(fsm.consumeSparkyAutoPulse()).toBe(true);
+        expect(fsm.isSparkyReady()).toBe(false);
+        expect(fsm.getSparkyCooldownRemainingMs()).toBe(GameConfig.v3.sparky.arcPulseCooldownMs);
+    });
 });

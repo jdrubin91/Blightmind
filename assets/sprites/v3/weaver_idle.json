@@ -1,0 +1,27 @@
+{
+  "frameWidth": 64,
+  "frameHeight": 64,
+  "columns": 6,
+  "rows": 3,
+  "footBaselineY": 54,
+  "anims": {
+    "idle_south": {
+      "start": 0,
+      "end": 5,
+      "frameRate": 5,
+      "repeat": -1
+    },
+    "idle_east": {
+      "start": 6,
+      "end": 11,
+      "frameRate": 5,
+      "repeat": -1
+    },
+    "idle_north": {
+      "start": 12,
+      "end": 17,
+      "frameRate": 5,
+      "repeat": -1
+    }
+  }
+}

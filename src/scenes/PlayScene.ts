@@ -2,8 +2,8 @@ import Phaser from 'phaser';
 import { GameConfig } from '../config/GameConfig';
 import { Events } from '../config/Events';
 import { ensureV3FallbackTextures, registerV3Animations, V3_ASSET_KEYS } from '../config/V3Assets';
-import { V3InputController } from '../core/V3InputController';
-import { ArrowType, EmittedBowShot } from '../combat/PlayerStateMachine';
+import { SlingshotDragState, V3InputController } from '../core/V3InputController';
+import { ArrowType, EmittedBowShot, PlayerStepOutput } from '../combat/PlayerStateMachine';
 import { PlayerV3 } from '../entities/PlayerV3';
 import { EnemyV3 } from '../ai/EnemyV3';
 import { EncounterDirector } from '../ai/EncounterDirector';
@@ -15,6 +15,7 @@ import { CameraRig } from '../world/CameraRig';
 import { V3_PROP_FRAME } from '../world/ZoneTypes';
 import { createDefaultV3Save, SaveManagerV3, SaveSlotDataV3, SaveSlotIndex } from '../state/SaveManagerV3';
 import { AudioSystem } from '../systems/AudioSystem';
+import { sampleWind } from '../utils/WindField';
 import { spawnBurstParticles, triggerCameraShake, triggerHitStop } from '../utils/GameFeel';
 import type { V3HudSyncPayload } from './V3HudScene';
 
@@ -89,6 +90,16 @@ export class PlayScene extends Phaser.Scene {
     private interactPromptBg!: Phaser.GameObjects.Graphics;
     private interactPromptText!: Phaser.GameObjects.Text;
     private nearestInteractable: LoadedInteractable | null = null;
+    private hoveredInteractable: LoadedInteractable | null = null;
+    private pendingAutoWalkTarget: LoadedInteractable | null = null;
+
+    private aimGuideGraphics!: Phaser.GameObjects.Graphics;
+    private hoverHighlightGraphics!: Phaser.GameObjects.Graphics;
+
+    private hudRequestedArrowIndex: 0 | 1 | 2 | null = null;
+    private hudRequestedHeal = false;
+    private hudRequestedDash = false;
+    private sparkyStunVisualHoldUntilMs = 0;
 
     private isPaused = false;
     private isDialogueOpen = false;
@@ -119,6 +130,12 @@ export class PlayScene extends Phaser.Scene {
         this.dialogueCloseGuardUntilMs = 0;
         this.pauseToggleGuardUntilMs = 0;
         this.respawnScheduled = false;
+        this.pendingAutoWalkTarget = null;
+        this.hoveredInteractable = null;
+        this.hudRequestedArrowIndex = null;
+        this.hudRequestedHeal = false;
+        this.hudRequestedDash = false;
+        this.sparkyStunVisualHoldUntilMs = 0;
         this.visitedRegions.clear();
         this.enemies = [];
         this.arrows = [];
@@ -173,10 +190,12 @@ export class PlayScene extends Phaser.Scene {
         // 4. Spawn Courtyard Enemies
         this.spawnAllZoneEnemies();
 
-        // 5. Diegetic [E] Brass Prompt (strictly hidden unless standing next to an interactable)
+        // 5. Diegetic [E]/Click Prompt, Hover Highlight Ring & Slingshot Aim Guide
         this.buildDiegeticInteractPrompt();
+        this.hoverHighlightGraphics = this.add.graphics().setDepth(1550);
+        this.aimGuideGraphics = this.add.graphics().setDepth(1560);
 
-        // 6. Subtle floating ambient motes
+        // 6. Subtle floating twilight leaves & spores
         this.spawnAmbientMotes();
 
         // 7. Cross-scene event listeners
@@ -193,6 +212,15 @@ export class PlayScene extends Phaser.Scene {
         });
         this.bindGameEvent(Events.V3_REST_AT_SHRINE_REQUEST, () => {
             this.restAtHeartStone();
+        });
+        this.bindGameEvent(Events.V3_HUD_SELECT_ARROW, (idx: 0 | 1 | 2) => {
+            this.hudRequestedArrowIndex = idx;
+        });
+        this.bindGameEvent(Events.V3_HUD_TRIGGER_HEAL, () => {
+            this.hudRequestedHeal = true;
+        });
+        this.bindGameEvent(Events.V3_HUD_TRIGGER_DASH, () => {
+            this.hudRequestedDash = true;
         });
         this.bindGameEvent(Events.V3_RETURN_TITLE, () => {
             this.persistSave();
@@ -228,6 +256,8 @@ export class PlayScene extends Phaser.Scene {
 
         if (this.isDialogueOpen) {
             this.inputController.flushActionLatches();
+            this.aimGuideGraphics?.clear();
+            this.hoverHighlightGraphics?.clear();
             this.player.setVelocity(0, 0);
             for (const e of this.enemies) {
                 if (e.isAlive()) e.setVelocity(0, 0);
@@ -255,36 +285,73 @@ export class PlayScene extends Phaser.Scene {
 
         this.saveData.playTimeMs += clampedDelta;
 
-        // 1. Find nearest interactable within interact radius
+        // 1. Interactable Hover Highlight, Direct Click/Tap-to-Use & Auto-Walk
         this.nearestInteractable = this.findNearestInteractable();
+        this.updateInteractableHover(input.hoverScreenPos, time);
         this.updateDiegeticInteractPrompt();
 
-        // E triggers interact when near an interactable, otherwise triggers Sparky Arc-Pulse!
-        let sparkyPressed = false;
+        // Cancel click-to-walk immediately if player gives manual movement, dash, or bow drag
+        if (Math.hypot(input.moveX, input.moveY) > 0.1 || input.bowHeld || input.dashPressed) {
+            this.pendingAutoWalkTarget = null;
+        }
+
+        // Direct Click/Tap-to-Use on world interactables!
+        if (input.worldClickScreenPos && time >= this.dialogueCloseGuardUntilMs) {
+            this.handleWorldClickToUse(input.worldClickScreenPos);
+        }
+
+        // Keyboard E shortcut (still works cleanly for desktop keyboard players!)
         if (input.interactPressed && time >= this.dialogueCloseGuardUntilMs) {
             if (this.nearestInteractable) {
+                this.pendingAutoWalkTarget = null;
                 this.triggerInteractable(this.nearestInteractable);
-            } else {
-                sparkyPressed = true;
             }
         }
 
-        // 2. Step Player FSM & Bow-First Combat
+        // Smooth click-to-walk toward a distant clicked interactable
+        let moveX = input.moveX;
+        let moveY = input.moveY;
+        if (this.pendingAutoWalkTarget) {
+            const dx = this.pendingAutoWalkTarget.x - this.player.x;
+            const dy = this.pendingAutoWalkTarget.y - this.player.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist <= 52) {
+                const target = this.pendingAutoWalkTarget;
+                this.pendingAutoWalkTarget = null;
+                this.triggerInteractable(target);
+            } else {
+                moveX = dx / dist;
+                moveY = dy / dist;
+            }
+        }
+
+        const selectArrowIndex = this.hudRequestedArrowIndex ?? input.selectArrowIndex;
+        const healPressed = input.healPressed || this.hudRequestedHeal;
+        const dashPressed = input.dashPressed || this.hudRequestedDash;
+        this.hudRequestedArrowIndex = null;
+        this.hudRequestedHeal = false;
+        this.hudRequestedDash = false;
+
+        // 2. Step Player FSM & Slingshot Bow-First Combat
         const stepOut = this.player.stepPlayer({
-            moveX: input.moveX,
-            moveY: input.moveY,
+            moveX,
+            moveY,
             aimX: input.aimX,
             aimY: input.aimY,
             bowHeld: input.bowHeld,
             bowReleased: input.bowReleased,
+            bowCancelled: input.bowCancelled,
+            bowPull01: input.bowPull01,
             cycleArrowDelta: input.cycleArrowDelta,
-            selectArrowIndex: input.selectArrowIndex,
-            dashPressed: input.dashPressed,
-            healPressed: input.healPressed,
-            sparkyPressed,
+            selectArrowIndex,
+            dashPressed,
+            healPressed,
+            sparkyPressed: false,
             deltaMs: clampedDelta,
             nowMs: time
         });
+
+        this.renderSlingshotAimGuide(stepOut, input.dragState, time);
 
         if (stepOut.switchedArrow) {
             AudioSystem.playFromScene(this, 'sfx_ui_move', { rate: 1.25 });
@@ -303,9 +370,6 @@ export class PlayScene extends Phaser.Scene {
             AudioSystem.playFromScene(this, 'sfx_repair');
             this.spawnFloatingNumber(this.player.x, this.player.y - 24, `+${GameConfig.v3.healSpool.healAmount}`, '#9ef0e6');
             spawnBurstParticles(this, this.player.x, this.player.y - 8, 'particle_thread', 7, { tint: 0xc83748 });
-        }
-        if (stepOut.triggeredSparkyPulse) {
-            this.resolveSparkyArcPulse();
         }
 
         // 3. Update Enemies with Steering & Attack Token Director
@@ -333,14 +397,18 @@ export class PlayScene extends Phaser.Scene {
             });
         }
 
-        // 4. Step Projectiles, Spore Mortars, Hazards, Pickups & Living Courtyard Environment
+        // 3b. Automatic Sparky Tactical Stun & Auto-Loot Swoop!
+        this.updateAutonomousSparky(aliveEnemies, time);
+
+        // 4. Step Projectiles, Spore Mortars, Hazards, Pickups & Wind-Synchronized Courtyard
         this.updateArrows(clampedDelta);
         this.updateSporeMortars(clampedDelta, time);
         this.updateHazards(clampedDelta, time);
         this.updatePickups(clampedDelta);
         this.updateSwayingGrass(time, clampedDelta);
+        this.updateLanternWindFlicker(time);
         this.updateHeartStoneMotes(clampedDelta);
-        this.updateAmbientMotes(clampedDelta);
+        this.updateAmbientMotes(time, clampedDelta);
 
         // 5. Update Camera Rig (velocity + aim look-ahead, draw focus zoom, clamped to zone bounds)
         this.cameraRig.update(
@@ -626,9 +694,9 @@ export class PlayScene extends Phaser.Scene {
         }
     }
 
-    private resolveSparkyArcPulse(): void {
-        const sx = this.player.sparkySprite.x;
-        const sy = this.player.sparkySprite.y;
+    private resolveSparkyArcPulse(originX?: number, originY?: number): void {
+        const sx = originX ?? this.player.sparkySprite.x;
+        const sy = originY ?? this.player.sparkySprite.y;
         const radius = GameConfig.v3.sparky.arcPulseRadiusPx;
         AudioSystem.playFromScene(this, 'sfx_sparky_zap');
         triggerCameraShake(this, 75, 0.003);
@@ -780,6 +848,17 @@ export class PlayScene extends Phaser.Scene {
         }
         if (!res.applied) return { applied: false, died: false };
 
+        if (res.autoMended) {
+            AudioSystem.playFromScene(this, 'sfx_repair');
+            AudioSystem.playFromScene(this, 'sfx_pickup_pure');
+            triggerCameraShake(this, 130, 0.0055);
+            spawnBurstParticles(this, this.player.x, this.player.y - 8, 'particle_thread', 8, { tint: 0xc83748 });
+            this.spawnFloatingNumber(this.player.x, this.player.y - 34, `AUTO-MEND! +${GameConfig.v3.healSpool.healAmount} HP`, '#f2d9a2');
+            this.game.events.emit(Events.V3_TOAST, 'Scarf Auto-Mended! Mending Spool woven automatically.');
+            this.syncHudImmediate();
+            return { applied: true, died: false };
+        }
+
         triggerHitStop(this, GameConfig.juice.hitStopPlayerHurtMs);
         triggerCameraShake(this, 120, 0.006);
         this.spawnFloatingNumber(this.player.x, this.player.y - 24, `-${res.damage}`, '#ff6b6b');
@@ -834,6 +913,11 @@ export class PlayScene extends Phaser.Scene {
             if (enemy.archetype === 'ash_brute') {
                 this.spawnPickup('health', GameConfig.v3.pickups.healthMoteAmount * 2, enemy.x + 10, enemy.y - 6);
                 this.game.events.emit(Events.V3_TOAST, 'Ash-Brute Shattered!');
+            }
+            // Sparky happy celebratory spin-hop when an encounter clears!
+            const remainingInEncounter = this.enemies.filter((e) => e.isAlive() && e.encounterId === enemy.encounterId);
+            if (remainingInEncounter.length === 0) {
+                this.player.celebrateSparky();
             }
         }
     }
@@ -897,6 +981,7 @@ export class PlayScene extends Phaser.Scene {
             const dx = this.player.x - p.x;
             const dy = this.player.y - p.y;
             const dist = Math.hypot(dx, dy);
+            const sparkyDist = Math.hypot(this.player.sparkySprite.x - p.x, this.player.sparkySprite.y - p.y);
 
             if (dist <= magR && dist > 1) {
                 const pull = GameConfig.v3.pickups.magnetSpeed * (1 - dist / (magR * 1.3));
@@ -908,14 +993,16 @@ export class PlayScene extends Phaser.Scene {
             p.y += p.vy * dt;
             p.sprite.setPosition(p.x, p.y);
 
-            if (dist <= collectR) {
+            if (dist <= collectR || sparkyDist <= collectR + 4) {
+                const popX = sparkyDist < dist ? this.player.sparkySprite.x : this.player.x;
+                const popY = sparkyDist < dist ? this.player.sparkySprite.y - 16 : this.player.y - 22;
                 if (p.kind === 'threads') {
                     this.saveData.threads += p.amount;
-                    this.spawnFloatingNumber(this.player.x, this.player.y - 22, `+${p.amount} Threads`, '#f2d9a2');
+                    this.spawnFloatingNumber(popX, popY, `+${p.amount} Threads`, '#f2d9a2');
                     AudioSystem.playFromScene(this, 'sfx_pickup');
                 } else {
                     const healed = this.player.fsm.heal(p.amount);
-                    this.spawnFloatingNumber(this.player.x, this.player.y - 22, `+${healed || p.amount} HP`, '#9ef0e6');
+                    this.spawnFloatingNumber(popX, popY, `+${healed || p.amount} HP`, '#9ef0e6');
                     AudioSystem.playFromScene(this, 'sfx_pickup_pure');
                 }
                 p.sprite.destroy();
@@ -979,8 +1066,9 @@ export class PlayScene extends Phaser.Scene {
         const py = this.player.y;
 
         for (const g of grassList) {
-            // Twilight breeze gentle sway (±4°)
-            const breezeDeg = Math.sin(timeMs * 0.0022 + g.phase) * 4;
+            // Synchronized with shared WindField gusts sweeping across the courtyard!
+            const wind = sampleWind(timeMs, g.x, g.y);
+            const breezeDeg = 2.5 + wind.gust01 * 11 + Math.sin(timeMs * 0.0028 + g.phase) * (3 + wind.gust01 * 4.5);
 
             // Physical rustle when Weaver walks through the tuft!
             const dx = g.x - px;
@@ -989,7 +1077,7 @@ export class PlayScene extends Phaser.Scene {
             if (dist < 22 && timeMs - g.lastRustledMs > 260) {
                 g.lastRustledMs = timeMs;
                 const pushDir = dx >= 0 ? 1 : -1;
-                g.rustleVel += pushDir * 190;
+                g.rustleVel += pushDir * 195;
                 spawnBurstParticles(this, g.x, g.y - 4, 'particle_dust', 2, {
                     minSpeed: 12,
                     maxSpeed: 32,
@@ -1000,7 +1088,6 @@ export class PlayScene extends Phaser.Scene {
                 });
             }
 
-            // Damped spring physics back to 0°
             const springK = 52;
             const damping = 7.5;
             const accel = -springK * g.rustleDeg - damping * g.rustleVel;
@@ -1008,6 +1095,17 @@ export class PlayScene extends Phaser.Scene {
             g.rustleDeg = Math.max(-16, Math.min(16, g.rustleDeg + g.rustleVel * dt));
 
             g.sprite.setAngle(breezeDeg + g.rustleDeg);
+        }
+    }
+
+    private updateLanternWindFlicker(timeMs: number): void {
+        const halos = this.loadedZone?.lanternHalos;
+        if (!halos || halos.length === 0) return;
+        for (const item of halos) {
+            const wind = sampleWind(timeMs, item.x, item.y);
+            const flicker = Math.sin(timeMs * 0.0045 + item.x * 0.03) * 0.025 + Math.sin(timeMs * 0.013 + item.y) * 0.015 * wind.gust01;
+            item.halo.setAlpha(0.19 + flicker);
+            item.halo.setScale(1 + wind.gust01 * 0.04 + flicker * 0.4);
         }
     }
 
@@ -1032,14 +1130,194 @@ export class PlayScene extends Phaser.Scene {
         });
     }
 
-    private updateAmbientMotes(deltaMs: number): void {
+    private updateAmbientMotes(timeMs: number, deltaMs: number): void {
         const dt = deltaMs / 1000;
-        for (const m of this.ambientMotes) {
-            m.obj.x += m.vx * dt;
-            m.obj.y += m.vy * dt;
+        for (let i = 0; i < this.ambientMotes.length; i++) {
+            const m = this.ambientMotes[i];
+            const wind = sampleWind(timeMs, m.obj.x, m.obj.y);
+            const curl = Math.sin(timeMs * 0.003 + i * 1.3) * (8 + wind.gust01 * 18);
+            m.obj.x += (m.vx + wind.vx * 0.55) * dt;
+            m.obj.y += (m.vy + wind.vy * 0.35 + curl * 0.35) * dt;
             if (m.obj.y < 32) m.obj.y = this.loadedZone.heightPx - 48;
+            if (m.obj.y > this.loadedZone.heightPx - 32) m.obj.y = 48;
             if (m.obj.x < 32) m.obj.x = this.loadedZone.widthPx - 48;
             if (m.obj.x > this.loadedZone.widthPx - 32) m.obj.x = 48;
+        }
+    }
+
+    // ─── Slingshot Aim Guide, Autonomous Sparky & Click-to-Use ───────────
+
+    private renderSlingshotAimGuide(stepOut: PlayerStepOutput, drag: SlingshotDragState, timeMs: number): void {
+        if (!this.aimGuideGraphics) return;
+        this.aimGuideGraphics.clear();
+
+        if (stepOut.state !== 'bow_charge') return;
+
+        const arrowColor = stepOut.activeArrowType === 'shock_bolt'
+            ? 0xffd166
+            : stepOut.activeArrowType === 'vine_barb'
+                ? 0x5fe39b
+                : 0x9ef0e6;
+
+        const charge = stepOut.bowCharge01;
+        const startX = this.player.x + stepOut.facingX * 14;
+        const startY = this.player.y - 8 + stepOut.facingY * 14;
+
+        // 1. Sleek world-space dotted trajectory sightline extending forward (stops at first wall)
+        const maxSightPx = 95 + charge * 95;
+        const stepPx = 12;
+        const pulse = 0.72 + Math.sin(timeMs * 0.018) * 0.22;
+        let tipX = startX;
+        let tipY = startY;
+
+        for (let d = 12; d <= maxSightPx; d += stepPx) {
+            const px = startX + stepOut.facingX * d;
+            const py = startY + stepOut.facingY * d;
+            if (isSolidAtWorld(this.loadedZone.collisionGrid, px, py)) break;
+            tipX = px;
+            tipY = py;
+            const fade = 1 - (d / maxSightPx) * 0.65;
+            const r = charge >= 1 ? 2.1 : 1.5;
+            this.aimGuideGraphics.fillStyle(arrowColor, fade * (0.45 + charge * 0.5) * pulse);
+            this.aimGuideGraphics.fillCircle(px, py, r);
+        }
+
+        // Crisp focus pip at sightline tip when nearing full draw
+        if (charge >= 0.65) {
+            this.aimGuideGraphics.lineStyle(1.4, arrowColor, 0.85 * charge);
+            this.aimGuideGraphics.strokeCircle(tipX, tipY, charge >= 1 ? 5.5 : 4);
+        }
+
+        // 2. Tactile slingshot pull-tension anchor & cord when dragging on screen
+        if (drag.active && this.cameras?.main?.getWorldPoint) {
+            const origW = this.cameras.main.getWorldPoint(drag.originScreenX, drag.originScreenY);
+            const curW = this.cameras.main.getWorldPoint(drag.curScreenX, drag.curScreenY);
+
+            this.aimGuideGraphics.lineStyle(1.2, 0xf2d9a2, 0.48);
+            this.aimGuideGraphics.strokeCircle(origW.x, origW.y, 7);
+
+            this.aimGuideGraphics.lineStyle(charge >= 1 ? 2.2 : 1.5, arrowColor, 0.75);
+            this.aimGuideGraphics.lineBetween(origW.x, origW.y, curW.x, curW.y);
+
+            this.aimGuideGraphics.fillStyle(arrowColor, 0.88);
+            this.aimGuideGraphics.fillCircle(curW.x, curW.y, 3.8);
+        }
+    }
+
+    private updateAutonomousSparky(aliveEnemies: readonly EnemyV3[], timeMs: number): void {
+        // Hold visual dart position briefly right after an auto-stun zap
+        if (timeMs < this.sparkyStunVisualHoldUntilMs) return;
+
+        // 1. Automatic Tactical Stun when an enemy nears climax of windup_telegraph within 175px!
+        if (this.player.fsm.isSparkyReady()) {
+            let urgentThreat: EnemyV3 | null = null;
+            let bestProg: number = GameConfig.v3.sparky.autoStunTelegraphThreshold01;
+
+            for (const enemy of aliveEnemies) {
+                const dist = Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y);
+                if (dist > GameConfig.v3.sparky.autoStunRangePx) continue;
+                const prog = enemy.getTelegraphProgress01();
+                if (prog >= bestProg) {
+                    bestProg = prog;
+                    urgentThreat = enemy;
+                }
+            }
+
+            if (urgentThreat && this.player.fsm.consumeSparkyAutoPulse()) {
+                this.sparkyStunVisualHoldUntilMs = timeMs + 340;
+                // Snap Sparky close to the threat and unleash Arc-Pulse!
+                const midX = Phaser.Math.Linear(this.player.x, urgentThreat.x, 0.65);
+                const midY = Phaser.Math.Linear(this.player.y - 8, urgentThreat.y - 8, 0.65);
+                this.player.setSparkyOverrideTarget({ x: midX, y: midY, kind: 'stun' });
+                this.player.sparkySprite.setPosition(midX, midY);
+                this.player.playSparkyArcPulseVfx(midX, midY);
+                this.spawnFloatingNumber(midX, midY - 22, 'SPARKY STUN!', '#ffd166');
+                this.resolveSparkyArcPulse(midX, midY);
+                this.syncHudImmediate();
+                return;
+            }
+        }
+
+        // 2. Auto-Loot Swoop: scoop up nearby Thread orbs & Health motes within 190px!
+        let nearestLoot: ActivePickup | null = null;
+        let bestLootDist: number = GameConfig.v3.sparky.autoLootRangePx;
+        for (const p of this.pickups) {
+            const dist = Math.hypot(p.x - this.player.x, p.y - this.player.y);
+            if (dist <= bestLootDist) {
+                bestLootDist = dist;
+                nearestLoot = p;
+            }
+        }
+
+        if (nearestLoot) {
+            this.player.setSparkyOverrideTarget({ x: nearestLoot.x, y: nearestLoot.y, kind: 'loot' });
+        } else {
+            this.player.setSparkyOverrideTarget(null);
+        }
+    }
+
+    private findInteractableAtWorldPoint(wx: number, wy: number, hitRadiusPx: number = 28): LoadedInteractable | null {
+        let best: LoadedInteractable | null = null;
+        let bestDist = hitRadiusPx;
+        for (const inter of this.loadedZone.interactables) {
+            if (inter.used && (inter.def.kind === 'relic_chest' || inter.def.kind === 'shortcut_lever')) {
+                continue;
+            }
+            const dist = Math.hypot(inter.x - wx, inter.y - wy);
+            if (dist <= bestDist) {
+                bestDist = dist;
+                best = inter;
+            }
+        }
+        return best;
+    }
+
+    private updateInteractableHover(hoverScreenPos: { x: number; y: number } | null, timeMs: number): void {
+        if (!this.hoverHighlightGraphics) return;
+        this.hoverHighlightGraphics.clear();
+        this.hoveredInteractable = null;
+
+        if (!hoverScreenPos || !this.cameras?.main?.getWorldPoint) {
+            this.input?.setDefaultCursor?.('default');
+            return;
+        }
+
+        const wp = this.cameras.main.getWorldPoint(hoverScreenPos.x, hoverScreenPos.y);
+        const target = this.findInteractableAtWorldPoint(wp.x, wp.y, 28);
+        if (!target) {
+            this.input?.setDefaultCursor?.('default');
+            return;
+        }
+
+        const distFromPlayer = Math.hypot(target.x - this.player.x, target.y - this.player.y);
+        if (distFromPlayer > GameConfig.v3.interact.clickWalkMaxRadiusPx) {
+            this.input?.setDefaultCursor?.('default');
+            return;
+        }
+
+        this.hoveredInteractable = target;
+        this.input?.setDefaultCursor?.('pointer');
+
+        const pulse = 1 + Math.sin(timeMs * 0.008) * 0.1;
+        this.hoverHighlightGraphics.lineStyle(1.8, 0xf2d9a2, 0.9);
+        this.hoverHighlightGraphics.strokeCircle(target.x, target.y, 18 * pulse);
+        this.hoverHighlightGraphics.lineStyle(1, 0x9ef0e6, 0.65);
+        this.hoverHighlightGraphics.strokeCircle(target.x, target.y, 22 * pulse);
+    }
+
+    private handleWorldClickToUse(screenPos: { x: number; y: number }): void {
+        if (!this.cameras?.main?.getWorldPoint) return;
+        const wp = this.cameras.main.getWorldPoint(screenPos.x, screenPos.y);
+        const clicked = this.findInteractableAtWorldPoint(wp.x, wp.y, 32);
+        if (!clicked) return;
+
+        const dist = Math.hypot(clicked.x - this.player.x, clicked.y - this.player.y);
+        if (dist <= GameConfig.v3.interact.clickDirectRadiusPx) {
+            this.pendingAutoWalkTarget = null;
+            this.triggerInteractable(clicked);
+        } else if (dist <= GameConfig.v3.interact.clickWalkMaxRadiusPx) {
+            this.pendingAutoWalkTarget = clicked;
+            AudioSystem.playFromScene(this, 'sfx_ui_move', { volume: 0.45, rate: 1.15 });
         }
     }
 
@@ -1077,12 +1355,12 @@ export class PlayScene extends Phaser.Scene {
     }
 
     private updateDiegeticInteractPrompt(): void {
-        if (!this.nearestInteractable) {
+        const activeTarget = this.hoveredInteractable ?? this.nearestInteractable;
+        if (!activeTarget) {
             this.interactPromptContainer.setVisible(false);
             return;
         }
-        const inter = this.nearestInteractable;
-        const label = `[E] ${inter.def.promptLabel}`;
+        const label = `CLICK / [E] ${activeTarget.def.promptLabel}`;
         this.interactPromptText.setText(label);
 
         const padX = 7;
@@ -1094,7 +1372,7 @@ export class PlayScene extends Phaser.Scene {
         this.interactPromptBg.lineStyle(1, GameConfig.ui.brassLight, 0.95);
         this.interactPromptBg.strokeRoundedRect(-bw * 0.5, -bh * 0.5, bw, bh, 4);
 
-        this.interactPromptContainer.setPosition(Math.round(inter.x), Math.round(inter.y - 28));
+        this.interactPromptContainer.setPosition(Math.round(activeTarget.x), Math.round(activeTarget.y - 28));
         this.interactPromptContainer.setVisible(true);
     }
 
@@ -1133,6 +1411,7 @@ export class PlayScene extends Phaser.Scene {
             }
             AudioSystem.playFromScene(this, 'sfx_pickup_pure');
             spawnBurstParticles(this, inter.x, inter.y - 4, 'particle_thread', 8, { tint: 0xf2d9a2 });
+            this.player.celebrateSparky();
             this.game.events.emit(Events.V3_RELIC_ACQUIRED, { relicId: def.relicId, name: def.relicName });
             this.game.events.emit(Events.V3_TOAST, `RELIC FOUND: ${def.relicName} (+6 HP & +10E Full-Draw)`);
             this.persistSave();
@@ -1152,6 +1431,7 @@ export class PlayScene extends Phaser.Scene {
             }
             AudioSystem.playFromScene(this, 'sfx_door_membrane');
             triggerCameraShake(this, 180, 0.004);
+            this.player.celebrateSparky();
             this.game.events.emit(Events.V3_GATE_OPENED, { gateId: def.targetGateId });
             this.game.events.emit(Events.V3_TOAST, 'CLOISTER SHORTCUT OPENED! Path back to Hollow Haven linked.');
             this.persistSave();
