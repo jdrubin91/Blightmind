@@ -2,68 +2,63 @@
   "schema_version": 1,
   "project_id": "blightmind",
   "project_name": "Blightmind",
-  "updated_at": "2026-12-27T01:20:52+00:00",
-  "headline": "CEO Playtest Verdict -> Studio War Room Tear-Down & V3.0 \"Real Game\" Reboot Plan: CEO tested live V2.0 and rightly rejected it as a flat debug-grid prototype with mindless enemies rather than a real playable game. Convened all 4 leads (game-director, art-ux-director, lead-engineer, qa-playtest-lead), authored docs/company/V3_REBOOT_PLAN.md, reset ROADMAP.md cleanly to V3.0 (0%, V3-M1..M6), overhauled QA_RUBRIC.md with 6 Automatic FAIL rules + zero-cheat real-input playtest protocol, paused autopilot (status: paused), and opened INBOX-005 [OPEN] for CEO sign-off before building V3-M1 (\"The 2-Minute Fun Gate\")",
-  "overall_progress_pct": 0,
+  "updated_at": "2026-12-27T01:58:18+00:00",
+  "headline": "V3.0 Reboot Approved (INBOX-005 Option A) -> Built & QA-Passed V3-M1 (\"The 2-Minute Fun Gate\" \u2014 hollow_courtyard): shipped V3-ART-01..04 (handcrafted 32\u00d732 world_tileset_avenue.png, ruin_props_destructibles.png, prop_car.png, spore_lobber.png, slash_arc.png, impacts.png, telegraph_ring.png \u2014 qa_sheet.py 37/37 PASS, [AWAITING FEEDBACK]), built ZoneLoader + handcrafted 40\u00d730 hollow_courtyard, PlayerStateMachine (120ms InputBuffer, 3-hit Loom-Blade melee -> Thread Energy -> quick/charged Bow, i-frame Dash w/ dash-cancel, Mending Spool, Sparky Arc-Pulse), CameraRig look-ahead, Steering (LOS + 8-ray whisker + separation) + EncounterDirector + 3 telegraphed archetypes (Soot-Lunger, Spore-Lobber, Ash-Brute), minimalist V3HudScene, DialogueOverlay, & SaveManagerV3 (50/50 files, 357/357 tests), fixed QA-caught P0 Dialogue [E]/[ESC] loop + P1 Mobile/Dock + P2 tile/label polish, and PASSED V3.0 Blind Real-Input Chrome QA (6/6 Automatic Blocker rules PASS, 5/4/4/4/4/4, 0 errors) -> live on https://jdrubin91.github.io/Blightmind/ for CEO Fun Gate (INBOX-006)",
+  "overall_progress_pct": 21,
   "overall_progress_source": "explicit",
   "completion_estimate": {
-    "estimated_date": "2026-12-26",
-    "earliest_date": "2026-12-26",
-    "latest_date": "2026-12-26",
-    "remaining_weeks": 0.0,
-    "remaining_units": 0.0,
-    "units_per_week": 0.0,
+    "estimated_date": "2027-01-13",
+    "earliest_date": "2027-01-10",
+    "latest_date": "2027-01-17",
+    "remaining_weeks": 2.5,
+    "remaining_units": 187.5,
+    "units_per_week": 75.0,
     "calibration_units_per_10pct": 18.75,
     "target_label": "Roadmap Completion",
     "source": "auto",
     "pinned_date": false,
-    "is_paused": true,
-    "basis": "All active roadmap milestones complete"
+    "is_paused": false,
+    "basis": "100% remaining (~187.5 u est.) at 75 u/wk (40% budget)"
   },
   "autopilot": {
-    "status": "paused",
+    "status": "active",
     "weekly_budget_pct": 40,
     "iso_week": "2026-W52",
-    "units_spent_week": 61.0,
+    "units_spent_week": 75.0,
     "units_cap_week": 75.0,
     "target_branch": "main"
   },
   "build_health": {
-    "passing": false,
-    "summary": "Docs & studio alignment only (zero production code modified)",
-    "tests_passed": 336,
-    "tests_total": 336
+    "passing": true,
+    "summary": "PASS (50 files, 357 tests) + npm run build + qa_sheet.py (37/37) + V3 Real-Input Chrome PASS",
+    "tests_passed": 357,
+    "tests_total": 357
   },
-  "attention_count": 1,
+  "attention_count": 2,
   "open_inbox_count": 1,
-  "awaiting_art_count": 0,
+  "awaiting_art_count": 1,
   "latest_commit": {
-    "sha": "0688d79",
+    "sha": "4ad9370",
     "date": "2026-12-26",
-    "relative_time": "1 second ago",
-    "subject": "docs(reboot): pause autopilot, reset roadmap to V3.0 (0%) & publish Real-Game Reboot Plan",
+    "relative_time": "0 seconds ago",
+    "subject": "feat(v3): ship V3-M1 2-Minute Fun Gate (hollow_courtyard, V3-ART-01..04, melee/bow/dash FSM, telegraphed AI, Real-Input QA PASS)",
     "author": "Jonathan D. Rubin"
   },
   "next_queue": [
     {
-      "title": "V3-ART-01 & V3-ART-02: Handcrafted 32\u00d732 Courtyard/Avenue Tileset & Ruin Props: replace map.png forever with modular ground/\u00be walls/shadows, cars, lamps, consoles, and breakable crates.",
-      "units": "4 units",
-      "owner": "art-ux-director"
+      "title": "V3-M1 2-Minute Human Fun Gate Sign-Off: CEO playtests hollow_courtyard live at https://jdrubin91.github.io/Blightmind/ and approves V3-M1 + V3-ART-01..04 (or requests combat/visual feel tweaks) before unlocking V3-M2.",
+      "units": "CEO Gate",
+      "owner": "INBOX-006"
     },
     {
-      "title": "V3-M1 Engine & Courtyard Slice (M1.1\u2013M1.3): ZoneLoader, hollow_courtyard.json, InputBuffer, PlayerStateMachine (3-hit melee -> Thread Energy -> Bow, i-frame Dash, Mending Spool), & CameraRig.",
-      "units": "4 units",
-      "owner": "lead-engineer"
-    },
-    {
-      "title": "V3-M1 Combat FX & Telegraphed Enemies (M1.4\u2013M1.5): V3-ART-03/04 slash arcs/impacts/telegraphs, Steering + EncounterDirector + Soot-Lunger/Spore-Lobber/Ash-Brute, minimalist V3 HUD, & SaveManager v3.",
+      "title": "V3-M2 Hollow Haven Hub & Playable 2-Min Cold Open *(unlocked after INBOX-006)*: playable awakening sequence, V3-ART-05 NPC portraits/HUD art, Workbench upgrades, Relic altar, Quest Journal & Bestiary/Codex.",
       "units": "4 units",
       "owner": "art-ux-director + lead-engineer"
     },
     {
-      "title": "V3-M1 Blind Real-Input Playtest & CEO 2-Minute Fun Gate: verify all 6 Automatic Blocker rules & prepare live build for CEO hands-on sign-off.",
-      "units": "2 units",
-      "owner": "qa-playtest-lead"
+      "title": "V3-M2 3-Slot Save Select & Expanded V3 DSP Audio *(unlocked after INBOX-006)*: Title 3-slot Save UI, reactive Exploration/Combat/Boss audio stems, & 10 new melee/telegraph/crate/heal DSP cues.",
+      "units": "3 units",
+      "owner": "lead-engineer"
     }
   ],
   "visuals": [
@@ -73,28 +68,28 @@
       "kind": "image"
     },
     {
-      "label": "art07_contact_4x.png",
-      "path": "assets/style/proofs/art07/art07_contact_4x.png",
+      "label": "v3_m1_contact_4x.png",
+      "path": "assets/style/proofs/v3_m1/v3_m1_contact_4x.png",
       "kind": "image"
     },
     {
-      "label": "art07_preview.gif",
-      "path": "assets/style/proofs/art07/art07_preview.gif",
+      "label": "v3_m1_preview.gif",
+      "path": "assets/style/proofs/v3_m1/v3_m1_preview.gif",
       "kind": "gif"
     },
     {
-      "label": "art07_map_composite_2x.png",
-      "path": "assets/style/proofs/art07/art07_map_composite_2x.png",
+      "label": "v3_m1_courtyard_mockup_2x.png",
+      "path": "assets/style/proofs/v3_m1/v3_m1_courtyard_mockup_2x.png",
       "kind": "image"
     },
     {
-      "label": "watch_frame.png",
-      "path": "assets/ui/watch_frame.png",
+      "label": "world_tileset_avenue.png",
+      "path": "assets/sprites/v3/world_tileset_avenue.png",
       "kind": "image"
     },
     {
-      "label": "panel_9slice.png",
-      "path": "assets/ui/panel_9slice.png",
+      "label": "ruin_props_destructibles.png",
+      "path": "assets/sprites/v3/ruin_props_destructibles.png",
       "kind": "image"
     }
   ]
