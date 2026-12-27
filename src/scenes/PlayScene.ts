@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { GameConfig } from '../config/GameConfig';
 import { Events } from '../config/Events';
+import { loadSfxManifest } from '../config/AssetManifest';
 import { ensureV3FallbackTextures, registerV3Animations, V3_ASSET_KEYS } from '../config/V3Assets';
 import { SlingshotDragState, V3InputController } from '../core/V3InputController';
 import { ArrowType, EmittedBowShot, PlayerStepOutput } from '../combat/PlayerStateMachine';
@@ -249,6 +250,31 @@ export class PlayScene extends Phaser.Scene {
         });
 
         this.exposeDebugHookIfEnabled();
+
+        // 9. Safari-safe post-gesture background SFX streaming (non-blocking; AudioSystem uses DSP fallback until decoded!)
+        this.startBackgroundSfxLoad();
+    }
+
+    private startBackgroundSfxLoad(): void {
+        if (!this.load || typeof this.load.start !== 'function') return;
+        if (this.registry?.get?.('v3SfxBackgroundLoadStarted')) return;
+        this.registry?.set?.('v3SfxBackgroundLoadStarted', true);
+
+        try {
+            this.load.maxParallelDownloads = 4;
+            if (this.load.xhr) {
+                this.load.xhr.timeout = 6000;
+            }
+            this.load.on('loaderror', (file: { key?: string }) => {
+                console.warn('[PlayScene] Non-fatal background SFX load error:', file?.key ?? 'unknown');
+            });
+            const count = loadSfxManifest(this);
+            if (count > 0 && !this.load.isLoading()) {
+                this.load.start();
+            }
+        } catch (err) {
+            console.warn('[PlayScene] Background SFX loader skipped:', err);
+        }
     }
 
     public update(time: number, delta: number): void {

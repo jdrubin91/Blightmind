@@ -1,5 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
-import { AssetManifest, registerAnimations } from '../../config/AssetManifest';
+import {
+    AssetManifest,
+    V3_BOOT_ASSET_KEYS,
+    loadV3BootManifest,
+    loadSfxManifest,
+    registerAnimations
+} from '../../config/AssetManifest';
+import { PreloadScene } from '../../scenes/PreloadScene';
 import fs from 'fs';
 import path from 'path';
 
@@ -108,6 +115,114 @@ describe('AssetManifest (Phase 1.1 / Phase 2.5)', () => {
             const found = AssetManifest.find(e => e.key === spec.key);
             expect(found, `Missing ART-07 manifest entry: ${spec.key}`).toMatchObject(spec);
             expect(fs.existsSync(path.resolve(rootDir, spec.path)), `Missing ART-07 file on disk: ${spec.path}`).toBe(true);
+        }
+    });
+
+    it('V3 Boot Loader: loads ONLY lightweight V3 image/spritesheet assets (zero .wav audio, zero map.png) and defers SFX cleanly', () => {
+        const queuedKeys: string[] = [];
+        const queuedAudioKeys: string[] = [];
+
+        const mockScene: any = {
+            cache: { audio: { exists: () => false } },
+            load: {
+                image: vi.fn((key: string) => queuedKeys.push(key)),
+                spritesheet: vi.fn((key: string) => queuedKeys.push(key)),
+                json: vi.fn((key: string) => queuedKeys.push(key)),
+                audio: vi.fn((key: string) => queuedAudioKeys.push(key))
+            }
+        };
+
+        const bootCount = loadV3BootManifest(mockScene);
+        expect(bootCount).toBe(V3_BOOT_ASSET_KEYS.size);
+        expect(queuedAudioKeys).toEqual([]); // ZERO blocking .wav audio during boot!
+
+        // Must include all essential V3 & shared gameplay keys
+        for (const requiredKey of [
+            'v3_weaver_roll',
+            'v3_weaver_idle',
+            'v3_weaver_run',
+            'v3_weaver_bow',
+            'v3_tiles_avenue',
+            'v3_props',
+            'v3_prop_car',
+            'v3_spore_lobber',
+            'ui_title_bg',
+            'ui_logo',
+            'ui_icons',
+            'heart_stone',
+            'sparky',
+            'white_root_arrow',
+            'sootwalker',
+            'alpha'
+        ]) {
+            expect(V3_BOOT_ASSET_KEYS.has(requiredKey), `Missing V3 boot key: ${requiredKey}`).toBe(true);
+            expect(queuedKeys, `loadV3BootManifest did not queue ${requiredKey}`).toContain(requiredKey);
+        }
+
+        // Must NOT load heavy unused legacy assets
+        expect(queuedKeys).not.toContain('map_bg');
+        expect(queuedKeys).not.toContain('ui_ending_bg');
+        expect(queuedKeys).not.toContain('player_atlas');
+
+        // Background SFX loader queues ONLY audio files
+        const sfxCount = loadSfxManifest(mockScene);
+        expect(sfxCount).toBeGreaterThanOrEqual(30);
+        expect(queuedAudioKeys.length).toBe(sfxCount);
+        expect(queuedAudioKeys).toContain('sfx_dodge');
+        expect(queuedAudioKeys).toContain('sfx_release_full');
+    });
+
+    it('PreloadScene stall watchdog recovers automatically instead of freezing forever at 98%', async () => {
+        vi.useFakeTimers();
+        try {
+            const preload = new PreloadScene() as any;
+            const loadEvents = new Map<string, (...args: any[]) => void>();
+            preload.cameras = { main: { width: 1280, height: 720 } };
+            preload.add = {
+                graphics: vi.fn(() => ({
+                    fillStyle: vi.fn().mockReturnThis(),
+                    fillRect: vi.fn().mockReturnThis(),
+                    clear: vi.fn().mockReturnThis(),
+                    destroy: vi.fn()
+                })),
+                text: vi.fn(() => ({
+                    setOrigin: vi.fn().mockReturnThis(),
+                    setText: vi.fn().mockReturnThis(),
+                    destroy: vi.fn()
+                }))
+            };
+            preload.load = {
+                maxParallelDownloads: 32,
+                xhr: { timeout: 0 },
+                image: vi.fn(),
+                spritesheet: vi.fn(),
+                json: vi.fn(),
+                audio: vi.fn(),
+                reset: vi.fn(),
+                on: vi.fn((ev: string, fn: (...args: any[]) => void) => loadEvents.set(ev, fn))
+            };
+            preload.events = { once: vi.fn() };
+            preload.registry = { get: vi.fn(() => undefined) };
+            preload.cache = { json: { get: vi.fn(() => null) } };
+            preload.textures = { exists: vi.fn(() => true) };
+            preload.anims = { exists: vi.fn(() => true) };
+            preload.scene = { start: vi.fn() };
+
+            preload.preload();
+
+            // Verify safe mobile loader configuration
+            expect(preload.load.maxParallelDownloads).toBe(8);
+            expect(preload.load.xhr.timeout).toBe(8000);
+            expect(preload.load.audio).not.toHaveBeenCalled();
+
+            // Simulate loader stalling at 98% and never emitting 'complete'
+            loadEvents.get('progress')?.(0.98);
+            await vi.advanceTimersByTimeAsync(5600);
+
+            expect(preload.load.reset).toHaveBeenCalled();
+            expect(preload.scene.start).toHaveBeenCalledWith('TitleScene');
+        } finally {
+            vi.useRealTimers();
         }
     });
 });

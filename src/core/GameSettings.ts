@@ -74,14 +74,23 @@ export function saveGameSettings(
     return merged;
 }
 
-export async function loadGameFonts(): Promise<void> {
+export async function loadGameFonts(timeoutMs: number = 1500): Promise<void> {
     try {
         if (typeof document !== 'undefined' && document.fonts && typeof document.fonts.load === 'function') {
-            await Promise.all([
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const fontLoad = Promise.all([
                 document.fonts.load('16px "Pixelify Sans"'),
                 document.fonts.load('600 16px "Pixelify Sans"'),
                 document.fonts.load('700 16px "Pixelify Sans"')
             ]);
+            const timeout = new Promise<void>((resolve) => {
+                timer = setTimeout(resolve, timeoutMs);
+            });
+            try {
+                await Promise.race([fontLoad, timeout]);
+            } finally {
+                if (timer !== undefined) clearTimeout(timer);
+            }
         }
     } catch {
         // Safe fallback when FontFaceSet is unavailable in headless environments

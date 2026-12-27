@@ -558,10 +558,53 @@ function buildAssetManifest(): AssetEntry[] {
 export const AssetManifest: AssetEntry[] = buildAssetManifest();
 
 /**
- * Loads all assets in the manifest into the given Phaser scene loader.
+ * Lean V3 boot asset set loaded by PreloadScene (~33 lightweight PNG/spritesheet assets,
+ * ZERO `.wav` audio files and ZERO multi-MB legacy map/ending sheets).
+ * Eliminates Safari/WebKit pre-gesture `decodeAudioData()` deadlocks at 98% loading!
  */
-export function loadAssetManifest(scene: Phaser.Scene): void {
-    for (const asset of AssetManifest) {
+export const V3_BOOT_ASSET_KEYS: ReadonlySet<string> = new Set<string>([
+    // Title & HUD Brass UI
+    'ui_title_bg',
+    'ui_logo',
+    'ui_icons',
+    // All 15 V3 Hollow Courtyard & High-Craft Character/Enemy Sheets
+    'v3_tiles_avenue',
+    'v3_props',
+    'v3_prop_car',
+    'v3_slash_arc',
+    'v3_impacts',
+    'v3_telegraph_ring',
+    'v3_spore_lobber',
+    'v3_weaver_idle',
+    'v3_weaver_run',
+    'v3_weaver_bow',
+    'v3_weaver_dash',
+    'v3_weaver_roll',
+    'v3_soot_lunger_combat',
+    'v3_ash_brute_combat',
+    'v3_enemy_dissolve',
+    // Shared V3 Gameplay Sprites & Lightweight FX
+    'heart_stone',
+    'heart_stone_glow',
+    'sparky',
+    'white_root_arrow',
+    'damage_arrow',
+    'bow_overlay',
+    'weaver_hurt',
+    'weaver_death',
+    'sootwalker',
+    'alpha',
+    'shadow',
+    'particle_blight',
+    'particle_thread',
+    'particle_dust',
+    'particle_ember',
+    'particle_ash'
+]);
+
+function queueAssetEntries(scene: Phaser.Scene, entries: readonly AssetEntry[]): void {
+    if (!scene?.load) return;
+    for (const asset of entries) {
         if (asset.type === 'image') {
             scene.load.image(asset.key, asset.path);
         } else if (asset.type === 'spritesheet') {
@@ -572,9 +615,41 @@ export function loadAssetManifest(scene: Phaser.Scene): void {
         } else if (asset.type === 'json') {
             scene.load.json(asset.key, asset.path);
         } else if (asset.type === 'audio') {
+            if (scene.cache?.audio?.exists?.(asset.key)) continue;
             scene.load.audio(asset.key, asset.path);
         }
     }
+}
+
+/**
+ * Loads all assets in the full manifest into the given Phaser scene loader (used by legacy scenes & tests).
+ */
+export function loadAssetManifest(scene: Phaser.Scene): void {
+    queueAssetEntries(scene, AssetManifest);
+}
+
+/**
+ * Fast V3 essential boot loader: queues ONLY the lightweight image/spritesheet assets required
+ * by TitleScene, PlayScene, and V3HudScene (zero blocking audio files!).
+ */
+export function loadV3BootManifest(scene: Phaser.Scene): number {
+    const entries = AssetManifest.filter(
+        (asset) => asset.type !== 'audio' && V3_BOOT_ASSET_KEYS.has(asset.key)
+    );
+    queueAssetEntries(scene, entries);
+    return entries.length;
+}
+
+/**
+ * Queues ONLY `.wav` SFX assets for non-blocking, post-gesture background loading
+ * so Safari/iOS WebKit never stalls `decodeAudioData()` during PreloadScene.
+ */
+export function loadSfxManifest(scene: Phaser.Scene): number {
+    const entries = AssetManifest.filter(
+        (asset) => asset.type === 'audio' && !scene.cache?.audio?.exists?.(asset.key)
+    );
+    queueAssetEntries(scene, entries);
+    return entries.length;
 }
 
 /**
@@ -582,7 +657,7 @@ export function loadAssetManifest(scene: Phaser.Scene): void {
  */
 export function registerAnimations(scene: Phaser.Scene): void {
     if (!scene.anims) return;
-    if (scene.anims.exists('player_idle_south')) return;
+    if (scene.anims.exists('player_idle_south') || scene.anims.exists('sparky_idle_south')) return;
 
     const hasWeaverIdleSheet = scene.textures?.exists ? scene.textures.exists('weaver_idle') : false;
     const hasWeaverWalkSheet = scene.textures?.exists ? scene.textures.exists('weaver_walk') : false;
@@ -592,6 +667,9 @@ export function registerAnimations(scene: Phaser.Scene): void {
     const hasWeaverDeathSheet = scene.textures?.exists ? scene.textures.exists('weaver_death') : false;
 
     PLAYER_DIRECTIONS.forEach((direction, dirIdx) => {
+        const hasLegacyIdle = scene.textures?.exists
+            ? scene.textures.exists(playerFrameKey('idle', direction, 0))
+            : false;
         let idleFrames: Phaser.Types.Animations.AnimationFrame[] = [];
         if (hasWeaverIdleSheet && typeof scene.anims.generateFrameNumbers === 'function') {
             idleFrames = scene.anims.generateFrameNumbers('weaver_idle', {
@@ -599,20 +677,25 @@ export function registerAnimations(scene: Phaser.Scene): void {
                 end: dirIdx * PLAYER_IDLE_FRAME_COUNT + (PLAYER_IDLE_FRAME_COUNT - 1)
             });
         }
-        if (!idleFrames || idleFrames.length === 0) {
+        if ((!idleFrames || idleFrames.length === 0) && hasLegacyIdle) {
             idleFrames = [];
             for (let f = 0; f < PLAYER_IDLE_FRAME_COUNT; f++) {
                 idleFrames.push({ key: playerFrameKey('idle', direction, f) });
             }
         }
 
-        scene.anims.create({
-            key: `player_idle_${direction}`,
-            frames: idleFrames,
-            frameRate: 4,
-            repeat: -1
-        });
+        if (idleFrames.length > 0) {
+            scene.anims.create({
+                key: `player_idle_${direction}`,
+                frames: idleFrames,
+                frameRate: 4,
+                repeat: -1
+            });
+        }
 
+        const hasLegacyWalk = scene.textures?.exists
+            ? scene.textures.exists(playerFrameKey('walk', direction, 0))
+            : false;
         let walkFrames: Phaser.Types.Animations.AnimationFrame[] = [];
         if (hasWeaverWalkSheet && typeof scene.anims.generateFrameNumbers === 'function') {
             walkFrames = scene.anims.generateFrameNumbers('weaver_walk', {
@@ -620,19 +703,21 @@ export function registerAnimations(scene: Phaser.Scene): void {
                 end: dirIdx * PLAYER_WALK_FRAME_COUNT + (PLAYER_WALK_FRAME_COUNT - 1)
             });
         }
-        if (!walkFrames || walkFrames.length === 0) {
+        if ((!walkFrames || walkFrames.length === 0) && hasLegacyWalk) {
             walkFrames = [];
             for (let f = 0; f < PLAYER_WALK_FRAME_COUNT; f++) {
                 walkFrames.push({ key: playerFrameKey('walk', direction, f) });
             }
         }
 
-        scene.anims.create({
-            key: `player_walk_${direction}`,
-            frames: walkFrames,
-            frameRate: 8,
-            repeat: -1
-        });
+        if (walkFrames.length > 0) {
+            scene.anims.create({
+                key: `player_walk_${direction}`,
+                frames: walkFrames,
+                frameRate: 8,
+                repeat: -1
+            });
+        }
 
         // ── Weaver Dodge Roll (6 frames, 18 fps) ──
         if (hasWeaverDodgeSheet && typeof scene.anims.generateFrameNumbers === 'function') {
