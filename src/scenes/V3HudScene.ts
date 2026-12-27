@@ -37,8 +37,8 @@ const ARROW_HUD_META: Record<ArrowType, { name: string; short: string; cost: num
  *
  * - Clickable top-left Mending Spools (tap to heal; also auto-mends on lethal hit!)
  * - Clickable Arrow Switcher pills (White-Root, Shock-Bolt, Vine-Barb) on Desktop & Mobile
- * - Desktop Dock: DRAG Pull Bow · CLICK Use · [1] W-Root [2] Shock [3] Vine · SPC Dash · AUTO Sparky
- * - Mobile Touch: Left floating move stick + right-side drag bow + single bottom-right DASH pill
+ * - Desktop Dock: DRAG Pull Bow · CLICK Use · [1] W-Root [2] Shock [3] Vine · RMB/SPC Roll · AUTO Sparky
+ * - Mobile Touch: Left floating move stick + right-side drag bow / fast-flick roll + single bottom-right ROLL pill
  */
 export class V3HudScene extends Phaser.Scene {
     private barGraphics!: Phaser.GameObjects.Graphics;
@@ -237,12 +237,12 @@ export class V3HudScene extends Phaser.Scene {
             this.dockHitZones.push(hit);
         }
 
-        // SPC Dash & AUTO Sparky status
-        addDockText(404, dockY - 7, 'SPC', '#f2d9a2');
-        addDockText(404, dockY + 5, 'Dash', '#cfc5b4');
+        // RMB/SPC Independent Roll & AUTO Sparky status
+        addDockText(404, dockY - 7, 'RMB/SPC', '#f2d9a2');
+        addDockText(404, dockY + 5, 'Roll →Cur', '#cfc5b4');
 
-        addDockText(468, dockY - 7, 'AUTO', '#9ef0e6');
-        this.sparkySlotLabel = addDockText(468, dockY + 5, 'Sparky', '#cfc5b4');
+        addDockText(482, dockY - 7, 'AUTO', '#9ef0e6');
+        this.sparkySlotLabel = addDockText(482, dockY + 5, 'Sparky', '#cfc5b4');
 
         // ─── 3b. Mobile Bottom-Center Clickable Arrow Pills ───
         this.mobileArrowGraphics = this.add.graphics().setDepth(181);
@@ -530,8 +530,8 @@ export class V3HudScene extends Phaser.Scene {
             }
         }
 
-        drawSlotBox(398, 60, s.dashCharges > 0 ? 0x9ef0e6 : GameConfig.ui.brassDark, false); // SPC Dash
-        drawSlotBox(462, 68, s.sparkyCooldown01 <= 0 ? 0x9ef0e6 : GameConfig.ui.brassDark, false, s.sparkyCooldown01); // AUTO Sparky
+        drawSlotBox(398, 72, s.dashCharges > 0 ? 0x9ef0e6 : GameConfig.ui.brassDark, false); // RMB/SPC Roll
+        drawSlotBox(476, 68, s.sparkyCooldown01 <= 0 ? 0x9ef0e6 : GameConfig.ui.brassDark, false, s.sparkyCooldown01); // AUTO Sparky
 
         if (this.sparkySlotLabel) {
             this.sparkySlotLabel.setText(s.sparkyCooldown01 > 0 ? 'Rechg' : 'Sparky');
@@ -674,7 +674,7 @@ export class V3HudScene extends Phaser.Scene {
             this.touchGraphics.fillCircle(kx, ky, 18);
         }
 
-        // Single clean bottom-right DASH pill
+        // Single clean bottom-right ROLL pill
         const fontSize = snapshot.compactPortrait ? '17px' : '14px';
         const strokeW = snapshot.compactPortrait ? 2.5 : 2;
         for (const btn of snapshot.buttons) {

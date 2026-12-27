@@ -9,11 +9,12 @@ export const V3_ASSET_KEYS = Object.freeze({
     IMPACTS: 'v3_impacts',
     TELEGRAPH_RING: 'v3_telegraph_ring',
     SPORE_LOBBER: 'v3_spore_lobber',
-    // V3-M1B/C High-Craft Animation Sheets
+    // V3-M1B/C/D High-Craft Animation Sheets
     WEAVER_IDLE: 'v3_weaver_idle',
     WEAVER_RUN: 'v3_weaver_run',
     WEAVER_BOW: 'v3_weaver_bow',
     WEAVER_DASH: 'v3_weaver_dash',
+    WEAVER_ROLL: 'v3_weaver_roll',
     SOOT_LUNGER_COMBAT: 'v3_soot_lunger_combat',
     ASH_BRUTE_COMBAT: 'v3_ash_brute_combat',
     ENEMY_DISSOLVE: 'v3_enemy_dissolve'
@@ -23,15 +24,7 @@ export const V3_ASSET_KEYS = Object.freeze({
  * V3-M1B animation sheets queued opportunistically in PreloadScene while art-ux-director
  * renders & quantizes them; gracefully falls back to existing sheets when absent.
  */
-export const V3_OPTIONAL_ANIM_ASSETS: readonly AssetEntry[] = Object.freeze([
-    {
-        key: V3_ASSET_KEYS.WEAVER_IDLE,
-        type: 'spritesheet',
-        path: 'assets/sprites/v3/weaver_idle.png',
-        frameWidth: 64,
-        frameHeight: 64
-    }
-]);
+export const V3_OPTIONAL_ANIM_ASSETS: readonly AssetEntry[] = Object.freeze([]);
 
 /**
  * Shared V3 asset contract matching art-ux-director PNG specifications.

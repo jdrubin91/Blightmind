@@ -18,6 +18,7 @@ export interface ScarfStepParams {
     facingY: number;
     bowCharge01: number;
     isDashing: boolean;
+    rollProgress01?: number;
     timeMs: number;
     deltaMs: number;
 }
@@ -132,10 +133,21 @@ export class ScarfCloth {
             ax += windPerpX * wave * rippleAmp;
             ay += windPerpY * wave * rippleAmp;
 
-            // Player velocity air drag (creates expressive S-curves on turns & taut dash trail!)
-            const dragScale = params.isDashing ? 4.8 : 2.3;
+            // Player velocity air drag (creates expressive S-curves on turns & taut roll trail!)
+            const dragScale = params.isDashing ? 5.2 : 2.3;
             ax -= params.playerVx * dragScale * (0.45 + 0.55 * ratio);
             ay -= params.playerVy * dragScale * (0.45 + 0.55 * ratio);
+
+            // Sweeping transverse somersault whip arc during acrobatic dodge-roll!
+            if (params.isDashing) {
+                const rp = params.rollProgress01 ?? 0.5;
+                const pSpeed = Math.max(1, speed);
+                const perpRollX = -params.playerVy / pSpeed;
+                const perpRollY = params.playerVx / pSpeed;
+                const whipArc = Math.sin(rp * Math.PI * 1.35) * (240 + 260 * ratio);
+                ax += perpRollX * whipArc;
+                ay += perpRollY * whipArc - Math.sin(rp * Math.PI) * 140 * ratio;
+            }
 
             // Heroic upward-back flare during bow draw!
             if (params.bowCharge01 > 0.05) {

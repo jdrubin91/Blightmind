@@ -365,15 +365,15 @@ export class TitleScene extends Phaser.Scene {
 
         const controlsText = [
             '• MOVE: W, A, S, D  or  Arrow Keys  or  Left Touch Stick',
-            '• PULL & SHOOT BOW (Main Controller): Click & Drag Back on Screen (or F / Pad RT)',
+            '• PULL & SHOOT BOW (Main Controller): Drag Back on Screen (or F / Pad RT)',
             '  (Pull further for full power; slide back inside center to cancel)',
-            '• USE WORLD OBJECTS: Click / Tap directly on Shrines, Terminals, Chests, Levers (or E)',
-            '• SWITCH ARROWS: Click HUD Pills  or  RMB / Q / 1-2-3 / Mouse Wheel',
+            '• ACROBATIC DODGE-ROLL (Independent Direction & i-frames): Right-Click (RMB) or Spacebar',
+            '  (Desktop rolls directly toward cursor! Mobile: Fast Directional Flick on Right Screen or ROLL Pill)',
+            '• SWITCH ARROWS: Click HUD Pills  or  Q / 1-2-3 / Mouse Wheel',
             '  (1 White-Root [∞ Pierce], 2 Shock-Bolt [20E Chain Stun], 3 Vine-Barb [15E Root+Mark])',
-            '• DASH (i-frames & Perfect Dash +20E): Spacebar  or  Shift  or  Mobile DASH Pill',
+            '• USE WORLD OBJECTS: Click / Tap Shrines, Terminals, Chests, Levers (or E)',
             '• MENDING SPOOLS: Click Top-Left Spools (or R) — also Auto-Mends on lethal hits!',
-            '• SPARKY COMPANION: Automatically Stuns incoming threats & swoops to collect loot!',
-            '• PAUSE MENU: ESC  or  Click [ESC]'
+            '• SPARKY COMPANION: Automatically Stuns incoming threats & swoops to collect loot!'
         ].join('\n');
 
         const details = this.add.text(width / 2, height / 2 - 140, controlsText, {

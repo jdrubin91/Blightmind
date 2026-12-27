@@ -1,0 +1,27 @@
+{
+  "frameWidth": 64,
+  "frameHeight": 64,
+  "columns": 8,
+  "rows": 3,
+  "footBaselineY": 54,
+  "anims": {
+    "roll_east": {
+      "start": 0,
+      "end": 7,
+      "frameRate": 20,
+      "repeat": 0
+    },
+    "roll_south": {
+      "start": 8,
+      "end": 15,
+      "frameRate": 20,
+      "repeat": 0
+    },
+    "roll_north": {
+      "start": 16,
+      "end": 23,
+      "frameRate": 20,
+      "repeat": 0
+    }
+  }
+}

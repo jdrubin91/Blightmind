@@ -8,15 +8,15 @@
 
 ## Open Decisions (`[OPEN]`)
 
-### INBOX-007 [OPEN] — `V3-M1C` Fun Gate Re-Test (Wind-Flowing Scarf, Slingshot Drag-Bow, Click-to-Use & Auto-Sparky) & `V3-ART-01..06` Sign-Off
-- **Opened**: `2026-12-26` | **Owner**: `game-director` (`V3-M1` Hard Exit Gate)
-- **Context**: Built **`V3-M1C`** per your follow-up direction and verified live via V3 Blind Real-Input Chrome QA (**`PASS` `5/5/5/4/4/5`**, `6/6` Automatic Blocker rules PASS, `51/51` files / `361/361` tests, `qa_sheet.py` `66/66` PASS on `V3-ART-06`, **`0` P0/P1/P2 bugs**, `0` console/page/HTTP errors), live at **https://jdrubin91.github.io/Blightmind/**:
-  - **Deep Animation & Living Wind Scarf (`V3-ART-06`, `[AWAITING FEEDBACK]`)**: Dedicated 6-frame blinking/breathing Weaver Idle + collar-clean Run/Bow/Dash (zero frozen double-tail!) paired with a **14-node pixel-shaded Verlet cloth scarf (`ScarfCloth.ts`)** with forked swallowtail tips billowing in rolling courtyard **`WindField`** gusts alongside swaying grass, drifting leaves, and flickering lanterns. Proof card: `assets/style/proofs/v3_m1c/{v3_m1c_weaver_idle_collar_3x.png,v3_m1c_idle_preview.gif}`.
-  - **Drag-the-Screen Slingshot Bow (Main Controller)**: Click/touch & drag back anywhere on screen (desktop or right side of phone) to pull the bowstring with a live glowing dotted sightline + pull cord + full-body bow draw frames; release to shoot, or slide back inside the `16px` center deadzone to cancel cleanly!
-  - **Click/Tap-to-Use & Automatic Companion**: Simply **click/tap directly** on any world object (Lore Terminal, Heart-Stone Shrine, Relic Chest, Shortcut Lever — auto-walks over & uses!) or HUD Arrow Pill (`W-Root` / `Shock` / `Vine`) / Mending Spool. **Sparky automatically darts in to stun enemy telegraphs** (`5s` CD), **auto-loots** dropped Threads/health motes, and **Auto-Mend** saves you on a lethal hit if a Spool remains!
+### INBOX-007 [OPEN] — `V3-M1D` Fun Gate Re-Test (Wind-Scarf, Slingshot Drag-Bow, Independent Acrobatic Roll, Click-to-Use & Auto-Sparky) & `V3-ART-01..07` Sign-Off
+- **Opened**: `2026-12-27` | **Owner**: `game-director` (`V3-M1` Hard Exit Gate)
+- **Context**: Completed **`V3-M1D`** (Option 1 Independent-Direction Acrobatic Dodge-Roll + 24-frame `weaver_roll.png`) atop `V3-M1C` and verified live via V3 Blind Real-Input Chrome QA (**`PASS` `5/5/5/4/4/5`**, `6/6` Automatic Blocker rules PASS, `51/51` files / `364/364` tests, `qa_sheet.py` `24/24` PASS on `V3-ART-07`, **`0` P0/P1/P2 bugs**, `0` console/page/HTTP errors), live at **https://jdrubin91.github.io/Blightmind/**:
+  - **24-Frame Acrobatic Dodge-Roll (`V3-ART-07`, `[AWAITING FEEDBACK]`)**: Dedicated 8-frame × 3-direction (`E/W`, `S`, `N`) somersault roll (`weaver_roll.png`) with parabolic airborne vault, luminous cream-teal motion arcs, superhero braking skid, 4 fading afterimages, launch/skid dust, and dramatic `ScarfCloth` corkscrew whip (`assets/style/proofs/v3_m1d/{v3_m1d_roll_contact_3x.png,v3_m1d_roll_preview.gif}`).
+  - **Option 1 Independent-Direction Roll**: Desktop **`RMB` or `Space`** rolls 360° toward your mouse cursor completely independent of `WASD` movement (and roll-cancels cleanly out of a Slingshot Bow draw with zero stray arrows!); Mobile **`< 170ms` fast directional flick anywhere on the right half of the screen** rolls independently of your left move stick (while slower drags still shoot the Slingshot Bow, plus a clean bottom-right `ROLL` fallback button).
+  - **Full `V3-M1` Core**: 14-node shaded wind-flowing crimson scarf, 6-frame blinking idle, 8-frame run, full-body Slingshot Drag-Bow, Click/Tap-to-Use world & HUD pills, Automatic Sparky Stun/Loot, and Auto-Mend.
 - **Decision Needed** *(Hard Gate: `V3-M2` stays locked until you approve)*:
-  - **Option A (Approve `V3-M1C` + `V3-ART-01..06` & Unlock `V3-M2`)**: Flowing wind scarf, drag-to-shoot bow, click-to-use, and automatic Sparky hit the high-quality indie bar — unlock `V3-M2` (Hollow Haven Hub, 2-min Playable Cold Open, NPCs, Workbench, Relic Altar, Quest Journal, Bestiary, 3-Slot Save Select) for Monday autopilot.
-  - **Option B (Tune Further Before `V3-M2`)**: Share any further animation or control notes and we'll refine first.
+  - **Option A (Approve `V3-M1D` + `V3-ART-01..07` & Unlock `V3-M2`)**: Core movement, animations, wind scarf, Slingshot Bow, and independent dodge-roll feel awesome — unlock `V3-M2` (Hollow Haven Hub, 2-min Playable Cold Open, NPCs, Workbench, Relic Altar, Quest Journal, Bestiary, 3-Slot Save Select) for Monday autopilot.
+  - **Option B (Tune Further Before `V3-M2`)**: Share any further animation or feel notes and we'll refine first.
 
 ---
 

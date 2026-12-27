@@ -496,6 +496,13 @@ function buildAssetManifest(): AssetEntry[] {
             path: 'assets/sprites/v3/enemy_dissolve.png',
             frameWidth: 64,
             frameHeight: 64
+        },
+        {
+            key: 'v3_weaver_roll',
+            type: 'spritesheet',
+            path: 'assets/sprites/v3/weaver_roll.png',
+            frameWidth: 64,
+            frameHeight: 64
         }
     ];
 

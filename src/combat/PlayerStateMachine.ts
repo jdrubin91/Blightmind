@@ -24,6 +24,9 @@ export interface PlayerStepInput {
     moveY: number;
     aimX: number;
     aimY: number;
+    /** Explicit independent 360° roll vector (cursor vector on Desktop, flick vector on Mobile). */
+    rollDirX?: number;
+    rollDirY?: number;
     bowHeld: boolean;
     bowReleased: boolean;
     bowCancelled?: boolean;
@@ -117,6 +120,21 @@ export function stepSmoothVelocity(
         vx: curVx + diffX * ratio,
         vy: curVy + diffY * ratio
     };
+}
+
+/**
+ * Smooth 8-frame acrobatic somersault momentum curve:
+ * - f0 (0.00..0.125): 0.75x launch coil
+ * - f1..f4 (0.125..0.625): 1.18x peak airborne tumble
+ * - f5..f6 (0.625..0.875): 0.72x braking skid
+ * - f7 (0.875..1.00): 0.55x seamless exit blend into active WASD/stick vector
+ */
+export function getRollSpeedMultiplier(progress01: number): number {
+    const p = Math.max(0, Math.min(1, progress01));
+    if (p < 0.125) return 0.75;
+    if (p < 0.625) return 1.18;
+    if (p < 0.875) return 0.72;
+    return 0.55;
 }
 
 export function getArrowEnergyCost(arrowType: ArrowType): number {
@@ -313,11 +331,25 @@ export class PlayerStateMachine {
         return this.spoolCharges > 0 && this.hp < this.maxHp;
     }
 
-    private startDash(moveX: number, moveY: number, aimX: number, aimY: number, nowMs: number): void {
-        const moveLen = Math.hypot(moveX, moveY);
-        const dir = moveLen > 0.1
-            ? this.normalizeDir(moveX, moveY, this.facingX, this.facingY)
-            : this.normalizeDir(aimX, aimY, this.facingX, this.facingY);
+    private startDash(
+        moveX: number,
+        moveY: number,
+        aimX: number,
+        aimY: number,
+        nowMs: number,
+        rollDirX?: number,
+        rollDirY?: number
+    ): void {
+        const hasExplicitRoll =
+            typeof rollDirX === 'number' &&
+            typeof rollDirY === 'number' &&
+            Math.hypot(rollDirX, rollDirY) > 0.1;
+
+        const dir = hasExplicitRoll
+            ? this.normalizeDir(rollDirX!, rollDirY!, this.facingX, this.facingY)
+            : Math.hypot(moveX, moveY) > 0.1
+                ? this.normalizeDir(moveX, moveY, this.facingX, this.facingY)
+                : this.normalizeDir(aimX, aimY, this.facingX, this.facingY);
 
         this.state = 'dash';
         this.stateElapsedMs = 0;
@@ -326,8 +358,9 @@ export class PlayerStateMachine {
         this.actionDirY = dir.y;
         this.facingX = dir.x;
         this.facingY = dir.y;
-        this.velX = dir.x * GameConfig.v3.player.dashSpeed;
-        this.velY = dir.y * GameConfig.v3.player.dashSpeed;
+        const launchSpd = GameConfig.v3.player.dashSpeed * getRollSpeedMultiplier(0);
+        this.velX = dir.x * launchSpd;
+        this.velY = dir.y * launchSpd;
         this.dashCharges = Math.max(0, this.dashCharges - 1);
         this.dashCooldownUntilMs = nowMs + GameConfig.v3.player.dashCooldownMs;
         this.dashIframesUntilMs = nowMs + GameConfig.v3.player.dashIframesMs;
@@ -500,21 +533,40 @@ export class PlayerStateMachine {
             }
         }
 
-        // ─── Dash (180ms burst, smooth tail-off on final 25% skid) ────────
+        // ─── Acrobatic Roll (260ms, 8-frame curved momentum + seamless liquid exit blend into WASD/stick!) ───
         if (this.state === 'dash') {
             const dur = GameConfig.v3.player.dashDurationMs;
             if (this.stateElapsedMs >= dur) {
-                // Blend dash exit smoothly into walk speed so running out of dash feels silky!
-                const exitSpd = moveLen > 0.05 ? GameConfig.v3.player.moveSpeed : GameConfig.v3.player.moveSpeed * 0.4;
-                this.velX = this.actionDirX * exitSpd;
-                this.velY = this.actionDirY * exitSpd;
-                this.state = moveLen > 0.05 ? 'move' : 'idle';
+                // Liquid transition directly into current WASD/stick vector (no stop hitch!)
+                if (moveLen > 0.05) {
+                    this.facingX = normMoveX;
+                    this.facingY = normMoveY;
+                    this.velX = normMoveX * GameConfig.v3.player.moveSpeed;
+                    this.velY = normMoveY * GameConfig.v3.player.moveSpeed;
+                    this.state = 'move';
+                } else {
+                    this.velX = this.actionDirX * GameConfig.v3.player.moveSpeed * 0.35;
+                    this.velY = this.actionDirY * GameConfig.v3.player.moveSpeed * 0.35;
+                    this.state = 'idle';
+                }
                 this.stateElapsedMs = 0;
             } else {
                 const progress = Math.min(1, this.stateElapsedMs / dur);
-                const tailMul = progress > 0.78 ? 0.55 : 1.0;
-                this.velX = this.actionDirX * GameConfig.v3.player.dashSpeed * tailMul;
-                this.velY = this.actionDirY * GameConfig.v3.player.dashSpeed * tailMul;
+                const rollSpd = GameConfig.v3.player.dashSpeed * getRollSpeedMultiplier(progress);
+                let vx = this.actionDirX * rollSpd;
+                let vy = this.actionDirY * rollSpd;
+
+                // Frame 7 (final 12.5%): smoothly steer out of roll vector into active WASD/stick direction!
+                if (progress >= 0.875 && moveLen > 0.05) {
+                    const exitT = Math.min(1, (progress - 0.875) / 0.125);
+                    const targetVx = normMoveX * GameConfig.v3.player.moveSpeed;
+                    const targetVy = normMoveY * GameConfig.v3.player.moveSpeed;
+                    vx = vx + (targetVx - vx) * exitT;
+                    vy = vy + (targetVy - vy) * exitT;
+                }
+
+                this.velX = vx;
+                this.velY = vy;
                 output.dashProgress01 = progress;
                 return this.finalizeOutput(output);
             }
@@ -523,7 +575,7 @@ export class PlayerStateMachine {
         // ─── Bow Charge (Primary Slingshot / Right-Hand Action) ───────────
         if (this.state === 'bow_charge') {
             if (this.canDash(nowMs) && this.buffer.consume('dash', nowMs)) {
-                this.startDash(input.moveX, input.moveY, input.aimX, input.aimY, nowMs);
+                this.startDash(input.moveX, input.moveY, input.aimX, input.aimY, nowMs, input.rollDirX, input.rollDirY);
                 output.startedDash = true;
                 output.dashProgress01 = 0;
                 return this.finalizeOutput(output);
@@ -567,7 +619,7 @@ export class PlayerStateMachine {
         // ─── Bow Release Recoil (180ms crisp 2-stage follow-through, dash-cancelable) ───
         if (this.state === 'bow_release') {
             if (this.canDash(nowMs) && this.buffer.consume('dash', nowMs)) {
-                this.startDash(input.moveX, input.moveY, input.aimX, input.aimY, nowMs);
+                this.startDash(input.moveX, input.moveY, input.aimX, input.aimY, nowMs, input.rollDirX, input.rollDirY);
                 output.startedDash = true;
                 output.dashProgress01 = 0;
                 return this.finalizeOutput(output);
@@ -603,7 +655,7 @@ export class PlayerStateMachine {
         // ─── Mending Spool Heal Weave (dash-cancelable) ───────────────────
         if (this.state === 'heal_spool') {
             if (this.canDash(nowMs) && this.buffer.consume('dash', nowMs)) {
-                this.startDash(input.moveX, input.moveY, input.aimX, input.aimY, nowMs);
+                this.startDash(input.moveX, input.moveY, input.aimX, input.aimY, nowMs, input.rollDirX, input.rollDirY);
                 output.startedDash = true;
                 output.dashProgress01 = 0;
                 return this.finalizeOutput(output);
@@ -627,7 +679,7 @@ export class PlayerStateMachine {
 
         // ─── Neutral State (idle / move) ──────────────────────────────────
         if (this.canDash(nowMs) && this.buffer.consume('dash', nowMs)) {
-            this.startDash(input.moveX, input.moveY, input.aimX, input.aimY, nowMs);
+            this.startDash(input.moveX, input.moveY, input.aimX, input.aimY, nowMs, input.rollDirX, input.rollDirY);
             output.startedDash = true;
             output.dashProgress01 = 0;
             return this.finalizeOutput(output);

@@ -332,7 +332,7 @@ export class PlayScene extends Phaser.Scene {
         this.hudRequestedHeal = false;
         this.hudRequestedDash = false;
 
-        // 2. Step Player FSM & Slingshot Bow-First Combat
+        // 2. Step Player FSM & Slingshot Bow-First Combat + Independent Dodge-Roll
         const stepOut = this.player.stepPlayer({
             moveX,
             moveY,
@@ -345,6 +345,8 @@ export class PlayScene extends Phaser.Scene {
             cycleArrowDelta: input.cycleArrowDelta,
             selectArrowIndex,
             dashPressed,
+            rollDirX: input.rollDir?.x,
+            rollDirY: input.rollDir?.y,
             healPressed,
             sparkyPressed: false,
             deltaMs: clampedDelta,
@@ -840,7 +842,7 @@ export class PlayScene extends Phaser.Scene {
             this.spawnFloatingNumber(
                 this.player.x,
                 this.player.y - 34,
-                `PERFECT! +${GameConfig.v3.player.perfectDashEnergyBonus}E`,
+                `PERFECT ROLL! +${GameConfig.v3.player.perfectDashEnergyBonus}E`,
                 '#9ef0e6'
             );
             this.syncHudImmediate();

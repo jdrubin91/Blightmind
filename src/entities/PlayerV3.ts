@@ -50,6 +50,7 @@ export class PlayerV3 extends Phaser.Physics.Arcade.Sprite {
     private footstepAccumMs = 0;
     private lastRunFootstepFrame = -1;
     private wasDashing = false;
+    private rollSkidEmitted = false;
     private dashGhostAccumMs = 0;
     private dashGhostIndex = 0;
     private wasFullDraw = false;
@@ -173,12 +174,13 @@ export class PlayerV3 extends Phaser.Physics.Arcade.Sprite {
             }
         }
 
-        // Dash launch squash-and-stretch (1.18, 0.84) + 4 ghost afterimages + crimson ember flecks
+        // Acrobatic Dodge-Roll launch coil squash-and-stretch + 4 ghost afterimages + launch dust
         if (out.startedDash) {
+            this.rollSkidEmitted = false;
             this.dashGhostAccumMs = 0;
             this.dashGhostIndex = 0;
             this.scene.tweens?.killTweensOf?.(this);
-            this.setScale(1.18, 0.84);
+            this.setScale(1.16, 0.86);
             this.scene.tweens?.add?.({
                 targets: this,
                 scaleX: 1,
@@ -211,8 +213,25 @@ export class PlayerV3 extends Phaser.Physics.Arcade.Sprite {
                 this.dashGhostAccumMs -= GameConfig.v3.player.dashGhostIntervalMs;
                 this.spawnDashAfterimage();
             }
+            // Landing skid dust burst & soft skid audio on roll frame 6 (progress >= 0.75)
+            if (!this.rollSkidEmitted && out.dashProgress01 >= 0.75) {
+                this.rollSkidEmitted = true;
+                spawnBurstParticles(this.scene, this.x, this.y + 4, 'particle_dust', 4, {
+                    minSpeed: 20,
+                    maxSpeed: 58,
+                    lifespanMs: 210,
+                    startScale: 0.82,
+                    tint: 0xc9bfb0,
+                    depth: Math.round(this.y + 2)
+                });
+                AudioSystem.playFromScene(this.scene, 'sfx_plate', {
+                    volume: 0.24,
+                    rate: 0.72,
+                    cooldownMs: 120
+                });
+            }
         } else if (this.wasDashing) {
-            // Crisp dash land squash-and-stretch (0.90, 1.12) + skid dust!
+            // Crisp acrobatic roll landing settle squash-and-stretch (0.90, 1.12)
             this.scene.tweens?.killTweensOf?.(this);
             this.setScale(0.9, 1.12);
             this.scene.tweens?.add?.({
@@ -221,14 +240,6 @@ export class PlayerV3 extends Phaser.Physics.Arcade.Sprite {
                 scaleY: 1,
                 duration: 110,
                 ease: 'Back.easeOut'
-            });
-            spawnBurstParticles(this.scene, this.x, this.y + 4, 'particle_dust', 3, {
-                minSpeed: 18,
-                maxSpeed: 52,
-                lifespanMs: 200,
-                startScale: 0.78,
-                tint: 0xc9bfb0,
-                depth: Math.round(this.y + 2)
             });
         }
         this.wasDashing = out.state === 'dash';
@@ -363,6 +374,7 @@ export class PlayerV3 extends Phaser.Physics.Arcade.Sprite {
         const hasV3Idle = hasValidV3Texture(this.scene, V3_ASSET_KEYS.WEAVER_IDLE) && this.scene.anims?.exists?.('v3_weaver_idle_south');
         const hasV3Run = hasValidV3Texture(this.scene, V3_ASSET_KEYS.WEAVER_RUN) && this.scene.anims?.exists?.('v3_weaver_run_south');
         const hasV3Bow = hasValidV3Texture(this.scene, V3_ASSET_KEYS.WEAVER_BOW);
+        const hasV3Roll = hasValidV3Texture(this.scene, V3_ASSET_KEYS.WEAVER_ROLL);
         const hasV3Dash = hasValidV3Texture(this.scene, V3_ASSET_KEYS.WEAVER_DASH);
         let usingFullBodyBow = false;
 
@@ -374,7 +386,24 @@ export class PlayerV3 extends Phaser.Physics.Arcade.Sprite {
                 this.play(key, true);
             }
         } else if (out.state === 'dash') {
-            if (hasV3Dash) {
+            if (hasV3Roll) {
+                // Dedicated 8-frame directional acrobatic somersault (Row 0 E/W, Row 1 S, Row 2 N)
+                this.anims?.stop();
+                this.currentAnimKey = 'v3_weaver_roll';
+                const absX = Math.abs(out.facingX);
+                const absY = Math.abs(out.facingY);
+                let row = 1; // South
+                let flipX = false;
+                if (absX >= absY * 0.85) {
+                    row = 0; // East / mirrored West
+                    flipX = out.facingX < 0;
+                } else if (out.facingY < 0) {
+                    row = 2; // North
+                }
+                const col = Math.min(7, Math.floor(out.dashProgress01 * 8));
+                this.setTexture(V3_ASSET_KEYS.WEAVER_ROLL, row * 8 + col);
+                this.setFlipX(flipX);
+            } else if (hasV3Dash) {
                 this.anims?.stop();
                 this.currentAnimKey = 'v3_weaver_dash';
                 const p = out.dashProgress01;
@@ -589,16 +618,18 @@ export class PlayerV3 extends Phaser.Physics.Arcade.Sprite {
         }
 
         const strideBob = out.state === 'move' ? Math.sin(timeMs * 0.018) * 1.4 : 0;
+        const rollTumbleDipY = out.state === 'dash' ? Math.sin(out.dashProgress01 * Math.PI) * 4.2 : 0;
 
         this.scarf.step({
             anchorX: this.x + collarOffX,
-            anchorY: this.y + collarOffY + strideBob,
+            anchorY: this.y + collarOffY + strideBob + rollTumbleDipY,
             playerVx: out.velocityX,
             playerVy: out.velocityY,
             facingX: out.facingX,
             facingY: out.facingY,
             bowCharge01: out.bowCharge01,
             isDashing: out.state === 'dash',
+            rollProgress01: out.state === 'dash' ? out.dashProgress01 : 0,
             timeMs,
             deltaMs
         });

@@ -24,6 +24,8 @@ export interface V3InputFrame {
     bowCancelled: boolean;
     bowPull01: number;
     dragState: SlingshotDragState;
+    /** Explicit independent roll vector (toward cursor on desktop, or flick direction on mobile; null = fallback to move/facing) */
+    rollDir: { x: number; y: number } | null;
     /** Emitted when the player short-clicks/taps the world (< 16px drag) to Use/Interact! */
     worldClickScreenPos: { x: number; y: number } | null;
     /** Current desktop hover pointer screen coords for interactable hover highlighting */
@@ -36,7 +38,7 @@ export interface V3InputFrame {
     pausePressed: boolean;
 }
 
-export type V3TouchButtonId = 'dash';
+export type V3TouchButtonId = 'roll';
 
 export interface V3TouchButtonBounds {
     id: V3TouchButtonId;
@@ -56,6 +58,49 @@ export interface V3TouchOverlaySnapshot {
     buttons: V3TouchButtonBounds[];
 }
 
+export type RightDragGestureClassification =
+    | { kind: 'roll_flick'; dirX: number; dirY: number }
+    | { kind: 'bow_release' }
+    | { kind: 'tap' }
+    | { kind: 'cancel' };
+
+/**
+ * Pure gesture classifier for Mobile right-screen pointer release:
+ * - Fast directional flick (<= 170ms AND >= 26px) -> Independent-direction Dodge-Roll along flick vector!
+ * - Held longer (> 170ms) and outside 16px deadzone -> Slingshot Bow release!
+ * - Short tap (< 16px max travel) -> Tap-to-Use world interactable!
+ * - Dragged out and returned inside 16px deadzone -> Clean cancel!
+ */
+export function classifyRightDragGesture(
+    elapsedMs: number,
+    maxDragDistPx: number,
+    finalDx: number,
+    finalDy: number,
+    isOutsideDeadzone: boolean
+): RightDragGestureClassification {
+    const finalDist = Math.hypot(finalDx, finalDy);
+    if (
+        elapsedMs <= GameConfig.v3.player.rollFlickMaxMs &&
+        finalDist >= GameConfig.v3.player.rollFlickMinDistPx
+    ) {
+        return {
+            kind: 'roll_flick',
+            dirX: finalDx / finalDist,
+            dirY: finalDy / finalDist
+        };
+    }
+
+    if (isOutsideDeadzone) {
+        return { kind: 'bow_release' };
+    }
+
+    if (maxDragDistPx < GameConfig.v3.bow.dragDeadzonePx) {
+        return { kind: 'tap' };
+    }
+
+    return { kind: 'cancel' };
+}
+
 export function getV3RightArcButtons(
     width: number,
     height: number,
@@ -64,21 +109,24 @@ export function getV3RightArcButtons(
     const r = compactPortrait ? 46 : 34;
     const margin = compactPortrait ? 92 : 76;
     return [
-        { id: 'dash', label: 'DASH', x: width - margin, y: height - margin, radius: r }
+        { id: 'roll', label: 'ROLL', x: width - margin, y: height - margin, radius: r }
     ];
 }
 
 export const V3_HUD_CLICK_REGISTRY_KEY = 'v3LastHudPointerDownMs';
 
 /**
- * V3InputController — Drag-the-Screen Slingshot Bow + Click-to-Use + Floating Mobile Controls
+ * V3InputController — Option 1 Independent-Direction Roll + Drag-the-Screen Slingshot Bow + Click-to-Use
  *
- * - Press & Drag on screen (>= 16px): Pulls bowstring back & aims forward (Slingshot Bow!)
- *   Sliding back inside 16px deadzone cleanly cancels without firing.
- * - Short Click/Tap (< 16px drag): Emits `worldClickScreenPos` for direct Click-to-Use on world objects!
- * - Mobile (`?touch=1`): Left side = floating virtual move stick; Right side = drag anywhere to shoot bow;
- *   1 clean bottom-right `DASH` pill (Arrow switching & Spools are direct taps on HUD pills!).
- * - Keyboard `F` & Gamepad `RT` remain fully supported alongside screen-drag.
+ * - Desktop:
+ *   - RMB or Space/Shift -> 360° Independent Acrobatic Dodge-Roll directly toward mouse cursor (cancels active bow draw!).
+ *   - LMB Press & Drag (>= 16px) -> Pulls Slingshot Bow back & aims forward (slide back inside 16px to cancel).
+ *   - LMB Short Click (< 16px) -> Click-to-Use world objects!
+ *   - 1-3 / Q / Mouse Wheel / HUD Pills -> Switch Arrow Type (White-Root, Shock-Bolt, Vine-Barb).
+ * - Mobile (`?touch=1`):
+ *   - Left 42%: Floating virtual Move Stick (independent!).
+ *   - Right 58%: Fast directional flick (<= 170ms & >= 26px) = Independent-direction Roll!
+ *     Hold & drag = Slingshot Bow! Short tap = Tap-to-Use! Plus fallback bottom-right `ROLL` pill.
  */
 export class V3InputController {
     private readonly scene: Phaser.Scene;
@@ -87,11 +135,14 @@ export class V3InputController {
 
     private lastAimX = 1;
     private lastAimY = 0;
+    private hasDesktopMouseMoved = false;
 
     // Keyboard & mouse sub-frame latches
     private queuedCycleArrow: -1 | 0 | 1 = 0;
     private queuedSelectArrow: 0 | 1 | 2 | null = null;
     private queuedDash = false;
+    private queuedRollDir: { x: number; y: number } | null = null;
+    private queuedRollUseCursor = false;
     private queuedHeal = false;
     private queuedInteract = false;
     private queuedPause = false;
@@ -100,10 +151,11 @@ export class V3InputController {
     private queuedDragCancel = false;
 
     private wasNonDragBowHeld = false;
-    private wasMouseRightDown = false;
 
-    // Slingshot Drag State (Desktop LMB & Mobile Right-Side Drag)
+    // Slingshot Drag / Mobile Flick State
     private dragPointerId: number | null = null;
+    private dragIsTouch = false;
+    private dragDownTimeMs = 0;
     private dragOrigin = { x: 0, y: 0 };
     private dragCurrent = { x: 0, y: 0 };
     private dragMaxDist = 0;
@@ -120,12 +172,12 @@ export class V3InputController {
         pause: false
     };
 
-    // Touch move stick & single DASH pill
+    // Touch move stick & single ROLL fallback pill
     private touchEnabled = false;
     private leftPointerId: number | null = null;
     private moveOrigin = { x: 0, y: 0 };
     private moveCurrent = { x: 0, y: 0 };
-    private dashButtonActive = false;
+    private rollButtonActive = false;
 
     private keyHandlers: Array<{ event: string; fn: (ev?: KeyboardEvent) => void }> = [];
     private pointerDownHandler?: (pointer: Phaser.Input.Pointer) => void;
@@ -163,13 +215,9 @@ export class V3InputController {
     private isPointInHudStrip(x: number, y: number): boolean {
         const w = this.getViewportWidth();
         const h = this.getViewportHeight();
-        // Top-left vitals & Spool pills (y <= 82, x <= 260)
         if (y <= 84 && x <= 270) return true;
-        // Top-right Threads & ESC button
         if (y <= 76 && x >= w - 180) return true;
-        // Bottom-left desktop arrow switcher pills
-        if (!this.touchEnabled && y >= h - 62 && x <= 560) return true;
-        // Bottom-center mobile arrow pills
+        if (!this.touchEnabled && y >= h - 62 && x <= 580) return true;
         if (this.touchEnabled && y >= h - 78 && x >= w * 0.25 && x <= w * 0.75) return true;
         return false;
     }
@@ -178,6 +226,16 @@ export class V3InputController {
         const lastHudMs = this.scene?.registry?.get?.(V3_HUD_CLICK_REGISTRY_KEY);
         if (typeof lastHudMs !== 'number') return false;
         return Date.now() - lastHudMs < 90;
+    }
+
+    private cancelActiveDragForRoll(): void {
+        if (this.dragPointerId !== null) {
+            this.dragPointerId = null;
+            this.dragOutsideDeadzone = false;
+            this.dragLastPull01 = 0;
+            this.queuedDragRelease = null;
+            this.queuedDragCancel = true;
+        }
     }
 
     private setupKeyboard(): void {
@@ -212,12 +270,18 @@ export class V3InputController {
                 kb.on(event, fn);
             };
 
+            const triggerKeyRoll = () => {
+                this.cancelActiveDragForRoll();
+                this.queuedDash = true;
+                this.queuedRollUseCursor = this.hasDesktopMouseMoved && !this.touchEnabled;
+            };
+
             latch('keydown-Q', () => { this.queuedCycleArrow = 1; });
             latch('keydown-ONE', () => { this.queuedSelectArrow = 0; });
             latch('keydown-TWO', () => { this.queuedSelectArrow = 1; });
             latch('keydown-THREE', () => { this.queuedSelectArrow = 2; });
-            latch('keydown-SPACE', () => { this.queuedDash = true; });
-            latch('keydown-SHIFT', () => { this.queuedDash = true; });
+            latch('keydown-SPACE', triggerKeyRoll);
+            latch('keydown-SHIFT', triggerKeyRoll);
             latch('keydown-R', () => { this.queuedHeal = true; });
             latch('keydown-E', () => { this.queuedInteract = true; });
             latch('keydown-ESC', () => { this.queuedPause = true; });
@@ -246,10 +310,15 @@ export class V3InputController {
             if (isTouch && !this.touchEnabled) {
                 this.touchEnabled = true;
             }
+            if (!isTouch) {
+                this.hasDesktopMouseMoved = true;
+            }
 
-            // Desktop RMB click -> Cycle Arrow Type
+            // Desktop RMB -> Dedicated 360° Independent Dodge-Roll toward cursor (cancels active bow draw!)
             if (!isTouch && (pointer.rightButtonDown?.() || pointer.button === 2)) {
-                this.queuedCycleArrow = 1;
+                this.cancelActiveDragForRoll();
+                this.queuedDash = true;
+                this.queuedRollUseCursor = true;
                 return;
             }
 
@@ -257,11 +326,13 @@ export class V3InputController {
             const h = this.getViewportHeight();
 
             if (this.touchEnabled) {
-                // 1. Check bottom-right floating DASH pill
-                const dashBtn = getV3RightArcButtons(w, h, this.isCompactPortrait())[0];
-                if (dashBtn && Math.hypot(pointer.x - dashBtn.x, pointer.y - dashBtn.y) <= dashBtn.radius + 10) {
-                    this.dashButtonActive = true;
+                // 1. Check bottom-right floating ROLL fallback pill
+                const rollBtn = getV3RightArcButtons(w, h, this.isCompactPortrait())[0];
+                if (rollBtn && Math.hypot(pointer.x - rollBtn.x, pointer.y - rollBtn.y) <= rollBtn.radius + 10) {
+                    this.rollButtonActive = true;
+                    this.cancelActiveDragForRoll();
                     this.queuedDash = true;
+                    this.queuedRollUseCursor = false;
                     return;
                 }
 
@@ -273,20 +344,24 @@ export class V3InputController {
                     return;
                 }
 
-                // 3. Right 58% of screen -> Drag-the-Screen Slingshot Bow OR Tap-to-Use!
+                // 3. Right 58% of screen -> Fast Flick (<=170ms) = Directional Roll | Hold Drag = Slingshot Bow | Tap = Use!
                 if (this.dragPointerId === null) {
-                    this.beginDragPointer(pointer.id, pointer.x, pointer.y);
+                    this.beginDragPointer(pointer.id, pointer.x, pointer.y, true);
                 }
                 return;
             }
 
             // Desktop LMB -> Drag-the-Screen Slingshot Bow OR Short Click-to-Use!
             if ((pointer.leftButtonDown?.() || pointer.button === 0) && this.dragPointerId === null) {
-                this.beginDragPointer(pointer.id, pointer.x, pointer.y);
+                this.beginDragPointer(pointer.id, pointer.x, pointer.y, false);
             }
         };
 
         this.pointerMoveHandler = (pointer: Phaser.Input.Pointer) => {
+            const isTouch = Boolean((pointer as any).wasTouch || (pointer as any).pointerType === 'touch');
+            if (!isTouch) {
+                this.hasDesktopMouseMoved = true;
+            }
             if (this.leftPointerId !== null && pointer.id === this.leftPointerId) {
                 this.moveCurrent = { x: pointer.x, y: pointer.y };
             }
@@ -299,7 +374,7 @@ export class V3InputController {
             if (this.leftPointerId !== null && pointer.id === this.leftPointerId) {
                 this.leftPointerId = null;
             }
-            this.dashButtonActive = false;
+            this.rollButtonActive = false;
 
             if (this.dragPointerId !== null && pointer.id === this.dragPointerId) {
                 this.endDragPointer(pointer.x, pointer.y);
@@ -319,8 +394,14 @@ export class V3InputController {
         input.on('wheel', this.wheelHandler);
     }
 
-    private beginDragPointer(id: number, x: number, y: number): void {
+    private nowMs(): number {
+        return this.scene?.time?.now ?? Date.now();
+    }
+
+    private beginDragPointer(id: number, x: number, y: number, isTouch: boolean): void {
         this.dragPointerId = id;
+        this.dragIsTouch = isTouch;
+        this.dragDownTimeMs = this.nowMs();
         this.dragOrigin = { x, y };
         this.dragCurrent = { x, y };
         this.dragMaxDist = 0;
@@ -330,7 +411,6 @@ export class V3InputController {
 
     private updateDragPointer(x: number, y: number): void {
         this.dragCurrent = { x, y };
-        // Slingshot vector: pull BACK from origin -> aim FORWARD!
         const pullX = this.dragOrigin.x - x;
         const pullY = this.dragOrigin.y - y;
         const dist = Math.hypot(pullX, pullY);
@@ -345,7 +425,6 @@ export class V3InputController {
             this.dragLastPull01 = Math.max(0, Math.min(1, (dist - deadzone) / Math.max(1, fullPull - deadzone)));
         } else {
             if (this.dragOutsideDeadzone) {
-                // Slid back inside deadzone -> cleanly cancel draw!
                 this.queuedDragCancel = true;
             }
             this.dragOutsideDeadzone = false;
@@ -355,20 +434,49 @@ export class V3InputController {
 
     private endDragPointer(x: number, y: number): void {
         this.updateDragPointer(x, y);
-        const deadzone = GameConfig.v3.bow.dragDeadzonePx;
+        const elapsedMs = Math.max(0, this.nowMs() - this.dragDownTimeMs);
+        const swipeDx = x - this.dragOrigin.x;
+        const swipeDy = y - this.dragOrigin.y;
 
-        if (this.dragOutsideDeadzone) {
-            this.queuedDragRelease = {
-                aimX: this.dragLastAim.x,
-                aimY: this.dragLastAim.y,
-                pull01: this.dragLastPull01
-            };
-        } else if (this.dragMaxDist < deadzone) {
-            // Crisp short click/tap -> Click-to-Use world interactable!
-            this.queuedWorldClick = { x, y };
+        if (this.dragIsTouch) {
+            // Mobile right-side: fast flick (<= 170ms & >= 26px) triggers independent-direction Roll instead of firing bow!
+            const gesture = classifyRightDragGesture(
+                elapsedMs,
+                this.dragMaxDist,
+                swipeDx,
+                swipeDy,
+                this.dragOutsideDeadzone
+            );
+
+            if (gesture.kind === 'roll_flick') {
+                this.queuedDragCancel = true;
+                this.queuedDash = true;
+                this.queuedRollDir = { x: gesture.dirX, y: gesture.dirY };
+                this.queuedRollUseCursor = false;
+            } else if (gesture.kind === 'bow_release') {
+                this.queuedDragRelease = {
+                    aimX: this.dragLastAim.x,
+                    aimY: this.dragLastAim.y,
+                    pull01: this.dragLastPull01
+                };
+            } else if (gesture.kind === 'tap') {
+                this.queuedWorldClick = { x, y };
+            } else {
+                this.queuedDragCancel = true;
+            }
         } else {
-            // Dragged out and returned to deadzone -> cancel draw cleanly without firing!
-            this.queuedDragCancel = true;
+            // Desktop LMB: Slingshot Bow release or short Click-to-Use
+            if (this.dragOutsideDeadzone) {
+                this.queuedDragRelease = {
+                    aimX: this.dragLastAim.x,
+                    aimY: this.dragLastAim.y,
+                    pull01: this.dragLastPull01
+                };
+            } else if (this.dragMaxDist < GameConfig.v3.bow.dragDeadzonePx) {
+                this.queuedWorldClick = { x, y };
+            } else {
+                this.queuedDragCancel = true;
+            }
         }
 
         this.dragPointerId = null;
@@ -386,6 +494,8 @@ export class V3InputController {
         let cycleArrowDelta: -1 | 0 | 1 = this.queuedCycleArrow;
         const selectArrowIndex: 0 | 1 | 2 | null = this.queuedSelectArrow;
         let dashPressed = this.queuedDash;
+        let rollDir = this.queuedRollDir;
+        const rollUseCursor = this.queuedRollUseCursor;
         let healPressed = this.queuedHeal;
         let interactPressed = this.queuedInteract;
         let pausePressed = this.queuedPause;
@@ -396,6 +506,8 @@ export class V3InputController {
         this.queuedCycleArrow = 0;
         this.queuedSelectArrow = null;
         this.queuedDash = false;
+        this.queuedRollDir = null;
+        this.queuedRollUseCursor = false;
         this.queuedHeal = false;
         this.queuedInteract = false;
         this.queuedPause = false;
@@ -422,20 +534,14 @@ export class V3InputController {
 
         const keyBowHeld = Boolean(this.keys?.bow?.isDown);
 
-        // 2. Desktop hover position & cursor aim (when using keyboard F bow)
+        // 2. Desktop hover position & cursor vector (for independent 360° cursor roll & F aim)
         let hoverScreenPos: { x: number; y: number } | null = null;
+        let cursorDir: { x: number; y: number } | null = null;
         const ptr = this.scene?.input?.activePointer;
         const ptrIsTouch = Boolean((ptr as any)?.wasTouch || (ptr as any)?.pointerType === 'touch');
 
         if (ptr && !ptrIsTouch && !this.touchEnabled) {
             hoverScreenPos = { x: ptr.x, y: ptr.y };
-            const rightDownNow = Boolean(ptr.rightButtonDown?.());
-            if (rightDownNow && !this.wasMouseRightDown && cycleArrowDelta === 0) {
-                cycleArrowDelta = 1;
-            }
-            this.wasMouseRightDown = rightDownNow;
-
-            // Cursor aiming when using F key (overridden whenever Slingshot Drag is active!)
             const cam = this.scene?.cameras?.main;
             if (cam && typeof cam.getWorldPoint === 'function') {
                 const wp = cam.getWorldPoint(ptr.x, ptr.y);
@@ -443,11 +549,17 @@ export class V3InputController {
                 const dy = wp.y - playerWorldPos.y;
                 const len = Math.hypot(dx, dy);
                 if (len > 4) {
-                    aimX = dx / len;
-                    aimY = dy / len;
+                    cursorDir = { x: dx / len, y: dy / len };
+                    aimX = cursorDir.x;
+                    aimY = cursorDir.y;
                     hasAimInput = true;
                 }
             }
+        }
+
+        // Resolve independent cursor roll vector for Desktop RMB / Space!
+        if (dashPressed && !rollDir && rollUseCursor && cursorDir) {
+            rollDir = cursorDir;
         }
 
         // 3. Gamepad polling with rising-edge latches
@@ -466,15 +578,20 @@ export class V3InputController {
                 hasAimInput = true;
             }
 
-            const pCycle = Boolean(pad.buttons[3]?.pressed || pad.buttons[4]?.pressed); // Y or LB
-            const pDash = Boolean(pad.buttons[5]?.pressed || pad.buttons[1]?.pressed); // RB or B
-            const pHeal = Boolean(pad.buttons[2]?.pressed); // X
-            const pInteract = Boolean(pad.buttons[0]?.pressed); // A
-            const pPause = Boolean(pad.buttons[9]?.pressed); // Start
-            padBowHeld = Boolean(pad.buttons[7]?.pressed || (pad.buttons[7]?.value ?? 0) > 0.25); // RT
+            const pCycle = Boolean(pad.buttons[3]?.pressed || pad.buttons[4]?.pressed);
+            const pDash = Boolean(pad.buttons[5]?.pressed || pad.buttons[1]?.pressed);
+            const pHeal = Boolean(pad.buttons[2]?.pressed);
+            const pInteract = Boolean(pad.buttons[0]?.pressed);
+            const pPause = Boolean(pad.buttons[9]?.pressed);
+            padBowHeld = Boolean(pad.buttons[7]?.pressed || (pad.buttons[7]?.value ?? 0) > 0.25);
 
             if (pCycle && !this.padPrev.cycleArrow && cycleArrowDelta === 0) cycleArrowDelta = 1;
-            if (pDash && !this.padPrev.dash) dashPressed = true;
+            if (pDash && !this.padPrev.dash) {
+                dashPressed = true;
+                if (rsLen > 0.18) {
+                    rollDir = { x: pad.rightStick.x / rsLen, y: pad.rightStick.y / rsLen };
+                }
+            }
             if (pHeal && !this.padPrev.heal) healPressed = true;
             if (pInteract && !this.padPrev.interact) interactPressed = true;
             if (pPause && !this.padPrev.pause) pausePressed = true;
@@ -495,23 +612,28 @@ export class V3InputController {
             }
         }
 
-        // 5. Reconcile Slingshot Drag Bow vs Keyboard/Gamepad Bow
+        // 5. Reconcile Slingshot Drag Bow vs Keyboard/Gamepad Bow (suppress bow preview on mobile during quick flick window!)
         const nonDragBowHeld = keyBowHeld || padBowHeld;
         const nonDragBowReleased = this.wasNonDragBowHeld && !nonDragBowHeld;
         this.wasNonDragBowHeld = nonDragBowHeld;
 
-        const dragBowActive = this.dragPointerId !== null && this.dragOutsideDeadzone;
-        let bowHeld = nonDragBowHeld || dragBowActive;
-        let bowReleased = nonDragBowReleased || dragRelease !== null;
+        const touchHoldElapsed = this.dragIsTouch ? Math.max(0, this.nowMs() - this.dragDownTimeMs) : 999;
+        const dragBowActive =
+            this.dragPointerId !== null &&
+            this.dragOutsideDeadzone &&
+            (!this.dragIsTouch || touchHoldElapsed >= 95);
+
+        let bowHeld = !dashPressed && (nonDragBowHeld || dragBowActive);
+        let bowReleased = !dashPressed && (nonDragBowReleased || dragRelease !== null);
         let bowPull01 = 0;
 
-        if (dragBowActive) {
+        if (dragBowActive && !dashPressed) {
             aimX = this.dragLastAim.x;
             aimY = this.dragLastAim.y;
             hasAimInput = true;
             bowPull01 = this.dragLastPull01;
             bowReleased = false;
-        } else if (dragRelease) {
+        } else if (dragRelease && !dashPressed) {
             aimX = dragRelease.aimX;
             aimY = dragRelease.aimY;
             hasAimInput = true;
@@ -537,12 +659,12 @@ export class V3InputController {
         }
 
         const dragState: SlingshotDragState = {
-            active: dragBowActive,
+            active: dragBowActive && !dashPressed,
             originScreenX: this.dragOrigin.x,
             originScreenY: this.dragOrigin.y,
             curScreenX: this.dragCurrent.x,
             curScreenY: this.dragCurrent.y,
-            pull01: dragBowActive ? this.dragLastPull01 : 0,
+            pull01: dragBowActive && !dashPressed ? this.dragLastPull01 : 0,
             aimX: this.dragLastAim.x,
             aimY: this.dragLastAim.y
         };
@@ -555,9 +677,10 @@ export class V3InputController {
             hasAimInput,
             bowHeld,
             bowReleased,
-            bowCancelled,
+            bowCancelled: bowCancelled || (dashPressed && dragBowActive),
             bowPull01,
             dragState,
+            rollDir,
             worldClickScreenPos,
             hoverScreenPos,
             cycleArrowDelta,
@@ -596,7 +719,7 @@ export class V3InputController {
             },
             buttons: rawButtons.map((b) => ({
                 ...b,
-                active: this.dashButtonActive
+                active: this.rollButtonActive
             }))
         };
     }
@@ -605,14 +728,12 @@ export class V3InputController {
         return this.touchEnabled;
     }
 
-    /**
-     * Clears all latched single-frame action queues and cancels any active drag so closing
-     * a modal (Dialogue / Pause) never bleeds through into PlayScene.
-     */
     public flushActionLatches(): void {
         this.queuedCycleArrow = 0;
         this.queuedSelectArrow = null;
         this.queuedDash = false;
+        this.queuedRollDir = null;
+        this.queuedRollUseCursor = false;
         this.queuedHeal = false;
         this.queuedInteract = false;
         this.queuedPause = false;
@@ -620,7 +741,6 @@ export class V3InputController {
         this.queuedDragRelease = null;
         this.queuedDragCancel = false;
         this.wasNonDragBowHeld = false;
-        this.wasMouseRightDown = false;
         this.dragPointerId = null;
         this.dragOutsideDeadzone = false;
         this.dragLastPull01 = 0;

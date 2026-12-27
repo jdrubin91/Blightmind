@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
+    getRollSpeedMultiplier,
     PlayerStateMachine,
     PlayerStepInput,
     stepSmoothVelocity
 } from '../../combat/PlayerStateMachine';
+import { classifyRightDragGesture } from '../V3InputController';
 import { GameConfig } from '../../config/GameConfig';
 
 function neutralInput(overrides: Partial<PlayerStepInput> = {}): PlayerStepInput {
@@ -154,9 +156,9 @@ describe('PlayerStateMachine (V3-M1B Bow-First Combat & Smooth Movement)', () =>
         expect(fsm.spoolCharges).toBe(3);
         expect(fsm.hp).toBe(40);
 
-        // Complete full 450ms weave
-        now += 200;
-        fsm.step(neutralInput({ nowMs: now, deltaMs: 200 }));
+        // Complete full 450ms weave (wait out 260ms acrobatic roll first)
+        now += 280;
+        fsm.step(neutralInput({ nowMs: now, deltaMs: 280 }));
         now += 16;
         fsm.step(neutralInput({ healPressed: true, nowMs: now, deltaMs: 16 }));
         now += 460;
@@ -227,5 +229,103 @@ describe('PlayerStateMachine (V3-M1B Bow-First Combat & Smooth Movement)', () =>
         expect(fsm.consumeSparkyAutoPulse()).toBe(true);
         expect(fsm.isSparkyReady()).toBe(false);
         expect(fsm.getSparkyCooldownRemainingMs()).toBe(GameConfig.v3.sparky.arcPulseCooldownMs);
+    });
+
+    it('V3-M1D: rolls in an independent South-East direction while running West, follows acrobatic momentum curve, and seamlessly resumes West movement', () => {
+        const fsm = new PlayerStateMachine();
+        let now = 6000;
+
+        // Establish Westward run velocity (moveX = -1, moveY = 0)
+        for (let i = 0; i < 10; i++) {
+            now += 16;
+            fsm.step(neutralInput({ moveX: -1, moveY: 0, nowMs: now, deltaMs: 16 }));
+        }
+        expect(fsm.state).toBe('move');
+
+        // Trigger independent Dodge-Roll toward South-East cursor (+0.707, +0.707) while STILL holding West!
+        now += 16;
+        const startOut = fsm.step(
+            neutralInput({
+                moveX: -1,
+                moveY: 0,
+                dashPressed: true,
+                rollDirX: Math.SQRT1_2,
+                rollDirY: Math.SQRT1_2,
+                nowMs: now,
+                deltaMs: 16
+            })
+        );
+        expect(startOut.startedDash).toBe(true);
+        expect(startOut.state).toBe('dash');
+        expect(startOut.facingX).toBeCloseTo(Math.SQRT1_2, 3);
+        expect(startOut.facingY).toBeCloseTo(Math.SQRT1_2, 3);
+
+        // Peak tumble frame (progress ~0.35 -> 1.18x speed multiplier) moves strongly South-East
+        expect(getRollSpeedMultiplier(0.05)).toBe(0.75);
+        expect(getRollSpeedMultiplier(0.35)).toBe(1.18);
+        expect(getRollSpeedMultiplier(0.75)).toBe(0.72);
+
+        now += 90;
+        const peakOut = fsm.step(neutralInput({ moveX: -1, moveY: 0, nowMs: now, deltaMs: 90 }));
+        expect(peakOut.state).toBe('dash');
+        expect(peakOut.velocityX).toBeGreaterThan(250);
+        expect(peakOut.velocityY).toBeGreaterThan(250);
+
+        // Complete the 260ms roll while still holding West -> seamlessly resumes West run!
+        now += 180;
+        const exitOut = fsm.step(neutralInput({ moveX: -1, moveY: 0, nowMs: now, deltaMs: 180 }));
+        expect(exitOut.state).toBe('move');
+        expect(exitOut.velocityX).toBeLessThan(-100);
+        expect(Math.abs(exitOut.velocityY)).toBeLessThan(10);
+    });
+
+    it('V3-M1D: roll-cancels cleanly out of an active Slingshot Bow draw without firing an arrow', () => {
+        const fsm = new PlayerStateMachine();
+        let now = 7000;
+
+        // Pull bow to full draw aiming East
+        fsm.step(neutralInput({ bowHeld: true, bowPull01: 0.9, aimX: 1, aimY: 0, nowMs: now, deltaMs: 16 }));
+        expect(fsm.state).toBe('bow_charge');
+
+        // Tap RMB / Space to roll North-West mid-draw -> cancels bow, fires ZERO arrows, rolls North-West!
+        now += 32;
+        const cancelRoll = fsm.step(
+            neutralInput({
+                bowHeld: false,
+                bowCancelled: true,
+                dashPressed: true,
+                rollDirX: -Math.SQRT1_2,
+                rollDirY: -Math.SQRT1_2,
+                nowMs: now,
+                deltaMs: 32
+            })
+        );
+        expect(cancelRoll.emittedArrow).toBeNull();
+        expect(cancelRoll.startedDash).toBe(true);
+        expect(cancelRoll.state).toBe('dash');
+        expect(cancelRoll.velocityX).toBeLessThan(0);
+        expect(cancelRoll.velocityY).toBeLessThan(0);
+    });
+
+    it('V3-M1D: classifies fast mobile right-screen flicks as directional Roll instead of Bow fire', () => {
+        // Fast directional flick: 110ms (<= 170ms) and 50px (>= 26px) -> roll_flick in exact flick vector!
+        const flick = classifyRightDragGesture(110, 50, 40, -30, true);
+        expect(flick.kind).toBe('roll_flick');
+        if (flick.kind === 'roll_flick') {
+            expect(flick.dirX).toBeCloseTo(0.8, 3);
+            expect(flick.dirY).toBeCloseTo(-0.6, 3);
+        }
+
+        // Slower drag hold: 260ms (> 170ms) outside deadzone -> bow_release!
+        const bow = classifyRightDragGesture(260, 64, -50, 40, true);
+        expect(bow.kind).toBe('bow_release');
+
+        // Short tap (< 16px) -> tap-to-use world interactable!
+        const tap = classifyRightDragGesture(90, 6, 4, 4, false);
+        expect(tap.kind).toBe('tap');
+
+        // Dragged out then returned inside deadzone -> clean cancel!
+        const cancel = classifyRightDragGesture(350, 48, 5, 3, false);
+        expect(cancel.kind).toBe('cancel');
     });
 });
