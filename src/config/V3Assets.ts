@@ -8,8 +8,64 @@ export const V3_ASSET_KEYS = Object.freeze({
     SLASH_ARC: 'v3_slash_arc',
     IMPACTS: 'v3_impacts',
     TELEGRAPH_RING: 'v3_telegraph_ring',
-    SPORE_LOBBER: 'v3_spore_lobber'
+    SPORE_LOBBER: 'v3_spore_lobber',
+    // V3-M1B High-Craft Animation Sheets
+    WEAVER_RUN: 'v3_weaver_run',
+    WEAVER_BOW: 'v3_weaver_bow',
+    WEAVER_DASH: 'v3_weaver_dash',
+    SOOT_LUNGER_COMBAT: 'v3_soot_lunger_combat',
+    ASH_BRUTE_COMBAT: 'v3_ash_brute_combat',
+    ENEMY_DISSOLVE: 'v3_enemy_dissolve'
 });
+
+/**
+ * V3-M1B animation sheets queued opportunistically in PreloadScene while art-ux-director
+ * renders & quantizes them; gracefully falls back to existing sheets when absent.
+ */
+export const V3_OPTIONAL_ANIM_ASSETS: readonly AssetEntry[] = Object.freeze([
+    {
+        key: V3_ASSET_KEYS.WEAVER_RUN,
+        type: 'spritesheet',
+        path: 'assets/sprites/v3/weaver_run.png',
+        frameWidth: 64,
+        frameHeight: 64
+    },
+    {
+        key: V3_ASSET_KEYS.WEAVER_BOW,
+        type: 'spritesheet',
+        path: 'assets/sprites/v3/weaver_bow.png',
+        frameWidth: 64,
+        frameHeight: 64
+    },
+    {
+        key: V3_ASSET_KEYS.WEAVER_DASH,
+        type: 'spritesheet',
+        path: 'assets/sprites/v3/weaver_dash.png',
+        frameWidth: 64,
+        frameHeight: 64
+    },
+    {
+        key: V3_ASSET_KEYS.SOOT_LUNGER_COMBAT,
+        type: 'spritesheet',
+        path: 'assets/sprites/v3/soot_lunger_combat.png',
+        frameWidth: 64,
+        frameHeight: 64
+    },
+    {
+        key: V3_ASSET_KEYS.ASH_BRUTE_COMBAT,
+        type: 'spritesheet',
+        path: 'assets/sprites/v3/ash_brute_combat.png',
+        frameWidth: 64,
+        frameHeight: 64
+    },
+    {
+        key: V3_ASSET_KEYS.ENEMY_DISSOLVE,
+        type: 'spritesheet',
+        path: 'assets/sprites/v3/enemy_dissolve.png',
+        frameWidth: 64,
+        frameHeight: 64
+    }
+]);
 
 /**
  * Shared V3 asset contract matching art-ux-director PNG specifications.
@@ -67,7 +123,7 @@ export const V3_OPTIONAL_ASSETS: readonly AssetEntry[] = Object.freeze([
 
 export function queueV3OptionalAssets(scene: Phaser.Scene): void {
     if (!scene?.load) return;
-    for (const asset of V3_OPTIONAL_ASSETS) {
+    for (const asset of V3_OPTIONAL_ANIM_ASSETS) {
         if (asset.type === 'image') {
             scene.load.image(asset.key, asset.path);
         } else if (asset.type === 'spritesheet') {
@@ -79,11 +135,15 @@ export function queueV3OptionalAssets(scene: Phaser.Scene): void {
     }
 }
 
-function hasValidTexture(scene: Phaser.Scene, key: string): boolean {
+export function hasValidV3Texture(scene: Phaser.Scene, key: string): boolean {
     if (!scene?.textures?.exists?.(key)) return false;
     const tex = scene.textures.get(key);
     if (!tex || tex.key === '__MISSING') return false;
     return true;
+}
+
+function hasValidTexture(scene: Phaser.Scene, key: string): boolean {
+    return hasValidV3Texture(scene, key);
 }
 
 function createCanvasSpritesheet(
@@ -803,4 +863,10 @@ export function registerV3Animations(scene: Phaser.Scene): void {
     ensureAnim('v3_telegraph_ring_pulse', V3_ASSET_KEYS.TELEGRAPH_RING, 0, 3, 10, -1);
     ensureAnim('v3_spore_lobber_idle', V3_ASSET_KEYS.SPORE_LOBBER, 0, 3, 5, -1);
     ensureAnim('v3_spore_lobber_spit', V3_ASSET_KEYS.SPORE_LOBBER, 4, 7, 8, 0);
+
+    // V3-M1B High-Craft Animation Sheets (registered automatically when PNGs are present)
+    ensureAnim('v3_weaver_run_south', V3_ASSET_KEYS.WEAVER_RUN, 0, 7, 13, -1);
+    ensureAnim('v3_weaver_run_east', V3_ASSET_KEYS.WEAVER_RUN, 8, 15, 13, -1);
+    ensureAnim('v3_weaver_run_north', V3_ASSET_KEYS.WEAVER_RUN, 16, 23, 13, -1);
+    ensureAnim('v3_enemy_dissolve_play', V3_ASSET_KEYS.ENEMY_DISSOLVE, 0, 5, 16, 0);
 }

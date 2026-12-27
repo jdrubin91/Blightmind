@@ -446,6 +446,49 @@ function buildAssetManifest(): AssetEntry[] {
             path: 'assets/sprites/v3/spore_lobber.png',
             frameWidth: 64,
             frameHeight: 64
+        },
+        // V3-M1B High-Craft Character & Enemy Animation Sheets
+        {
+            key: 'v3_weaver_run',
+            type: 'spritesheet',
+            path: 'assets/sprites/v3/weaver_run.png',
+            frameWidth: 64,
+            frameHeight: 64
+        },
+        {
+            key: 'v3_weaver_bow',
+            type: 'spritesheet',
+            path: 'assets/sprites/v3/weaver_bow.png',
+            frameWidth: 64,
+            frameHeight: 64
+        },
+        {
+            key: 'v3_weaver_dash',
+            type: 'spritesheet',
+            path: 'assets/sprites/v3/weaver_dash.png',
+            frameWidth: 64,
+            frameHeight: 64
+        },
+        {
+            key: 'v3_soot_lunger_combat',
+            type: 'spritesheet',
+            path: 'assets/sprites/v3/soot_lunger_combat.png',
+            frameWidth: 64,
+            frameHeight: 64
+        },
+        {
+            key: 'v3_ash_brute_combat',
+            type: 'spritesheet',
+            path: 'assets/sprites/v3/ash_brute_combat.png',
+            frameWidth: 64,
+            frameHeight: 64
+        },
+        {
+            key: 'v3_enemy_dissolve',
+            type: 'spritesheet',
+            path: 'assets/sprites/v3/enemy_dissolve.png',
+            frameWidth: 64,
+            frameHeight: 64
         }
     ];
 

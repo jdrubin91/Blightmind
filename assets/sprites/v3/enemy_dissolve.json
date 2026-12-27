@@ -1,0 +1,15 @@
+{
+  "frameWidth": 64,
+  "frameHeight": 64,
+  "columns": 6,
+  "rows": 1,
+  "footBaselineY": 58,
+  "anims": {
+    "dissolve": {
+      "start": 0,
+      "end": 5,
+      "frameRate": 12,
+      "repeat": 0
+    }
+  }
+}

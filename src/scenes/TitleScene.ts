@@ -366,12 +366,12 @@ export class TitleScene extends Phaser.Scene {
         const controlsText = [
             '• MOVE: W, A, S, D  or  Arrow Keys  or  Left Stick',
             '• AIM: Mouse Pointer  or  Right Stick',
-            '• MELEE SLASH (3-Hit Combo): Left Mouse Button  or  J  or  Pad X',
-            '  (Builds Thread Energy +15 / +15 / +25; 3rd hit breaks posture)',
-            '• BOW SHOT: Right Mouse Button  or  F  or  Pad RT',
-            '  (Tap = Quick Shot [0 Energy]; Hold 0.5s + 25 Energy = Piercing White-Root)',
-            '• DASH (i-frames & Dash-Cancel): Spacebar  or  Shift  or  Pad RB',
-            '• MENDING SPOOL HEAL: Q  or  R  or  Pad LB (3 charges, +45 HP)',
+            '• DRAW & SHOOT BOW: Left Mouse Button  or  F  or  Pad RT',
+            '  (Quick tap = Snap Shot; Hold 0.45s = Full-Draw Power Shot)',
+            '• SWITCH ARROWS: Right Mouse  or  Q  or  1/2/3  or  Wheel  or  Pad Y',
+            '  (1 White-Root [∞ Pierce], 2 Shock-Bolt [20E Chain Stun], 3 Vine-Barb [15E Root+Mark])',
+            '• DASH (i-frames & Perfect Dash +20E): Spacebar  or  Shift  or  Pad RB',
+            '• MENDING SPOOL HEAL: R  or  Pad X (3 charges, +45 HP)',
             '• INTERACT / SPARKY ARC-PULSE: E  or  Pad A',
             '  (Near shrine/chest/lever = Interact; in combat = Sparky Stun Pulse)',
             '• PAUSE MENU: ESC  or  Pad Start'

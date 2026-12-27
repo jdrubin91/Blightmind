@@ -8,21 +8,24 @@
 
 ## Open Decisions (`[OPEN]`)
 
-### INBOX-006 [OPEN] — `V3-M1` ("The 2-Minute Fun Gate") CEO Human Playtest Sign-Off & `V3-ART-01..04` Approval
+### INBOX-007 [OPEN] — `V3-M1B` Fun Gate Re-Test (High-Craft Animations, Walking Feel & Bow-First Combat) & `V3-ART-01..05` Sign-Off
 - **Opened**: `2026-12-26` | **Owner**: `game-director` (`V3-M1` Hard Exit Gate)
-- **Context**: **`V3-M1` (`hollow_courtyard`)** is built, verified (`50/50` test files, `357/357` tests, `qa_sheet.py` `37/37` PASS, V3 Blind Real-Input Chrome QA **`PASS` `5/4/4/4/4/4`**, `6/6` Automatic Blocker rules PASS, `0` errors), and live at **https://jdrubin91.github.io/Blightmind/**!
-  - **What to Test in 2 Minutes (Fresh Tab, Desktop or Phone)**:
-    1. Click `NEW VOYAGE`: Verify zero yellow/cyan grid squares, zero `map.png`, zero floating debug labels — handcrafted twilight courtyard, Heart-Stone Shrine, warm lanterns, Lore Terminal (`[E]`).
-    2. Walk east into **The Overgrown Plaza**: Smash wooden crates & teal canisters (`LMB` 3-hit Loom-Blade melee combo -> fills cyan Thread Energy -> `RMB` quick shot or hold `0.5s` for charged White-Root Bow; `Space` i-frame Dash; `Q` Mending Spool heal; `E` Sparky Arc-Pulse stun).
-    3. Fight **Soot-Lungers** (golden->crimson lunge lane telegraph) & **Spore-Lobber** (expanding ground mortar target ring behind rusted car cover), then push north-west into **The Collapsed Cloister** to face the **Ash-Brute** (overhead slam ring + posture `BREAK!`), loot the **Thread Siphon Relic Chest**, and pull the **Shortcut Lever** to physically open the brass gate back to Hollow Haven!
-  - **Visual Proof Cards (`V3-ART-01..04`, `[AWAITING FEEDBACK]`)**: `assets/style/proofs/v3_m1/{v3_m1_contact_4x.png,v3_m1_preview.gif,v3_m1_courtyard_mockup_2x.png}`.
+- **Context**: Implemented every piece of your Option B feedback in **`V3-M1B`** and verified live via V3 Blind Real-Input Chrome QA (**`PASS` `5/5/5/4/4/4`**, `6/6` Automatic Blocker rules PASS, `50/50` files / `358/358` tests, `qa_sheet.py` `66/66` PASS on `V3-ART-05`, `0` console/page/HTTP errors), now live at **https://jdrubin91.github.io/Blightmind/**:
+  - **High-Craft Animations (`V3-ART-05`, `[AWAITING FEEDBACK]`)**: 8-frame fluid Weaver run (`S/E/N`), full-body 4-stage Bow Draw + 2-frame snap release (zero double-bow!), 6-frame smear Dash + 4 fading ghost afterimages, multi-state quadrupedal Soot-Lunger crouch/claw-swipe, Ash-Brute stomp/blazing-overhead-fists/ground-slam/kneel, and 6-frame Ash Dissolve death! Proof cards: `assets/style/proofs/v3_m1b/{v3_m1b_contact_3x.png,v3_m1b_animations_preview.gif}`.
+  - **Walking Feel & Living World**: Smooth accel/decel inertia (`1.4×` turn boost), footstep dust & subtle surface audio synced to stride frames, reactive swaying/rustling grass tufts, breathing streetlamp halos, rising Heart-Stone motes, drifting ambient twilight dust, and silky velocity/wind scarf.
+  - **Bow-First Combat**: **`LMB` Hold & Release** draws and shoots the bow (snappy quick-shot or `450ms` blazing full draw); **`RMB` / `Q` / `1-3` / Mouse Wheel** (or Mobile `ARROW`) switches between **`White-Root`** (infinite, piercing full-draw `+18E`), **`Shock-Bolt`** (`20E`, stun + jagged chain lightning), and **`Vine-Barb`** (`15E`, `1.6s` root + `+25%` mark); **`Space`** silky ghost-trail Dash (`+20E` on Perfect Dodge); **`R`** Mending Spool; **`E`** Interact / Sparky Arc-Pulse.
 - **Decision Needed** *(Hard Gate: `V3-M2` stays locked until you approve)*:
-  - **Option A (Approve `V3-M1` + `V3-ART-01..04` & Unlock `V3-M2`)**: Courtyard looks, moves, and fights like a real game — unlock `V3-M2` (Hollow Haven Hub, 2-min Cold Open, NPCs, Workbench, Relic Altar, Quest Journal, Bestiary, 3-Slot Save Select) for Monday autopilot.
-  - **Option B (Tune `V3-M1` Feel/Visuals First)**: Tell us specific combat feel, control, enemy pacing, or visual tweaks to nail before moving to `V3-M2`.
+  - **Option A (Approve `V3-M1B` + `V3-ART-01..05` & Unlock `V3-M2`)**: Animations, walking feel, and Bow-First combat hit the high-quality indie bar — unlock `V3-M2` (Hollow Haven Hub, 2-min Playable Cold Open, NPCs, Workbench, Relic Altar, Quest Journal, Bestiary, 3-Slot Save Select) for Monday autopilot.
+  - **Option B (Tune Further Before `V3-M2`)**: Share any remaining feel, animation, or visual notes and we'll dial them in first.
 
 ---
 
 ## Decided Archive (`[DECIDED]`)
+
+- **2026-12-26 — INBOX-006 (`V3-M1` Fun Gate — Option B: High-Craft Animations, Walking Feel & Bow-First Combat)**: CEO selected **Option B** on `V3-M1` (`hollow_courtyard`) before unlocking `V3-M2`:
+  1. **Bow-First Combat (`LMB` Draw & Shoot)**: Primary right-hand action is drawing back the bow to shoot (`LMB` hold/release; mobile right stick); secondary control (`RMB` / `Q` / `1-3` / Wheel) switches **Arrow Type** (`White-Root`, `Shock-Bolt`, `Vine-Barb`). Retire melee-primary swing.
+  2. **Buttery Walking Feel**: Smooth accel/decel curves, corner-slide collision, footstep dust & audio synced to foot-plant frames, reactive swaying/rustling grass, breathing lamp halos, drifting twilight motes, and fluid spring-damped scarf.
+  3. **High-Quality Indie Pixel Animations**: Upgrade Weaver (8-frame fluid run, 6-frame breathing idle, dedicated full-body 4-stage bow draw + 2f release recoil, 6-frame smear dash + ghost afterimages) and enemies (multi-frame stalk, physical crouch/wind-up telegraph, lunge/slam strike, stagger, and ash dissolve) to true high-craft indie quality (*Hyper Light Drifter* / *Eastward* / *Celeste* bar).
 
 - **2026-12-26 — INBOX-005 (Blightmind V3.0 "Real Game" Reboot Plan — Option A APPROVED)**: CEO approved **Option A**: locked `docs/company/V3_REBOOT_PLAN.md`, hardened `docs/company/QA_RUBRIC.md` (6 Automatic Blocker rules + blind real-input QA), unpaused autopilot (`status: active`), and authorized immediate execution of **`V3-M1` ("The 2-Minute Fun Gate")** — one handcrafted `32×32` ruin courtyard with tight 3-hit melee + Thread Energy + Bow + i-frame Dash + Mending Spool + 3 telegraphed enemy archetypes, gated on CEO hands-on playtest before `V3-M2..M6`.
 

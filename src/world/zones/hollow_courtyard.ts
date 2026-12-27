@@ -255,6 +255,8 @@ function buildHollowCourtyard(): ZoneDefinition {
             { id: 'bench_haven', frame: V3_PROP_FRAME.BENCH_RUIN, col: 4, row: 22, solid: true },
             { id: 'grass_haven_1', frame: V3_PROP_FRAME.GRASS_TUFT_1, col: 3, row: 25 },
             { id: 'grass_haven_2', frame: V3_PROP_FRAME.GRASS_TUFT_2, col: 12, row: 24 },
+            { id: 'grass_haven_3', frame: V3_PROP_FRAME.GRASS_TUFT_1, col: 6, row: 25 },
+            { id: 'grass_haven_4', frame: V3_PROP_FRAME.GRASS_TUFT_2, col: 14, row: 22 },
 
             // Overgrown Plaza dressing
             { id: 'lamp_plaza_s', frame: V3_PROP_FRAME.LAMP_POST_LIT, col: 21, row: 25, solid: true, glowColor: 0xffc86b, glowRadius: 64 },
@@ -262,6 +264,8 @@ function buildHollowCourtyard(): ZoneDefinition {
             { id: 'grass_plaza_1', frame: V3_PROP_FRAME.GRASS_TUFT_1, col: 19, row: 15 },
             { id: 'grass_plaza_2', frame: V3_PROP_FRAME.GRASS_TUFT_2, col: 36, row: 13 },
             { id: 'grass_plaza_3', frame: V3_PROP_FRAME.GRASS_TUFT_1, col: 28, row: 26 },
+            { id: 'grass_plaza_4', frame: V3_PROP_FRAME.GRASS_TUFT_2, col: 20, row: 23 },
+            { id: 'grass_plaza_5', frame: V3_PROP_FRAME.GRASS_TUFT_1, col: 24, row: 13 },
 
             // Collapsed Cloister dressing
             { id: 'planter_cloister_1', frame: V3_PROP_FRAME.PLANTER_MOSS, col: 3, row: 4, solid: true },
@@ -354,7 +358,7 @@ function buildHollowCourtyard(): ZoneDefinition {
                 dialoguePages: [
                     'ENTRY 114 — The Unravelling swallowed the North Avenue before dawn. Hollow Haven holds only because the Heart-Stone still hums beneath these cobbles.',
                     'The brass Cloister Gate to the north jammed shut during the retreat. Circle east through the Overgrown Plaza, clear the Soot-Walkers, and pull the Cloister Lever from the far side.',
-                    'Weaver note: Slash combos gather Thread Energy fast. Spend 25 Energy on a charged White-Root shot to shatter heavy Ash-Brute posture, or trigger Sparky Arc-Pulse [E] to break their wind-up.'
+                    'Weaver note: Hold [LMB] to draw your bow — full White-Root shots pierce and restore Thread Energy. Switch arrows with [RMB], [Q], or [1-3] for Shock-Bolts (chain stun) and Vine-Barbs (root + mark).'
                 ]
             },
             {
@@ -365,7 +369,7 @@ function buildHollowCourtyard(): ZoneDefinition {
                 promptLabel: 'Open Brass Chest',
                 relicId: 'thread_siphon',
                 relicName: 'Thread Siphon',
-                relicDescription: 'Melee 3rd-hit finishers weave +8 Scarf HP from severed Blight.',
+                relicDescription: 'Full-draw White-Root hits heal +6 Scarf HP & restore +10 extra Thread Energy.',
                 threadsReward: 30
             },
             {

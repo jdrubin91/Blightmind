@@ -1,0 +1,15 @@
+{
+  "frameWidth": 64,
+  "frameHeight": 64,
+  "columns": 6,
+  "rows": 1,
+  "footBaselineY": 54,
+  "anims": {
+    "dash": {
+      "start": 0,
+      "end": 5,
+      "frameRate": 20,
+      "repeat": 0
+    }
+  }
+}

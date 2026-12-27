@@ -62,16 +62,18 @@ describe('P0 Regression — Dialogue Close Guard & V3InputController Latch Flush
         const controller = new V3InputController(mockScene, false);
         kb.emitKey('keydown-E');
         kb.emitKey('keydown-ESC');
-        kb.emitKey('keydown-J');
-        kb.emitKey('keydown-SPACE');
         kb.emitKey('keydown-Q');
+        kb.emitKey('keydown-TWO');
+        kb.emitKey('keydown-SPACE');
+        kb.emitKey('keydown-R');
 
         controller.flushActionLatches();
 
         const frame = controller.poll({ x: 100, y: 100 });
         expect(frame.interactPressed).toBe(false);
         expect(frame.pausePressed).toBe(false);
-        expect(frame.meleePressed).toBe(false);
+        expect(frame.cycleArrowDelta).toBe(0);
+        expect(frame.selectArrowIndex).toBeNull();
         expect(frame.dashPressed).toBe(false);
         expect(frame.healPressed).toBe(false);
     });
@@ -139,14 +141,25 @@ describe('P0 Regression — Dialogue Close Guard & V3InputController Latch Flush
             y: 100,
             setVelocity: vi.fn(),
             stepPlayer: vi.fn(() => ({
+                state: 'idle',
+                velocityX: 0,
+                velocityY: 0,
+                speedRatio01: 0,
+                facingX: 0,
+                facingY: 1,
+                activeArrowType: 'white_root',
+                switchedArrow: false,
+                bowCharge01: 0,
+                bowReleaseProgress01: 0,
+                dashProgress01: 0,
+                healProgress01: 0,
                 startedDash: false,
-                startedMeleeStep: null,
-                emittedSlash: null,
+                startedBowDraw: false,
                 emittedArrow: null,
                 completedHeal: false,
                 triggeredSparkyPulse: false
             })),
-            fsm: { state: 'idle', hp: 100, maxHp: 100, threadEnergy: 25, maxThreadEnergy: 100, spoolCharges: 3, maxSpoolCharges: 3, dashCharges: 2, maxDashCharges: 2, getSparkyCooldown01: () => 0 }
+            fsm: { state: 'idle', activeArrowType: 'white_root', hp: 100, maxHp: 100, threadEnergy: 40, maxThreadEnergy: 100, spoolCharges: 3, maxSpoolCharges: 3, dashCharges: 2, maxDashCharges: 2, getSparkyCooldown01: () => 0 }
         };
         play.cameraRig = { update: vi.fn() };
         play.loadedZone = { collisionGrid: [[false]], getRegionAt: () => null, interactables: [] };

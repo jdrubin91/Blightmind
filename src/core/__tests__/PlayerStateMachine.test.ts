@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { PlayerStateMachine, PlayerStepInput } from '../../combat/PlayerStateMachine';
+import {
+    PlayerStateMachine,
+    PlayerStepInput,
+    stepSmoothVelocity
+} from '../../combat/PlayerStateMachine';
 import { GameConfig } from '../../config/GameConfig';
 
 function neutralInput(overrides: Partial<PlayerStepInput> = {}): PlayerStepInput {
@@ -8,9 +12,10 @@ function neutralInput(overrides: Partial<PlayerStepInput> = {}): PlayerStepInput
         moveY: 0,
         aimX: 1,
         aimY: 0,
-        meleePressed: false,
         bowHeld: false,
         bowReleased: false,
+        cycleArrowDelta: 0,
+        selectArrowIndex: null,
         dashPressed: false,
         healPressed: false,
         sparkyPressed: false,
@@ -20,124 +25,127 @@ function neutralInput(overrides: Partial<PlayerStepInput> = {}): PlayerStepInput
     };
 }
 
-describe('PlayerStateMachine (V3-M1 Combat FSM)', () => {
-    it('executes a full 3-hit melee combo with buffered chaining and correct damages/energy gains', () => {
+describe('PlayerStateMachine (V3-M1B Bow-First Combat & Smooth Movement)', () => {
+    it('fires snap White-Root shot (16 dmg, 0 energy) and full-draw piercing White-Root shot (40 dmg, 450ms, pierce 2)', () => {
         const fsm = new PlayerStateMachine();
+        fsm.threadEnergy = 0;
         let now = 1000;
 
-        // Hit 1
-        let out = fsm.step(neutralInput({ meleePressed: true, nowMs: now, deltaMs: 16 }));
-        expect(out.state).toBe('melee_1');
-        expect(out.startedMeleeStep).toBe(1);
+        // Quick tap release (< 180ms) -> crisp snap shot, never fizzles!
+        fsm.step(neutralInput({ bowHeld: true, nowMs: now, deltaMs: 16 }));
+        expect(fsm.state).toBe('bow_charge');
 
-        // Advance through windup (55ms) into active
         now += 60;
-        out = fsm.step(neutralInput({ nowMs: now, deltaMs: 60 }));
-        expect(out.emittedSlash).not.toBeNull();
-        expect(out.emittedSlash?.comboStep).toBe(1);
-        expect(out.emittedSlash?.damage).toBe(GameConfig.v3.melee.hit1.damage);
-        expect(out.emittedSlash?.energyGain).toBe(GameConfig.v3.melee.hit1.energyGain);
+        const snapOut = fsm.step(neutralInput({ bowHeld: false, bowReleased: true, nowMs: now, deltaMs: 60 }));
+        expect(snapOut.emittedArrow).not.toBeNull();
+        expect(snapOut.emittedArrow?.arrowType).toBe('white_root');
+        expect(snapOut.emittedArrow?.charged).toBe(false);
+        expect(snapOut.emittedArrow?.damage).toBe(GameConfig.v3.bow.whiteRoot.snapDamage);
+        expect(snapOut.emittedArrow?.pierceCount).toBe(0);
 
-        // Buffer melee during recovery -> chains directly into melee_2!
-        now += 150;
-        out = fsm.step(neutralInput({ meleePressed: true, nowMs: now, deltaMs: 150 }));
-        expect(out.state).toBe('melee_2');
-        expect(out.startedMeleeStep).toBe(2);
+        // Wait out 180ms release follow-through, then hold full 450ms draw!
+        now += 200;
+        fsm.step(neutralInput({ nowMs: now, deltaMs: 200 }));
 
-        // Advance through hit 2 windup into active
-        now += 60;
-        out = fsm.step(neutralInput({ nowMs: now, deltaMs: 60 }));
-        expect(out.emittedSlash?.comboStep).toBe(2);
-        expect(out.emittedSlash?.damage).toBe(GameConfig.v3.melee.hit2.damage);
+        now += 16;
+        fsm.step(neutralInput({ bowHeld: true, nowMs: now, deltaMs: 16 }));
+        now += 450;
+        const chargedStep = fsm.step(neutralInput({ bowHeld: true, nowMs: now, deltaMs: 450 }));
+        expect(chargedStep.bowCharge01).toBe(1);
 
-        // Chain into melee_3 finisher
-        now += 160;
-        out = fsm.step(neutralInput({ meleePressed: true, nowMs: now, deltaMs: 160 }));
-        expect(out.state).toBe('melee_3');
-        expect(out.startedMeleeStep).toBe(3);
-
-        now += 90;
-        out = fsm.step(neutralInput({ nowMs: now, deltaMs: 90 }));
-        expect(out.emittedSlash?.comboStep).toBe(3);
-        expect(out.emittedSlash?.damage).toBe(GameConfig.v3.melee.hit3.damage);
-        expect(out.emittedSlash?.energyGain).toBe(GameConfig.v3.melee.hit3.energyGain);
-        expect(out.emittedSlash?.postureDamage).toBe(GameConfig.v3.melee.hit3.postureDamage);
+        now += 16;
+        const fullOut = fsm.step(neutralInput({ bowHeld: false, bowReleased: true, nowMs: now, deltaMs: 16 }));
+        expect(fullOut.emittedArrow?.arrowType).toBe('white_root');
+        expect(fullOut.emittedArrow?.charged).toBe(true);
+        expect(fullOut.emittedArrow?.damage).toBe(GameConfig.v3.bow.whiteRoot.fullDamage);
+        expect(fullOut.emittedArrow?.pierceCount).toBe(GameConfig.v3.bow.whiteRoot.fullPierceCount);
+        expect(fullOut.emittedArrow?.postureDamage).toBe(GameConfig.v3.bow.whiteRoot.fullPosture);
     });
 
-    it('supports dash with 150ms i-frames, 2 recharging pips, dash-cancel out of melee recovery, and ZERO stumble freeze', () => {
+    it('switches cleanly between White-Root, Shock-Bolt (20E), and Vine-Barb (15E), falling back to White-Root when low on energy', () => {
         const fsm = new PlayerStateMachine();
+        fsm.threadEnergy = 35;
         let now = 2000;
 
-        // Start melee_1 -> advance into recovery -> dash-cancel immediately
-        fsm.step(neutralInput({ meleePressed: true, nowMs: now, deltaMs: 16 }));
-        now += 150;
-        const dashOut = fsm.step(neutralInput({ dashPressed: true, moveX: 0, moveY: -1, nowMs: now, deltaMs: 150 }));
+        // Cycle forward -> shock_bolt
+        let out = fsm.step(neutralInput({ cycleArrowDelta: 1, nowMs: now, deltaMs: 16 }));
+        expect(out.switchedArrow).toBe(true);
+        expect(fsm.activeArrowType).toBe('shock_bolt');
+
+        // Fire Shock-Bolt -> spends 20 Energy (35 -> ~15.1)
+        now += 16;
+        fsm.step(neutralInput({ bowHeld: true, nowMs: now, deltaMs: 16 }));
+        now += 60;
+        const shockOut = fsm.step(neutralInput({ bowHeld: false, bowReleased: true, nowMs: now, deltaMs: 60 }));
+        expect(shockOut.emittedArrow?.arrowType).toBe('shock_bolt');
+        expect(shockOut.emittedArrow?.fellBackToWhiteRoot).toBe(false);
+        expect(fsm.threadEnergy).toBeLessThan(18);
+
+        // Wait out release, select Vine-Barb directly (index 2, costs 15E)
+        now += 200;
+        out = fsm.step(neutralInput({ selectArrowIndex: 2, nowMs: now, deltaMs: 200 }));
+        expect(fsm.activeArrowType).toBe('vine_barb');
+
+        now += 16;
+        fsm.step(neutralInput({ bowHeld: true, nowMs: now, deltaMs: 16 }));
+        now += 60;
+        const vineOut = fsm.step(neutralInput({ bowHeld: false, bowReleased: true, nowMs: now, deltaMs: 60 }));
+        expect(vineOut.emittedArrow?.arrowType).toBe('vine_barb');
+        expect(vineOut.emittedArrow?.fellBackToWhiteRoot).toBe(false);
+
+        // Now with ~2 Energy remaining, firing Vine-Barb falls back seamlessly to White-Root (never dead!)
+        now += 200;
+        fsm.step(neutralInput({ nowMs: now, deltaMs: 200 }));
+        fsm.threadEnergy = 2;
+        now += 16;
+        fsm.step(neutralInput({ bowHeld: true, nowMs: now, deltaMs: 16 }));
+        now += 40;
+        const fallbackOut = fsm.step(neutralInput({ bowHeld: false, bowReleased: true, nowMs: now, deltaMs: 40 }));
+        expect(fallbackOut.emittedArrow?.arrowType).toBe('white_root');
+        expect(fallbackOut.emittedArrow?.requestedType).toBe('vine_barb');
+        expect(fallbackOut.emittedArrow?.fellBackToWhiteRoot).toBe(true);
+    });
+
+    it('supports dash-cancel out of bow draw/release, Perfect i-Frame Dash (+20E), and passive Thread Energy regen (+8/s)', () => {
+        const fsm = new PlayerStateMachine();
+        fsm.threadEnergy = 10;
+        let now = 3000;
+
+        // Start bow_charge -> immediately dash-cancel!
+        fsm.step(neutralInput({ bowHeld: true, nowMs: now, deltaMs: 16 }));
+        expect(fsm.state).toBe('bow_charge');
+
+        now += 50;
+        const dashOut = fsm.step(neutralInput({ dashPressed: true, moveX: 0, moveY: -1, nowMs: now, deltaMs: 50 }));
         expect(dashOut.startedDash).toBe(true);
         expect(dashOut.state).toBe('dash');
         expect(fsm.dashCharges).toBe(1);
-        expect(fsm.isInvulnerable(now + 100)).toBe(true);
-        expect(fsm.isInvulnerable(now + 160)).toBe(false);
 
-        // Damage during i-frames is ignored
-        expect(fsm.takeDamage(30, now + 50).applied).toBe(false);
+        // Taking a hit during dash i-frames triggers Perfect Dash (+20E, 0 dmg), awarded once per dash!
+        const energyBefore = fsm.threadEnergy;
+        const perfectRes = fsm.takeDamage(25, now + 60);
+        expect(perfectRes.applied).toBe(false);
+        expect(perfectRes.perfectDash).toBe(true);
         expect(fsm.hp).toBe(GameConfig.v3.player.maxHealth);
+        expect(fsm.threadEnergy).toBeCloseTo(energyBefore + GameConfig.v3.player.perfectDashEnergyBonus, 3);
 
-        // Finish dash after 180ms -> transitions cleanly back to idle/move (zero stumble!)
-        now += 190;
-        const postDash = fsm.step(neutralInput({ moveX: 1, nowMs: now, deltaMs: 190 }));
-        expect(postDash.state).toBe('move');
+        // Second overlap in the same dash does not double-award Perfect Dash bonus
+        const secondOverlap = fsm.takeDamage(25, now + 90);
+        expect(secondOverlap.perfectDash).toBe(false);
 
-        // Second dash after 320ms cooldown works cleanly (no stumble even after back-to-back dashes!)
-        now += 200;
-        const dash2 = fsm.step(neutralInput({ dashPressed: true, nowMs: now, deltaMs: 200 }));
-        expect(dash2.startedDash).toBe(true);
-        expect(fsm.dashCharges).toBe(0);
-
-        // Wait for pip recharge (1100ms)
-        now += 1150;
-        fsm.step(neutralInput({ nowMs: now, deltaMs: 1150 }));
-        expect(fsm.dashCharges).toBeGreaterThanOrEqual(1);
+        // Passive Thread Energy regen (+8/s) over 1000ms
+        const beforeRegen = fsm.threadEnergy;
+        now += 1000;
+        fsm.step(neutralInput({ nowMs: now, deltaMs: 1000 }));
+        expect(fsm.threadEnergy).toBeCloseTo(beforeRegen + GameConfig.v3.player.threadEnergyRegenPerSec, 2);
     });
 
-    it('fires quick bow shot (14 dmg, 0 energy) without fizzling and charged White-Root shot (38 dmg, 25 energy, pierce 2)', () => {
-        const fsm = new PlayerStateMachine();
-        fsm.threadEnergy = 0;
-        let now = 3000;
-
-        // Quick tap with 0 energy -> never fizzles!
-        fsm.step(neutralInput({ bowHeld: true, nowMs: now, deltaMs: 16 }));
-        now += 40;
-        const quickOut = fsm.step(neutralInput({ bowHeld: false, bowReleased: true, nowMs: now, deltaMs: 40 }));
-        expect(quickOut.emittedArrow).not.toBeNull();
-        expect(quickOut.emittedArrow?.charged).toBe(false);
-        expect(quickOut.emittedArrow?.damage).toBe(GameConfig.v3.bow.quickDamage);
-        expect(quickOut.emittedArrow?.pierceCount).toBe(0);
-
-        // Advance out of release recovery, give 25 energy, charge full 500ms -> Charged White-Root shot!
-        now += 150;
-        fsm.step(neutralInput({ nowMs: now, deltaMs: 150 }));
-        fsm.threadEnergy = 25;
-
-        now += 16;
-        fsm.step(neutralInput({ bowHeld: true, nowMs: now, deltaMs: 16 }));
-        now += 500;
-        const chargeStep = fsm.step(neutralInput({ bowHeld: true, nowMs: now, deltaMs: 500 }));
-        expect(chargeStep.bowCharge01).toBe(1);
-
-        now += 16;
-        const chargedOut = fsm.step(neutralInput({ bowHeld: false, bowReleased: true, nowMs: now, deltaMs: 16 }));
-        expect(chargedOut.emittedArrow?.charged).toBe(true);
-        expect(chargedOut.emittedArrow?.damage).toBe(GameConfig.v3.bow.chargedDamage);
-        expect(chargedOut.emittedArrow?.pierceCount).toBe(GameConfig.v3.bow.chargedPierceCount);
-        expect(fsm.threadEnergy).toBe(0);
-    });
-
-    it('channels Mending Spool (+45 HP, 450ms), allows dash-cancel without losing charge, and gates Sparky 5s cooldown', () => {
+    it('channels Mending Spool (+45 HP, 450ms, dash-cancelable) and gates Sparky 5s cooldown', () => {
         const fsm = new PlayerStateMachine();
         let now = 4000;
         fsm.hp = 40;
 
-        // Start heal -> dash-cancel mid-weave -> charge preserved
+        // Dash-cancel mid-heal preserves charge
         fsm.step(neutralInput({ healPressed: true, nowMs: now, deltaMs: 16 }));
         expect(fsm.state).toBe('heal_spool');
         now += 150;
@@ -146,7 +154,7 @@ describe('PlayerStateMachine (V3-M1 Combat FSM)', () => {
         expect(fsm.spoolCharges).toBe(3);
         expect(fsm.hp).toBe(40);
 
-        // Wait out dash, then complete full 450ms heal weave
+        // Complete full 450ms weave
         now += 200;
         fsm.step(neutralInput({ nowMs: now, deltaMs: 200 }));
         now += 16;
@@ -157,18 +165,28 @@ describe('PlayerStateMachine (V3-M1 Combat FSM)', () => {
         expect(fsm.hp).toBe(85);
         expect(fsm.spoolCharges).toBe(2);
 
-        // Sparky Arc-Pulse triggers cleanly and respects 5000ms cooldown
+        // Sparky Arc-Pulse 5s cooldown
         now += 16;
-        const sp1 = fsm.step(neutralInput({ sparkyPressed: true, nowMs: now, deltaMs: 16 }));
-        expect(sp1.triggeredSparkyPulse).toBe(true);
-        expect(fsm.getSparkyCooldownRemainingMs()).toBe(GameConfig.v3.sparky.arcPulseCooldownMs);
-
+        expect(fsm.step(neutralInput({ sparkyPressed: true, nowMs: now, deltaMs: 16 })).triggeredSparkyPulse).toBe(true);
         now += 2000;
-        const spEarly = fsm.step(neutralInput({ sparkyPressed: true, nowMs: now, deltaMs: 2000 }));
-        expect(spEarly.triggeredSparkyPulse).toBe(false);
-
+        expect(fsm.step(neutralInput({ sparkyPressed: true, nowMs: now, deltaMs: 2000 })).triggeredSparkyPulse).toBe(false);
         now += 3100;
-        const spReady = fsm.step(neutralInput({ sparkyPressed: true, nowMs: now, deltaMs: 3100 }));
-        expect(spReady.triggeredSparkyPulse).toBe(true);
+        expect(fsm.step(neutralInput({ sparkyPressed: true, nowMs: now, deltaMs: 3100 })).triggeredSparkyPulse).toBe(true);
+    });
+
+    it('stepSmoothVelocity accelerates smoothly, decelerates crisply, and applies 1.4x turn boost when reversing', () => {
+        // Accelerate from standstill over 50ms -> partial ramp, not instant snap
+        const v1 = stepSmoothVelocity(0, 0, 165, 0, 50);
+        expect(v1.vx).toBeGreaterThan(60);
+        expect(v1.vx).toBeLessThan(165);
+
+        // Reversing direction applies 1.4x turn boost compared to forward accel from rest
+        const forwardDelta = stepSmoothVelocity(0, 0, 165, 0, 40).vx;
+        const reverseDelta = Math.abs(stepSmoothVelocity(165, 0, -165, 0, 40).vx - 165);
+        expect(reverseDelta).toBeCloseTo(forwardDelta * GameConfig.v3.player.turnBoostMul, 3);
+
+        // Deceleration brings velocity cleanly to 0
+        const stopped = stepSmoothVelocity(40, 0, 0, 0, 100);
+        expect(stopped.vx).toBe(0);
     });
 });

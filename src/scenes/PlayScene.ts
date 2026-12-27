@@ -3,7 +3,7 @@ import { GameConfig } from '../config/GameConfig';
 import { Events } from '../config/Events';
 import { ensureV3FallbackTextures, registerV3Animations, V3_ASSET_KEYS } from '../config/V3Assets';
 import { V3InputController } from '../core/V3InputController';
-import { EmittedBowShot, EmittedMeleeSwing } from '../combat/PlayerStateMachine';
+import { ArrowType, EmittedBowShot } from '../combat/PlayerStateMachine';
 import { PlayerV3 } from '../entities/PlayerV3';
 import { EnemyV3 } from '../ai/EnemyV3';
 import { EncounterDirector } from '../ai/EncounterDirector';
@@ -20,6 +20,7 @@ import type { V3HudSyncPayload } from './V3HudScene';
 
 interface ActiveArrow {
     sprite: Phaser.GameObjects.Image;
+    arrowType: ArrowType;
     x: number;
     y: number;
     vx: number;
@@ -31,6 +32,7 @@ interface ActiveArrow {
     pierceRemaining: number;
     hitIds: Set<string>;
     lifeMs: number;
+    trailAccumMs: number;
 }
 
 interface ActiveSporeMortar {
@@ -81,6 +83,7 @@ export class PlayScene extends Phaser.Scene {
     private hazards: ActiveHazardPool[] = [];
     private pickups: ActivePickup[] = [];
     private ambientMotes: Array<{ obj: Phaser.GameObjects.Arc; vx: number; vy: number }> = [];
+    private shrineMoteAccumMs = 0;
 
     private interactPromptContainer!: Phaser.GameObjects.Container;
     private interactPromptBg!: Phaser.GameObjects.Graphics;
@@ -266,15 +269,16 @@ export class PlayScene extends Phaser.Scene {
             }
         }
 
-        // 2. Step Player FSM & Combat
+        // 2. Step Player FSM & Bow-First Combat
         const stepOut = this.player.stepPlayer({
             moveX: input.moveX,
             moveY: input.moveY,
             aimX: input.aimX,
             aimY: input.aimY,
-            meleePressed: input.meleePressed,
             bowHeld: input.bowHeld,
             bowReleased: input.bowReleased,
+            cycleArrowDelta: input.cycleArrowDelta,
+            selectArrowIndex: input.selectArrowIndex,
             dashPressed: input.dashPressed,
             healPressed: input.healPressed,
             sparkyPressed,
@@ -282,16 +286,15 @@ export class PlayScene extends Phaser.Scene {
             nowMs: time
         });
 
+        if (stepOut.switchedArrow) {
+            AudioSystem.playFromScene(this, 'sfx_ui_move', { rate: 1.25 });
+            this.syncHudImmediate();
+        }
         if (stepOut.startedDash) {
             AudioSystem.playFromScene(this, 'sfx_dodge');
         }
-        if (stepOut.startedMeleeStep !== null) {
-            AudioSystem.playFromScene(this, 'sfx_dodge', {
-                rate: stepOut.startedMeleeStep === 3 ? 0.85 : 1.15 + stepOut.startedMeleeStep * 0.08
-            });
-        }
-        if (stepOut.emittedSlash) {
-            this.resolveMeleeSwing(stepOut.emittedSlash);
+        if (stepOut.startedBowDraw) {
+            AudioSystem.playFromScene(this, 'sfx_draw', { volume: 0.55 });
         }
         if (stepOut.emittedArrow) {
             this.spawnArrow(stepOut.emittedArrow);
@@ -330,21 +333,26 @@ export class PlayScene extends Phaser.Scene {
             });
         }
 
-        // 4. Step Projectiles, Spore Mortars, Hazards, Pickups & Ambient Motes
+        // 4. Step Projectiles, Spore Mortars, Hazards, Pickups & Living Courtyard Environment
         this.updateArrows(clampedDelta);
         this.updateSporeMortars(clampedDelta, time);
         this.updateHazards(clampedDelta, time);
         this.updatePickups(clampedDelta);
+        this.updateSwayingGrass(time, clampedDelta);
+        this.updateHeartStoneMotes(clampedDelta);
         this.updateAmbientMotes(clampedDelta);
 
-        // 5. Update Camera Rig (smooth follow + aim look-ahead clamped to zone bounds)
+        // 5. Update Camera Rig (velocity + aim look-ahead, draw focus zoom, clamped to zone bounds)
         this.cameraRig.update(
             this.player.x,
             this.player.y - 8,
             input.aimX,
             input.aimY,
             input.hasAimInput,
-            clampedDelta
+            clampedDelta,
+            stepOut.velocityX,
+            stepOut.velocityY,
+            stepOut.bowCharge01
         );
 
         // 6. Region Discovery Check
@@ -368,87 +376,35 @@ export class PlayScene extends Phaser.Scene {
         }
     }
 
-    // ─── Combat Resolution ────────────────────────────────────────────────
-
-    private resolveMeleeSwing(slash: EmittedMeleeSwing): void {
-        const halfArcRad = Phaser.Math.DegToRad(slash.arcDeg * 0.5);
-        const swingAngle = Math.atan2(slash.dirY, slash.dirX);
-        let hitAnyEnemy = false;
-        let hitAnyDestructible = false;
-
-        for (const enemy of this.enemies) {
-            if (!enemy.isAlive()) continue;
-            const dx = enemy.x - this.player.x;
-            const dy = enemy.y - this.player.y;
-            const dist = Math.hypot(dx, dy);
-            if (dist > slash.rangePx + 14) continue;
-
-            const angleToEnemy = Math.atan2(dy, dx);
-            const diff = Math.abs(Phaser.Math.Angle.Wrap(angleToEnemy - swingAngle));
-            if (diff <= halfArcRad || dist < 18) {
-                hitAnyEnemy = true;
-                const res = enemy.takeHit({
-                    damage: slash.damage,
-                    postureDamage: slash.postureDamage,
-                    knockbackSpeed: slash.knockback,
-                    fromX: this.player.x,
-                    fromY: this.player.y,
-                    director: this.director
-                });
-                this.onEnemyDamagedVisuals(enemy, res.appliedDamage, res.staggered, res.died, slash.comboStep === 3);
-            }
-        }
-
-        for (const d of this.loadedZone.destructibles) {
-            if (d.broken) continue;
-            const dx = d.x - this.player.x;
-            const dy = d.y - this.player.y;
-            const dist = Math.hypot(dx, dy);
-            if (dist > slash.rangePx + 12) continue;
-            const diff = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(dy, dx) - swingAngle));
-            if (diff <= halfArcRad || dist < 20) {
-                this.breakDestructible(d);
-                hitAnyDestructible = true;
-            }
-        }
-
-        if (hitAnyEnemy) {
-            this.player.fsm.gainThreadEnergy(slash.energyGain);
-            triggerHitStop(this, slash.hitStopMs);
-            triggerCameraShake(this, slash.comboStep === 3 ? 95 : 55, slash.comboStep === 3 ? 0.0045 : 0.0022);
-            AudioSystem.playFromScene(this, slash.comboStep === 3 ? 'sfx_hit_tagged' : 'sfx_hit');
-
-            // Thread Siphon Relic: 3rd-hit finisher weaves +8 Scarf HP!
-            if (slash.comboStep === 3 && this.saveData.relics.includes('thread_siphon')) {
-                const healed = this.player.fsm.heal(GameConfig.v3.melee.threadSiphonHeal);
-                if (healed > 0) {
-                    this.spawnFloatingNumber(this.player.x, this.player.y - 26, `+${healed}`, '#9ef0e6');
-                }
-            }
-        } else if (hitAnyDestructible) {
-            triggerCameraShake(this, 45, 0.002);
-        }
-    }
+    // ─── Bow-First Combat Resolution ──────────────────────────────────────
 
     private spawnArrow(shot: EmittedBowShot): void {
-        const key = shot.charged && this.textures?.exists?.('white_root_arrow')
+        const key = (shot.charged || shot.arrowType === 'white_root') && this.textures?.exists?.('white_root_arrow')
             ? 'white_root_arrow'
             : this.textures?.exists?.('damage_arrow')
                 ? 'damage_arrow'
                 : 'particle_thread';
 
         const startX = this.player.x + shot.dirX * 14;
-        const startY = this.player.y - 6 + shot.dirY * 14;
+        const startY = this.player.y - 8 + shot.dirY * 14;
         const sprite = this.add.image(startX, startY, key);
         sprite.setRotation(Math.atan2(shot.dirY, shot.dirX));
         sprite.setDepth(1200);
-        if (shot.charged) {
-            sprite.setScale(1.25);
+
+        if (shot.arrowType === 'shock_bolt') {
+            sprite.setScale(shot.charged ? 1.25 : 1.08);
+            sprite.setTint(0xffd166);
+        } else if (shot.arrowType === 'vine_barb') {
+            sprite.setScale(shot.charged ? 1.22 : 1.08);
+            sprite.setTint(0x5fe39b);
+        } else if (shot.charged) {
+            sprite.setScale(1.3);
             sprite.setTint(0x9ef0e6);
         }
 
         this.arrows.push({
             sprite,
+            arrowType: shot.arrowType,
             x: startX,
             y: startY,
             vx: shot.dirX * shot.speed,
@@ -459,9 +415,20 @@ export class PlayScene extends Phaser.Scene {
             charged: shot.charged,
             pierceRemaining: shot.pierceCount,
             hitIds: new Set(),
-            lifeMs: GameConfig.v3.bow.projectileLifetimeMs
+            lifeMs: GameConfig.v3.bow.projectileLifetimeMs,
+            trailAccumMs: 0
         });
 
+        // Directional camera micro-kick on arrow release!
+        this.cameraRig.applyRecoilKick(
+            shot.dirX,
+            shot.dirY,
+            shot.charged ? GameConfig.v3.cameraRecoilPx : GameConfig.v3.cameraRecoilPx * 0.55
+        );
+
+        if (shot.fellBackToWhiteRoot) {
+            AudioSystem.playFromScene(this, 'sfx_ui_back', { volume: 0.28, rate: 1.2 });
+        }
         AudioSystem.playFromScene(this, shot.charged ? 'sfx_release_full' : 'sfx_release');
         if (shot.charged) {
             triggerCameraShake(this, GameConfig.juice.fullDrawShakeMs, GameConfig.juice.fullDrawShakeIntensity);
@@ -477,14 +444,36 @@ export class PlayScene extends Phaser.Scene {
             a.y += a.vy * dt;
             a.sprite.setPosition(a.x, a.y);
 
+            // Subtle trailing glow spark on full-draw or elemental arrows
+            if (a.charged || a.arrowType !== 'white_root') {
+                a.trailAccumMs += deltaMs;
+                if (a.trailAccumMs >= 38) {
+                    a.trailAccumMs = 0;
+                    const trailTint = a.arrowType === 'shock_bolt'
+                        ? 0xffd166
+                        : a.arrowType === 'vine_barb'
+                            ? 0x5fe39b
+                            : 0x9ef0e6;
+                    spawnBurstParticles(this, a.x, a.y, 'particle_thread', 1, {
+                        minSpeed: 5,
+                        maxSpeed: 18,
+                        lifespanMs: 140,
+                        startScale: 0.55,
+                        tint: trailTint,
+                        depth: 1180
+                    });
+                }
+            }
+
             if (a.lifeMs <= 0 || isSolidAtWorld(this.loadedZone.collisionGrid, a.x, a.y)) {
-                this.spawnImpactVfx(a.x, a.y, a.charged ? 0x9ef0e6 : 0xf2d9a2);
+                const wallTint = a.arrowType === 'shock_bolt' ? 0xffd166 : a.arrowType === 'vine_barb' ? 0x5fe39b : a.charged ? 0x9ef0e6 : 0xf2d9a2;
+                this.spawnImpactVfx(a.x, a.y, wallTint);
                 a.sprite.destroy();
                 this.arrows.splice(i, 1);
                 continue;
             }
 
-            // Check destructibles
+            // Check destructibles (smashing crates/canisters restores +15 Thread Energy!)
             let consumed = false;
             for (const d of this.loadedZone.destructibles) {
                 if (d.broken) continue;
@@ -512,11 +501,30 @@ export class PlayScene extends Phaser.Scene {
                             fromY: a.y - a.vy * 0.05,
                             director: this.director
                         });
-                        this.onEnemyDamagedVisuals(enemy, res.appliedDamage, res.staggered, res.died, a.charged);
-                        AudioSystem.playFromScene(this, a.charged ? 'sfx_hit_tagged' : 'sfx_hit');
-                        if (a.charged) {
+                        this.onEnemyDamagedVisuals(enemy, res.appliedDamage, res.staggered, res.died, a.charged || a.arrowType !== 'white_root');
+
+                        // ── Arrow Type Special Effects ──
+                        if (a.arrowType === 'white_root' && a.charged) {
+                            const wr = GameConfig.v3.bow.whiteRoot;
+                            let energyGain = wr.fullHitEnergyGain;
+                            if (this.saveData.relics.includes('thread_siphon')) {
+                                energyGain += wr.relicBonusEnergy;
+                                const healed = this.player.fsm.heal(wr.relicHealHp);
+                                if (healed > 0) {
+                                    this.spawnFloatingNumber(this.player.x, this.player.y - 26, `+${healed}`, '#9ef0e6');
+                                }
+                            }
+                            this.player.fsm.gainThreadEnergy(energyGain);
                             triggerHitStop(this, GameConfig.juice.hitStopWhiteRootMs);
+                            AudioSystem.playFromScene(this, 'sfx_hit_tagged');
+                        } else if (a.arrowType === 'shock_bolt') {
+                            this.resolveShockBoltImpact(enemy, res.died);
+                        } else if (a.arrowType === 'vine_barb') {
+                            this.resolveVineBarbImpact(enemy, res.died);
+                        } else {
+                            AudioSystem.playFromScene(this, 'sfx_hit');
                         }
+
                         if (a.pierceRemaining > 0) {
                             a.pierceRemaining--;
                         } else {
@@ -531,6 +539,90 @@ export class PlayScene extends Phaser.Scene {
                 a.sprite.destroy();
                 this.arrows.splice(i, 1);
             }
+        }
+    }
+
+    private resolveShockBoltImpact(primaryTarget: EnemyV3, primaryDied: boolean): void {
+        const cfg = GameConfig.v3.bow.shockBolt;
+        AudioSystem.playFromScene(this, 'sfx_sparky_zap', { x: primaryTarget.x, y: primaryTarget.y });
+        triggerHitStop(this, GameConfig.juice.hitStopWhiteRootMs);
+        spawnBurstParticles(this, primaryTarget.x, primaryTarget.y - 8, 'particle_thread', 7, { tint: 0xffd166 });
+
+        if (!primaryDied) {
+            primaryTarget.applyStunOrStagger(cfg.stunMs, this.director);
+        }
+
+        // Chain jagged teal-gold lightning arcs to up to 2 nearby enemies within 130px!
+        const candidates = this.enemies
+            .filter((e) => e.isAlive() && e.enemyId !== primaryTarget.enemyId)
+            .map((e) => ({ enemy: e, dist: Math.hypot(e.x - primaryTarget.x, e.y - primaryTarget.y) }))
+            .filter((c) => c.dist <= cfg.chainRadiusPx)
+            .sort((a, b) => a.dist - b.dist)
+            .slice(0, cfg.chainMaxTargets);
+
+        for (const { enemy: chained } of candidates) {
+            this.drawLightningArc(primaryTarget.x, primaryTarget.y - 10, chained.x, chained.y - 10);
+            const cRes = chained.takeHit({
+                damage: cfg.chainDamage,
+                postureDamage: 18,
+                knockbackSpeed: 80,
+                fromX: primaryTarget.x,
+                fromY: primaryTarget.y,
+                director: this.director
+            });
+            if (!cRes.died) {
+                chained.applyStunOrStagger(Math.round(cfg.stunMs * 0.65), this.director);
+            }
+            this.onEnemyDamagedVisuals(chained, cRes.appliedDamage, false, cRes.died, true);
+        }
+    }
+
+    private drawLightningArc(x1: number, y1: number, x2: number, y2: number): void {
+        const g = this.add.graphics().setDepth(1360);
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const len = Math.max(1, Math.hypot(dx, dy));
+        const nx = -dy / len;
+        const ny = dx / len;
+
+        // Crisp 3-segment jagged lightning bolt (outer teal glow + bright gold-white core)
+        const p1x = x1 + dx * 0.33 + nx * (Math.random() > 0.5 ? 11 : -11);
+        const p1y = y1 + dy * 0.33 + ny * (Math.random() > 0.5 ? 11 : -11);
+        const p2x = x1 + dx * 0.67 + nx * (Math.random() > 0.5 ? -10 : 10);
+        const p2y = y1 + dy * 0.67 + ny * (Math.random() > 0.5 ? -10 : 10);
+
+        g.lineStyle(4, 0x9ef0e6, 0.72);
+        g.beginPath();
+        g.moveTo(x1, y1);
+        g.lineTo(p1x, p1y);
+        g.lineTo(p2x, p2y);
+        g.lineTo(x2, y2);
+        g.strokePath();
+
+        g.lineStyle(1.8, 0xfff5c2, 1);
+        g.beginPath();
+        g.moveTo(x1, y1);
+        g.lineTo(p1x, p1y);
+        g.lineTo(p2x, p2y);
+        g.lineTo(x2, y2);
+        g.strokePath();
+
+        this.tweens.add({
+            targets: g,
+            alpha: 0,
+            duration: 210,
+            ease: 'Quad.easeOut',
+            onComplete: () => g.destroy()
+        });
+    }
+
+    private resolveVineBarbImpact(target: EnemyV3, died: boolean): void {
+        const cfg = GameConfig.v3.bow.vineBarb;
+        AudioSystem.playFromScene(this, 'sfx_trap_vine', { x: target.x, y: target.y });
+        spawnBurstParticles(this, target.x, target.y - 4, 'particle_thread', 7, { tint: 0x5fe39b });
+        if (!died) {
+            target.applyVineRootAndMark(cfg.rootMs, cfg.markDurationMs);
+            this.spawnFloatingNumber(target.x - 14, target.y - 34, 'ROOTED!', '#5fe39b');
         }
     }
 
@@ -675,6 +767,17 @@ export class PlayScene extends Phaser.Scene {
 
     private damagePlayer(amount: number, fromX: number, fromY: number, nowMs: number): { applied: boolean; died: boolean } {
         const res = this.player.applyIncomingDamage(amount, fromX, fromY, nowMs);
+        if (res.perfectDash) {
+            AudioSystem.playFromScene(this, 'sfx_tag', { rate: 1.2 });
+            this.spawnFloatingNumber(
+                this.player.x,
+                this.player.y - 34,
+                `PERFECT! +${GameConfig.v3.player.perfectDashEnergyBonus}E`,
+                '#9ef0e6'
+            );
+            this.syncHudImmediate();
+            return { applied: false, died: false };
+        }
         if (!res.applied) return { applied: false, died: false };
 
         triggerHitStop(this, GameConfig.juice.hitStopPlayerHurtMs);
@@ -713,14 +816,14 @@ export class PlayScene extends Phaser.Scene {
     ): void {
         this.spawnImpactVfx(enemy.x, enemy.y - 8, heavy ? 0x9ef0e6 : 0xfff4d6);
         this.spawnFloatingNumber(
-            enemy.x + 14,
+            enemy.x + 16,
             enemy.y - 22,
             staggered ? `${damage}!` : String(damage),
             staggered ? '#9ef0e6' : heavy ? '#f2d9a2' : '#ffffff'
         );
 
         if (staggered && !died) {
-            this.spawnFloatingNumber(enemy.x - 16, enemy.y - 34, 'BREAK!', '#9ef0e6');
+            this.spawnFloatingNumber(enemy.x - 16, enemy.y - 62, 'BREAK!', '#9ef0e6');
             AudioSystem.playFromScene(this, 'sfx_vessel_break', { x: enemy.x, y: enemy.y, rate: 1.25 });
         }
 
@@ -754,6 +857,7 @@ export class PlayScene extends Phaser.Scene {
             7,
             { tint: d.def.kind === 'canister' ? 0x9ef0e6 : 0x8c6340 }
         );
+        this.player.fsm.gainThreadEnergy(GameConfig.v3.destructibles.smashEnergyGain);
         this.spawnPickup('threads', d.def.threadsDrop, d.x, d.y);
         if (d.def.dropsHealthMote) {
             this.spawnPickup('health', GameConfig.v3.pickups.healthMoteAmount, d.x + 6, d.y - 4);
@@ -853,7 +957,7 @@ export class PlayScene extends Phaser.Scene {
     }
 
     private spawnAmbientMotes(): void {
-        for (let i = 0; i < 18; i++) {
+        for (let i = 0; i < 22; i++) {
             const mx = 64 + Math.random() * (this.loadedZone.widthPx - 128);
             const my = 64 + Math.random() * (this.loadedZone.heightPx - 128);
             const isTeal = i % 3 === 0;
@@ -865,6 +969,67 @@ export class PlayScene extends Phaser.Scene {
                 vy: -4 - Math.random() * 7
             });
         }
+    }
+
+    private updateSwayingGrass(timeMs: number, deltaMs: number): void {
+        const grassList = this.loadedZone?.swayingGrass;
+        if (!grassList || grassList.length === 0) return;
+        const dt = Math.min(0.05, deltaMs / 1000);
+        const px = this.player.x;
+        const py = this.player.y;
+
+        for (const g of grassList) {
+            // Twilight breeze gentle sway (±4°)
+            const breezeDeg = Math.sin(timeMs * 0.0022 + g.phase) * 4;
+
+            // Physical rustle when Weaver walks through the tuft!
+            const dx = g.x - px;
+            const dy = g.y - py;
+            const dist = Math.hypot(dx, dy);
+            if (dist < 22 && timeMs - g.lastRustledMs > 260) {
+                g.lastRustledMs = timeMs;
+                const pushDir = dx >= 0 ? 1 : -1;
+                g.rustleVel += pushDir * 190;
+                spawnBurstParticles(this, g.x, g.y - 4, 'particle_dust', 2, {
+                    minSpeed: 12,
+                    maxSpeed: 32,
+                    lifespanMs: 240,
+                    startScale: 0.6,
+                    tint: 0x56855d,
+                    depth: Math.round(g.y + 4)
+                });
+            }
+
+            // Damped spring physics back to 0°
+            const springK = 52;
+            const damping = 7.5;
+            const accel = -springK * g.rustleDeg - damping * g.rustleVel;
+            g.rustleVel += accel * dt;
+            g.rustleDeg = Math.max(-16, Math.min(16, g.rustleDeg + g.rustleVel * dt));
+
+            g.sprite.setAngle(breezeDeg + g.rustleDeg);
+        }
+    }
+
+    private updateHeartStoneMotes(deltaMs: number): void {
+        const hs = this.loadedZone?.heartStonePos;
+        if (!hs) return;
+        this.shrineMoteAccumMs += deltaMs;
+        if (this.shrineMoteAccumMs < 460) return;
+        this.shrineMoteAccumMs = 0;
+
+        const ox = hs.x + (Math.random() - 0.5) * 26;
+        const oy = hs.y + 4;
+        const mote = this.add.circle(ox, oy, 1.8, Math.random() > 0.35 ? 0x9ef0e6 : 0xf2d9a2, 0.72).setDepth(1160);
+        this.tweens.add({
+            targets: mote,
+            y: oy - 34 - Math.random() * 14,
+            x: ox + (Math.random() - 0.5) * 14,
+            alpha: 0,
+            duration: 1450,
+            ease: 'Sine.easeOut',
+            onComplete: () => mote.destroy()
+        });
     }
 
     private updateAmbientMotes(deltaMs: number): void {
@@ -969,7 +1134,7 @@ export class PlayScene extends Phaser.Scene {
             AudioSystem.playFromScene(this, 'sfx_pickup_pure');
             spawnBurstParticles(this, inter.x, inter.y - 4, 'particle_thread', 8, { tint: 0xf2d9a2 });
             this.game.events.emit(Events.V3_RELIC_ACQUIRED, { relicId: def.relicId, name: def.relicName });
-            this.game.events.emit(Events.V3_TOAST, `RELIC FOUND: ${def.relicName} (+8 HP Melee Finishers)`);
+            this.game.events.emit(Events.V3_TOAST, `RELIC FOUND: ${def.relicName} (+6 HP & +10E Full-Draw)`);
             this.persistSave();
             this.syncHudImmediate();
             return;
@@ -1074,6 +1239,7 @@ export class PlayScene extends Phaser.Scene {
             maxHp: this.player.fsm.maxHp,
             threadEnergy: this.player.fsm.threadEnergy,
             maxThreadEnergy: this.player.fsm.maxThreadEnergy,
+            activeArrowType: this.player.fsm.activeArrowType,
             spoolCharges: this.player.fsm.spoolCharges,
             maxSpoolCharges: this.player.fsm.maxSpoolCharges,
             dashCharges: this.player.fsm.dashCharges,
@@ -1122,7 +1288,8 @@ export class PlayScene extends Phaser.Scene {
                     y: Math.round(this.player.y),
                     hp: this.player.fsm.hp,
                     maxHp: this.player.fsm.maxHp,
-                    energy: this.player.fsm.threadEnergy,
+                    energy: Math.round(this.player.fsm.threadEnergy),
+                    arrowType: this.player.fsm.activeArrowType,
                     spools: this.player.fsm.spoolCharges,
                     dashCharges: this.player.fsm.dashCharges,
                     state: this.player.fsm.state

@@ -39,6 +39,16 @@ export interface LoadedGate {
     openTileIndex: number;
 }
 
+export interface SwayingGrassProp {
+    sprite: Phaser.GameObjects.Sprite;
+    x: number;
+    y: number;
+    phase: number;
+    rustleDeg: number;
+    rustleVel: number;
+    lastRustledMs: number;
+}
+
 export interface LoadedZone {
     zone: ZoneDefinition;
     widthPx: number;
@@ -48,6 +58,8 @@ export interface LoadedZone {
     gates: Map<string, LoadedGate>;
     destructibles: LoadedDestructible[];
     interactables: LoadedInteractable[];
+    swayingGrass: SwayingGrassProp[];
+    heartStonePos: { x: number; y: number } | null;
     gateLayer: Phaser.Tilemaps.TilemapLayer | null;
     openGate: (gateId: string) => boolean;
     getRegionAt: (x: number, y: number) => string | null;
@@ -160,26 +172,42 @@ export class ZoneLoader {
             addStaticColliderRect(car.col * ts + 4, car.row * ts + 4, ts * 2 - 8, ts - 6);
         }
 
-        // 4. Decorative & Atmospheric Props (lamps, saplings, planters, benches, grass)
+        // 4. Decorative & Atmospheric Props (lamps, saplings, planters, benches, reactive swaying grass)
+        const swayingGrass: SwayingGrassProp[] = [];
         for (const prop of zone.props) {
             const pos = tileToWorldCenter(prop.col, prop.row, ts);
             const sprite = scene.add.sprite(pos.x, pos.y, V3_ASSET_KEYS.PROPS, prop.frame);
-            const isFloorProp = prop.frame === V3_PROP_FRAME.GRASS_TUFT_1 || prop.frame === V3_PROP_FRAME.GRASS_TUFT_2;
-            sprite.setDepth(isFloorProp ? 3 : pos.y + (prop.depthOffset ?? 4));
+            const isGrass = prop.frame === V3_PROP_FRAME.GRASS_TUFT_1 || prop.frame === V3_PROP_FRAME.GRASS_TUFT_2;
+            sprite.setDepth(isGrass ? 3 : pos.y + (prop.depthOffset ?? 4));
+
+            if (isGrass) {
+                sprite.setOrigin(0.5, 0.85);
+                sprite.setPosition(pos.x, pos.y + 10);
+                swayingGrass.push({
+                    sprite,
+                    x: pos.x,
+                    y: pos.y + 6,
+                    phase: pos.x * 0.045 + pos.y * 0.02,
+                    rustleDeg: 0,
+                    rustleVel: 0,
+                    lastRustledMs: 0
+                });
+            }
 
             if (prop.solid) {
                 addStaticColliderRect(pos.x - 10, pos.y - 6, 20, 14);
             }
 
             if (prop.glowColor !== undefined && prop.glowRadius) {
-                const halo = scene.add.circle(pos.x, pos.y - 4, prop.glowRadius, prop.glowColor, 0.11);
+                const isLantern = prop.frame === V3_PROP_FRAME.LAMP_POST_LIT;
+                const halo = scene.add.circle(pos.x, pos.y - 4, prop.glowRadius, prop.glowColor, isLantern ? 0.19 : 0.13);
                 halo.setDepth(4);
                 halo.setBlendMode?.(Phaser.BlendModes.ADD);
                 scene.tweens?.add?.({
                     targets: halo,
-                    alpha: { from: 0.08, to: 0.16 },
-                    scale: { from: 0.96, to: 1.04 },
-                    duration: 2100,
+                    alpha: isLantern ? { from: 0.16, to: 0.24 } : { from: 0.09, to: 0.17 },
+                    scale: { from: 0.96, to: 1.05 },
+                    duration: isLantern ? 1750 + (prop.col % 4) * 240 : 2200,
                     yoyo: true,
                     repeat: -1,
                     ease: 'Sine.easeInOut'
@@ -298,6 +326,14 @@ export class ZoneLoader {
             return null;
         };
 
+        let heartStonePos: { x: number; y: number } | null = null;
+        for (const inter of interactables) {
+            if (inter.def.kind === 'heart_stone') {
+                heartStonePos = { x: inter.x, y: inter.y };
+                break;
+            }
+        }
+
         return {
             zone,
             widthPx,
@@ -307,6 +343,8 @@ export class ZoneLoader {
             gates,
             destructibles,
             interactables,
+            swayingGrass,
+            heartStonePos,
             gateLayer,
             openGate,
             getRegionAt

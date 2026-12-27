@@ -1,13 +1,15 @@
 import Phaser from 'phaser';
 import { GameConfig } from '../config/GameConfig';
-import { V3_ASSET_KEYS } from '../config/V3Assets';
+import { hasValidV3Texture, V3_ASSET_KEYS } from '../config/V3Assets';
 import { snapDirectionName } from '../core/DirectionSnap';
 import { PlayerDirection } from '../core/PlayerSpriteConfig';
-import { EmittedMeleeSwing, PlayerStateMachine, PlayerStepInput, PlayerStepOutput } from '../combat/PlayerStateMachine';
+import { ArrowType, PlayerStateMachine, PlayerStepInput, PlayerStepOutput } from '../combat/PlayerStateMachine';
 import { BowOverlay } from './BowOverlay';
+import { AudioSystem } from '../systems/AudioSystem';
 import {
     applyDirectionalKnockback,
     clearEntityKnockback,
+    spawnBurstParticles,
     stepEntityKnockback,
     triggerWhiteHitFlash
 } from '../utils/GameFeel';
@@ -17,20 +19,38 @@ interface ScarfNode {
     y: number;
 }
 
+const ARROW_AURA_COLORS: Record<ArrowType, number> = {
+    white_root: 0x9ef0e6,
+    shock_bolt: 0xffd166,
+    vine_barb: 0x5fe39b
+};
+
 /**
- * PlayerV3 — Responsive V3 Action-Adventure Weaver Entity
+ * PlayerV3 — High-Craft Bow-First Weaver Entity
  *
- * Uses native 64x64 Weaver directional spritesheets via DirectionSnap (never rotates sprite),
- * BowOverlay, 8-node Verlet crimson scarf, directional slash arcs, and Sparky companion orbit.
+ * Features:
+ * - 8-frame fluid run (`v3_weaver_run`) with synchronized footstep dust & subtle surface ticks
+ * - 6-frame full-body bow draw & snap release (`v3_weaver_bow`, auto-hiding floating BowOverlay)
+ * - 6-frame smear dash (`v3_weaver_dash`) with 4-ghost afterimage trail + launch/skid dust
+ * - Living twilight-breeze Verlet crimson scarf & gentle idle breathing
+ * - Graceful automatic fallback to existing Weaver sheets whenever any V3 sheet is absent
  */
 export class PlayerV3 extends Phaser.Physics.Arcade.Sprite {
     public readonly fsm = new PlayerStateMachine();
     private readonly shadow: Phaser.GameObjects.Image;
     private readonly bowOverlay: BowOverlay;
     private readonly scarfGraphics: Phaser.GameObjects.Graphics;
-    private readonly weaveRing: Phaser.GameObjects.Graphics;
+    private readonly auraGraphics: Phaser.GameObjects.Graphics;
     private readonly scarfNodes: ScarfNode[] = [];
+
     private scarfTime = 0;
+    private breathTime = 0;
+    private footstepAccumMs = 0;
+    private lastRunFootstepFrame = -1;
+    private wasDashing = false;
+    private dashGhostAccumMs = 0;
+    private dashGhostIndex = 0;
+    private wasFullDraw = false;
 
     // Sparky companion visuals
     public readonly sparkySprite: Phaser.GameObjects.Sprite;
@@ -56,25 +76,20 @@ export class PlayerV3 extends Phaser.Physics.Arcade.Sprite {
             body.setOffset(GameConfig.v3.player.bodyOffsetX, GameConfig.v3.player.bodyOffsetY);
         }
 
-        // Ground shadow
         const shadowKey = scene.textures?.exists?.('shadow') ? 'shadow' : 'particle_dust';
         this.shadow = scene.add.image(x, y + 6, shadowKey);
         this.shadow.setAlpha(0.48);
         this.shadow.setScale(0.9, 0.65);
 
-        // Bow overlay
         this.bowOverlay = new BowOverlay(scene, x, y);
 
-        // Verlet scarf
         this.scarfGraphics = scene.add.graphics();
         for (let i = 0; i < GameConfig.juice.scarfNodes; i++) {
             this.scarfNodes.push({ x, y: y - 8 + i * 3 });
         }
 
-        // Mending Spool weave ring
-        this.weaveRing = scene.add.graphics();
+        this.auraGraphics = scene.add.graphics();
 
-        // Sparky companion sprite
         const sparkyKey = scene.textures?.exists?.('sparky') ? 'sparky' : 'spider_bot';
         this.sparkySprite = scene.add.sprite(x - 24, y - 14, sparkyKey, 0);
         this.sparkySprite.setOrigin(0.5, 0.5);
@@ -88,7 +103,6 @@ export class PlayerV3 extends Phaser.Physics.Arcade.Sprite {
     public stepPlayer(input: PlayerStepInput): PlayerStepOutput {
         const out = this.fsm.step(input);
 
-        // Apply physics velocity (respect active hurt knockback decay cleanly)
         const kbActive = stepEntityKnockback(this, input.nowMs);
         if (!kbActive) {
             if (this.fsm.state === 'dead') {
@@ -98,8 +112,10 @@ export class PlayerV3 extends Phaser.Physics.Arcade.Sprite {
             }
         }
 
-        // Subtle squash-stretch juice on dash start
+        // Dash start & exit dust + 4-ghost afterimage trail
         if (out.startedDash) {
+            this.dashGhostAccumMs = 0;
+            this.dashGhostIndex = 0;
             this.scene.tweens?.killTweensOf?.(this);
             this.setScale(GameConfig.juice.dodgeSquashX, GameConfig.juice.dodgeSquashY);
             this.scene.tweens?.add?.({
@@ -110,33 +126,79 @@ export class PlayerV3 extends Phaser.Physics.Arcade.Sprite {
                 ease: 'Quad.easeOut'
             });
             this.spawnDashAfterimage();
+            spawnBurstParticles(this.scene, this.x, this.y + 3, 'particle_dust', 5, {
+                minSpeed: 28,
+                maxSpeed: 76,
+                lifespanMs: 220,
+                startScale: 0.9,
+                tint: 0xd9cdb8,
+                depth: Math.round(this.y + 2)
+            });
         }
 
-        // Directional slash arc VFX
-        if (out.emittedSlash) {
-            this.spawnSlashArcVfx(out.emittedSlash);
+        if (out.state === 'dash') {
+            this.dashGhostAccumMs += input.deltaMs;
+            if (this.dashGhostAccumMs >= GameConfig.v3.player.dashGhostIntervalMs && this.dashGhostIndex < 4) {
+                this.dashGhostAccumMs -= GameConfig.v3.player.dashGhostIntervalMs;
+                this.spawnDashAfterimage();
+            }
+        } else if (this.wasDashing) {
+            // Crisp 3-particle skid puff on dash stop
+            spawnBurstParticles(this.scene, this.x, this.y + 4, 'particle_dust', 3, {
+                minSpeed: 18,
+                maxSpeed: 52,
+                lifespanMs: 200,
+                startScale: 0.78,
+                tint: 0xc9bfb0,
+                depth: Math.round(this.y + 2)
+            });
+        }
+        this.wasDashing = out.state === 'dash';
+
+        // Crisp bow release squash/recoil
+        if (out.emittedArrow) {
+            this.wasFullDraw = false;
+            this.scene.tweens?.killTweensOf?.(this);
+            this.setScale(GameConfig.juice.bowReleaseSquashX, GameConfig.juice.bowReleaseSquashY);
+            this.scene.tweens?.add?.({
+                targets: this,
+                scaleX: 1,
+                scaleY: 1,
+                duration: GameConfig.juice.bowReleaseSquashMs,
+                ease: 'Quad.easeOut'
+            });
         }
 
-        // Update directional animation frames (zero character setAngle!)
+        // Full-draw ready subtle sparkle cue
+        if (out.state === 'bow_charge' && out.bowCharge01 >= 1 && !this.wasFullDraw) {
+            this.wasFullDraw = true;
+            AudioSystem.playFromScene(this.scene, 'sfx_ui_move', { rate: 1.55, volume: 0.45 });
+        } else if (out.state !== 'bow_charge') {
+            this.wasFullDraw = false;
+        }
+
+        // Directional animation & footstep synchronization
         const dirAngle = Math.atan2(out.facingY, out.facingX);
         this.currentDirection = snapDirectionName(dirAngle);
-        this.updateAnimation(out);
+        const usingFullBodyBow = this.updateAnimation(out, input.deltaMs);
 
-        // Charge glow tint when bow is charged & energy is ready for White-Root shot
-        const readyWhiteRoot =
-            out.state === 'bow_charge' &&
-            out.bowCharge01 >= 1 &&
-            this.fsm.threadEnergy >= GameConfig.v3.bow.chargedEnergyCost;
-        if (readyWhiteRoot && !this.chargeTintActive) {
+        // Charge glow tint when bow hits 100% draw
+        const isFullChargeGlow = out.state === 'bow_charge' && out.bowCharge01 >= 1;
+        if (isFullChargeGlow && !this.chargeTintActive) {
             this.chargeTintActive = true;
-            this.setTint(0x9ef0e6);
-        } else if (!readyWhiteRoot && this.chargeTintActive && !(this as any)._isHitFlashing) {
+            this.setTint(ARROW_AURA_COLORS[out.activeArrowType]);
+        } else if (!isFullChargeGlow && this.chargeTintActive && !(this as any)._isHitFlashing) {
             this.chargeTintActive = false;
             this.clearTint();
         }
 
-        // Update BowOverlay, Scarf, Shadow, Weave ring, Sparky
+        // Ground shadow (stretches softly during dash)
         this.shadow.setPosition(this.x, this.y + 6);
+        this.shadow.setScale(out.state === 'dash' ? 1.12 : 0.9, out.state === 'dash' ? 0.55 : 0.65);
+
+        // Hide floating BowOverlay when full-body v3_weaver_bow is active (zero double-bow!)
+        const showFallbackBowOverlay =
+            !usingFullBodyBow && (out.state === 'bow_charge' || out.state === 'bow_release');
         this.bowOverlay.updateOverlay(
             this.x,
             this.y - 4,
@@ -144,11 +206,11 @@ export class PlayerV3 extends Phaser.Physics.Arcade.Sprite {
             out.bowCharge01,
             this.depth,
             out.state === 'dead',
-            out.state === 'bow_charge' || out.state === 'bow_release'
+            showFallbackBowOverlay
         );
 
-        this.updateScarf(input.deltaMs, out.state === 'dash');
-        this.updateWeaveRing(out.state === 'heal_spool' ? out.healProgress01 : 0);
+        this.updateScarf(input.deltaMs, out.velocityX, out.velocityY, out.state === 'dash');
+        this.updateAuras(out);
         this.updateSparky(input.deltaMs, out.triggeredSparkyPulse);
         this.syncVisualDepths();
 
@@ -160,20 +222,22 @@ export class PlayerV3 extends Phaser.Physics.Arcade.Sprite {
         sourceX: number,
         sourceY: number,
         nowMs: number
-    ): { applied: boolean; died: boolean; damage: number } {
+    ): { applied: boolean; died: boolean; damage: number; perfectDash: boolean } {
         const res = this.fsm.takeDamage(amount, nowMs);
+        if (res.perfectDash) {
+            this.spawnPerfectDashFlash();
+            return res;
+        }
         if (!res.applied) return res;
 
         triggerWhiteHitFlash(this, this.scene, () => {
             this.chargeTintActive = false;
         });
 
-        const kx = this.x - sourceX;
-        const ky = this.y - sourceY;
         applyDirectionalKnockback(
             this,
-            kx,
-            ky,
+            this.x - sourceX,
+            this.y - sourceY,
             GameConfig.juice.playerHurtKnockbackSpeed,
             GameConfig.juice.playerHurtKnockbackMs,
             this.scene
@@ -189,6 +253,8 @@ export class PlayerV3 extends Phaser.Physics.Arcade.Sprite {
         this.clearTint();
         this.chargeTintActive = false;
         this.setAlpha(1);
+        this.setScale(1, 1);
+        this.setFlipX(false);
         this.fsm.respawn();
         for (const node of this.scarfNodes) {
             node.x = x;
@@ -198,29 +264,153 @@ export class PlayerV3 extends Phaser.Physics.Arcade.Sprite {
         this.syncVisualDepths();
     }
 
-    private updateAnimation(out: PlayerStepOutput): void {
+    /**
+     * Drives high-craft V3 animations with automatic fallback to existing Weaver sheets.
+     * Returns true when full-body `v3_weaver_bow` is actively driving the sprite.
+     */
+    private updateAnimation(out: PlayerStepOutput, deltaMs: number): boolean {
         const dir = this.currentDirection;
-        let desiredKey = `player_idle_${dir}`;
+        const hasV3Run = hasValidV3Texture(this.scene, V3_ASSET_KEYS.WEAVER_RUN) && this.scene.anims?.exists?.('v3_weaver_run_south');
+        const hasV3Bow = hasValidV3Texture(this.scene, V3_ASSET_KEYS.WEAVER_BOW);
+        const hasV3Dash = hasValidV3Texture(this.scene, V3_ASSET_KEYS.WEAVER_DASH);
+        let usingFullBodyBow = false;
 
-        if (out.state === 'dead') {
-            desiredKey = `player_death_${dir}`;
-        } else if (out.state === 'hurt') {
-            desiredKey = `player_hurt_${dir}`;
-        } else if (out.state === 'dash') {
-            desiredKey = `player_dodge_${dir}`;
-        } else if (
-            out.state === 'move' ||
-            out.state === 'melee_1' ||
-            out.state === 'melee_2' ||
-            out.state === 'melee_3' ||
-            (out.state === 'bow_charge' && Math.hypot(out.velocityX, out.velocityY) > 10)
-        ) {
-            desiredKey = `player_walk_${dir}`;
+        // 1. Dead / Hurt
+        if (out.state === 'dead' || out.state === 'hurt') {
+            this.setFlipX(false);
+            this.setScale(1, 1);
+            const key = out.state === 'dead' ? `player_death_${dir}` : `player_hurt_${dir}`;
+            if (key !== this.currentAnimKey && this.scene.anims?.exists?.(key)) {
+                this.currentAnimKey = key;
+                this.play(key, true);
+            }
         }
+        // 2. Silky 6-Frame Dash (v3_weaver_dash: 0 crouch, 1..3 smear, 4 skid, 5 settle)
+        else if (out.state === 'dash') {
+            if (hasV3Dash) {
+                this.anims?.stop();
+                this.currentAnimKey = 'v3_weaver_dash';
+                const p = out.dashProgress01;
+                const frameIdx = p < 0.16 ? 0 : p < 0.36 ? 1 : p < 0.56 ? 2 : p < 0.74 ? 3 : p < 0.88 ? 4 : 5;
+                this.setTexture(V3_ASSET_KEYS.WEAVER_DASH, frameIdx);
+                this.setFlipX(out.facingX < -0.05);
+            } else {
+                this.setFlipX(false);
+                const key = `player_dodge_${dir}`;
+                if (key !== this.currentAnimKey && this.scene.anims?.exists?.(key)) {
+                    this.currentAnimKey = key;
+                    this.play(key, true);
+                }
+            }
+        }
+        // 3. Full-Body 6-Frame Bow Draw & Release (v3_weaver_bow: Row 0 E, Row 1 S, Row 2 N)
+        else if (out.state === 'bow_charge' || out.state === 'bow_release') {
+            if (hasV3Bow) {
+                usingFullBodyBow = true;
+                this.anims?.stop();
+                this.currentAnimKey = 'v3_weaver_bow';
 
-        if (desiredKey !== this.currentAnimKey && this.scene.anims?.exists?.(desiredKey)) {
-            this.currentAnimKey = desiredKey;
-            this.play(desiredKey, true);
+                const absX = Math.abs(out.facingX);
+                const absY = Math.abs(out.facingY);
+                let row = 1; // South default
+                let flipX = false;
+                if (absX >= absY * 0.85) {
+                    row = 0; // East / mirrored West
+                    flipX = out.facingX < 0;
+                } else if (out.facingY < 0) {
+                    row = 2; // North
+                }
+
+                let col = 0;
+                if (out.state === 'bow_charge') {
+                    col = Math.min(3, Math.floor(out.bowCharge01 * 3.99));
+                } else {
+                    col = out.bowReleaseProgress01 < 0.48 ? 4 : 5;
+                }
+
+                this.setTexture(V3_ASSET_KEYS.WEAVER_BOW, row * 6 + col);
+                this.setFlipX(flipX);
+
+                // Subtle strafe stance bob while moving and aiming
+                if (out.speedRatio01 > 0.15) {
+                    this.breathTime += deltaMs / 1000;
+                    const bob = Math.sin(this.breathTime * 11) * 0.025;
+                    this.setScale(1 - bob * 0.5, 1 + bob);
+                    this.tickFootstepCadence(deltaMs, out.speedRatio01 * 0.65);
+                } else {
+                    this.setScale(1, 1);
+                }
+            } else {
+                this.setFlipX(false);
+                const moving = out.speedRatio01 > 0.1;
+                const key = moving ? `player_walk_${dir}` : `player_idle_${dir}`;
+                if (key !== this.currentAnimKey && this.scene.anims?.exists?.(key)) {
+                    this.currentAnimKey = key;
+                    this.play(key, true);
+                }
+                if (moving) this.tickFootstepCadence(deltaMs, out.speedRatio01 * 0.65);
+            }
+        }
+        // 4. Fluid 8-Frame Run (v3_weaver_run: Row 0 S, Row 1 E/flipW, Row 2 N)
+        else if (out.state === 'move') {
+            this.setScale(1, 1);
+            if (hasV3Run) {
+                const absX = Math.abs(out.facingX);
+                const absY = Math.abs(out.facingY);
+                let desiredKey = 'v3_weaver_run_south';
+                let flipX = false;
+                if (absX >= absY * 0.85) {
+                    desiredKey = 'v3_weaver_run_east';
+                    flipX = out.facingX < 0;
+                } else if (out.facingY < 0) {
+                    desiredKey = 'v3_weaver_run_north';
+                }
+
+                this.setFlipX(flipX);
+                if (desiredKey !== this.currentAnimKey) {
+                    this.currentAnimKey = desiredKey;
+                    this.play(desiredKey, true);
+                }
+                if (this.anims) {
+                    this.anims.timeScale = 0.72 + 0.35 * out.speedRatio01;
+                }
+
+                // Synchronized footstep dust & soft surface tick on frames 2 & 6 of the 8-frame run!
+                const curIdx = this.anims?.currentFrame?.index ?? 0; // 1..8 in Phaser
+                const localStep = (curIdx - 1) % 8;
+                if ((localStep === 2 || localStep === 6) && localStep !== this.lastRunFootstepFrame) {
+                    this.lastRunFootstepFrame = localStep;
+                    this.emitFootstep(out.speedRatio01);
+                } else if (localStep !== 2 && localStep !== 6) {
+                    this.lastRunFootstepFrame = -1;
+                }
+            } else {
+                this.setFlipX(false);
+                const key = `player_walk_${dir}`;
+                if (key !== this.currentAnimKey && this.scene.anims?.exists?.(key)) {
+                    this.currentAnimKey = key;
+                    this.play(key, true);
+                }
+                this.tickFootstepCadence(deltaMs, out.speedRatio01);
+            }
+        }
+        // 5. Breathing Idle / Heal Weave
+        else {
+            this.setFlipX(false);
+            this.footstepAccumMs = 0;
+            this.lastRunFootstepFrame = -1;
+            const key = `player_idle_${dir}`;
+            if (key !== this.currentAnimKey && this.scene.anims?.exists?.(key)) {
+                this.currentAnimKey = key;
+                this.play(key, true);
+            }
+            if (this.anims) {
+                this.anims.timeScale = 1.0;
+            }
+            // Subtle organic breathing motion while standing still
+            this.breathTime += deltaMs / 1000;
+            const breath = Math.sin(this.breathTime * 2.5) * 0.022;
+            this.setScale(1 - breath * 0.45, 1 + breath);
         }
 
         // Subtle i-frame flicker when recovering from damage (not during dash)
@@ -229,89 +419,133 @@ export class PlayerV3 extends Phaser.Physics.Arcade.Sprite {
         } else {
             this.setAlpha(1);
         }
+
+        return usingFullBodyBow;
     }
 
-    private spawnSlashArcVfx(slash: EmittedMeleeSwing): void {
-        const angle = Math.atan2(slash.dirY, slash.dirX);
-        const offsetDist = slash.comboStep === 3 ? 22 : 18;
-        const sx = this.x + slash.dirX * offsetDist;
-        const sy = this.y - 6 + slash.dirY * offsetDist;
-
-        if (this.scene.textures?.exists?.(V3_ASSET_KEYS.SLASH_ARC)) {
-            const vfx = this.scene.add.sprite(sx, sy, V3_ASSET_KEYS.SLASH_ARC, 0);
-            vfx.setRotation(angle);
-            vfx.setFlipY(slash.comboStep === 2);
-            const scale = slash.comboStep === 3 ? 1.32 : slash.comboStep === 2 ? 1.08 : 1.0;
-            vfx.setScale(scale);
-            if (slash.comboStep === 3) {
-                vfx.setTint(0x9ef0e6);
-            }
-            vfx.setDepth(this.depth + 6);
-            if (this.scene.anims?.exists?.('v3_slash_arc_play')) {
-                vfx.play('v3_slash_arc_play');
-                vfx.once('animationcomplete', () => vfx.destroy());
-            } else {
-                this.scene.time?.delayedCall?.(140, () => vfx.destroy());
-            }
+    private tickFootstepCadence(deltaMs: number, intensity01: number): void {
+        this.footstepAccumMs += deltaMs;
+        if (this.footstepAccumMs >= GameConfig.v3.player.footstepCadenceMs) {
+            this.footstepAccumMs -= GameConfig.v3.player.footstepCadenceMs;
+            this.emitFootstep(intensity01);
         }
+    }
+
+    private emitFootstep(intensity01: number): void {
+        if (intensity01 < 0.2) return;
+        // Tiny crisp pixel dust puff at the Weaver's feet
+        spawnBurstParticles(this.scene, this.x, this.y + 3, 'particle_dust', 2, {
+            minSpeed: 10,
+            maxSpeed: 28,
+            lifespanMs: 185,
+            startScale: 0.62,
+            tint: 0xc9bfb0,
+            depth: Math.round(this.y + 1)
+        });
+        // Cozy, quiet, pitch-varied footstep tick
+        const pitch = 0.85 + Math.random() * 0.28;
+        AudioSystem.playFromScene(this.scene, 'sfx_plate', {
+            volume: 0.14 * Math.min(1, intensity01),
+            rate: pitch,
+            cooldownMs: 170
+        });
     }
 
     private spawnDashAfterimage(): void {
         if (!this.scene.add?.sprite) return;
+        this.dashGhostIndex++;
         const ghost = this.scene.add.sprite(this.x, this.y, this.texture.key, this.frame?.name ?? 0);
         ghost.setOrigin(this.originX, this.originY);
-        ghost.setTint(0x9ef0e6);
-        ghost.setAlpha(0.45);
+        ghost.setFlipX(this.flipX);
+        ghost.setTint(this.dashGhostIndex % 2 === 1 ? 0x9ef0e6 : 0xff5a4f);
+        ghost.setAlpha(0.48);
         ghost.setDepth(this.depth - 1);
         this.scene.tweens?.add?.({
             targets: ghost,
             alpha: 0,
-            duration: 180,
+            duration: 195,
+            ease: 'Quad.easeOut',
             onComplete: () => ghost.destroy()
         });
     }
 
-    private updateWeaveRing(progress01: number): void {
-        this.weaveRing.clear();
-        if (progress01 <= 0) return;
-
-        this.weaveRing.setDepth(this.depth + 4);
-        this.weaveRing.lineStyle(2, 0xc83748, 0.85);
-        this.weaveRing.beginPath();
-        this.weaveRing.arc(
-            this.x,
-            this.y - 6,
-            18,
-            -Math.PI / 2,
-            -Math.PI / 2 + Math.PI * 2 * progress01
-        );
-        this.weaveRing.strokePath();
-
-        this.weaveRing.lineStyle(1, 0xf2d9a2, 0.7);
-        this.weaveRing.strokeCircle(this.x, this.y - 6, 18);
+    private spawnPerfectDashFlash(): void {
+        const ring = this.scene.add.circle(this.x, this.y - 6, 12, 0x9ef0e6, 0.35)
+            .setStrokeStyle(2.5, 0x9ef0e6, 0.95)
+            .setDepth(this.depth + 8);
+        this.scene.tweens?.add?.({
+            targets: ring,
+            radius: 44,
+            alpha: 0,
+            duration: 260,
+            ease: 'Cubic.easeOut',
+            onComplete: () => ring.destroy()
+        });
     }
 
-    private updateScarf(deltaMs: number, isDashing: boolean): void {
+    private updateAuras(out: PlayerStepOutput): void {
+        this.auraGraphics.clear();
+        this.auraGraphics.setDepth(this.depth + 4);
+
+        // 1. Mending Spool weave ring
+        if (out.state === 'heal_spool' && out.healProgress01 > 0) {
+            this.auraGraphics.lineStyle(2, 0xc83748, 0.85);
+            this.auraGraphics.beginPath();
+            this.auraGraphics.arc(
+                this.x,
+                this.y - 6,
+                18,
+                -Math.PI / 2,
+                -Math.PI / 2 + Math.PI * 2 * out.healProgress01
+            );
+            this.auraGraphics.strokePath();
+            this.auraGraphics.lineStyle(1, 0xf2d9a2, 0.7);
+            this.auraGraphics.strokeCircle(this.x, this.y - 6, 18);
+        }
+
+        // 2. Bowstring tension aura at Weaver's bow hand colored by active arrow type
+        if (out.state === 'bow_charge' && out.bowCharge01 > 0.08) {
+            const color = ARROW_AURA_COLORS[out.activeArrowType];
+            const handX = this.x + out.facingX * 12;
+            const handY = this.y - 10 + out.facingY * 10;
+            const radius = 5 + out.bowCharge01 * 7;
+            const full = out.bowCharge01 >= 1;
+
+            this.auraGraphics.lineStyle(full ? 2.2 : 1.3, color, full ? 0.95 : 0.65);
+            this.auraGraphics.strokeCircle(handX, handY, radius);
+            if (full) {
+                this.auraGraphics.fillStyle(color, 0.35);
+                this.auraGraphics.fillCircle(handX, handY, 5);
+            }
+        }
+    }
+
+    private updateScarf(deltaMs: number, vx: number, vy: number, isDashing: boolean): void {
         if (this.scarfNodes.length === 0) return;
         this.scarfTime += deltaMs / 1000;
+        const dt = Math.min(0.05, deltaMs / 1000);
 
         const healthRatio = Math.max(0, Math.min(1, this.fsm.hp / Math.max(1, this.fsm.maxHp)));
-        const activeNodes = Math.max(3, Math.round(this.scarfNodes.length * (0.35 + 0.65 * healthRatio)));
-        const anchorX = this.x;
-        const anchorY = this.y - 12;
+        const activeNodes = Math.max(3, Math.round(this.scarfNodes.length * (0.38 + 0.62 * healthRatio)));
 
-        this.scarfNodes[0].x = anchorX;
-        this.scarfNodes[0].y = anchorY;
+        // Anchor slightly behind facing neck
+        this.scarfNodes[0].x = this.x - vx * 0.015;
+        this.scarfNodes[0].y = this.y - 13;
 
-        const segLen = (GameConfig.juice.scarfMaxLength / this.scarfNodes.length) * (isDashing ? 1.25 : 0.9);
-        const swayAmp = GameConfig.juice.scarfIdleSwayAmp * (isDashing ? GameConfig.juice.scarfDodgeWhipMul : 1);
+        const segLen = (GameConfig.juice.scarfMaxLength / this.scarfNodes.length) * (isDashing ? 1.3 : 0.92);
+        const speed = Math.hypot(vx, vy);
+        // Gentle persistent twilight breeze blowing ESE even when idle + strong drag behind velocity!
+        const breezeX = 18 + Math.sin(this.scarfTime * 1.9) * 8;
+        const breezeY = 5 + Math.cos(this.scarfTime * 2.4) * 4;
+        const dragMul = isDashing ? 0.36 : 0.24;
 
         for (let i = 1; i < this.scarfNodes.length; i++) {
             const prev = this.scarfNodes[i - 1];
             const cur = this.scarfNodes[i];
-            const sway = Math.sin(this.scarfTime * GameConfig.juice.scarfIdleSwayHz * Math.PI + i * 0.7) * swayAmp * 0.14;
-            cur.x += sway;
-            cur.y += 0.18;
+            const flutter = Math.sin(this.scarfTime * 7.2 + i * 0.85) * (speed > 20 ? 18 : 11);
+
+            cur.x += (-vx * dragMul + breezeX + flutter * 0.35) * dt;
+            cur.y += (-vy * dragMul + breezeY + flutter * 0.45) * dt;
 
             const dx = cur.x - prev.x;
             const dy = cur.y - prev.y;
@@ -332,8 +566,8 @@ export class PlayerV3 extends Phaser.Physics.Arcade.Sprite {
         for (let i = 0; i < activeNodes - 1; i++) {
             const a = this.scarfNodes[i];
             const b = this.scarfNodes[i + 1];
-            const thickness = Math.max(1.5, 4.2 - i * 0.42);
-            this.scarfGraphics.lineStyle(thickness, color, 0.92);
+            const thickness = Math.max(1.6, 4.4 - i * 0.42);
+            this.scarfGraphics.lineStyle(thickness, color, 0.94);
             this.scarfGraphics.beginPath();
             this.scarfGraphics.moveTo(a.x, a.y);
             this.scarfGraphics.lineTo(b.x, b.y);
@@ -361,7 +595,6 @@ export class PlayerV3 extends Phaser.Physics.Arcade.Sprite {
                     }
                 });
             }
-            // Electric teal pulse ring VFX
             const ring = this.scene.add.circle(
                 this.sparkySprite.x,
                 this.sparkySprite.y,
@@ -393,7 +626,7 @@ export class PlayerV3 extends Phaser.Physics.Arcade.Sprite {
         this.shadow.destroy();
         this.bowOverlay.destroy();
         this.scarfGraphics.destroy();
-        this.weaveRing.destroy();
+        this.auraGraphics.destroy();
         this.sparkySprite.destroy();
         this.destroy();
     }

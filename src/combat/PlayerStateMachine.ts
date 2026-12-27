@@ -1,12 +1,17 @@
 import { GameConfig } from '../config/GameConfig';
 import { BufferedAction, InputBuffer } from '../core/InputBuffer';
 
+export type ArrowType = 'white_root' | 'shock_bolt' | 'vine_barb';
+
+export const ARROW_TYPES: readonly ArrowType[] = Object.freeze([
+    'white_root',
+    'shock_bolt',
+    'vine_barb'
+]);
+
 export type PlayerV3State =
     | 'idle'
     | 'move'
-    | 'melee_1'
-    | 'melee_2'
-    | 'melee_3'
     | 'bow_charge'
     | 'bow_release'
     | 'dash'
@@ -14,16 +19,15 @@ export type PlayerV3State =
     | 'hurt'
     | 'dead';
 
-export type MeleePhase = 'none' | 'windup' | 'active' | 'recovery';
-
 export interface PlayerStepInput {
     moveX: number;
     moveY: number;
     aimX: number;
     aimY: number;
-    meleePressed: boolean;
     bowHeld: boolean;
     bowReleased: boolean;
+    cycleArrowDelta?: -1 | 0 | 1;
+    selectArrowIndex?: 0 | 1 | 2 | null;
     dashPressed: boolean;
     healPressed: boolean;
     sparkyPressed: boolean;
@@ -31,21 +35,12 @@ export interface PlayerStepInput {
     nowMs: number;
 }
 
-export interface EmittedMeleeSwing {
-    comboStep: 1 | 2 | 3;
-    damage: number;
-    energyGain: number;
-    rangePx: number;
-    arcDeg: number;
-    knockback: number;
-    postureDamage: number;
-    hitStopMs: number;
-    dirX: number;
-    dirY: number;
-}
-
 export interface EmittedBowShot {
+    arrowType: ArrowType;
+    requestedType: ArrowType;
+    fellBackToWhiteRoot: boolean;
     charged: boolean;
+    charge01: number;
     damage: number;
     speed: number;
     knockback: number;
@@ -57,28 +52,84 @@ export interface EmittedBowShot {
 
 export interface PlayerStepOutput {
     state: PlayerV3State;
-    meleePhase: MeleePhase;
     velocityX: number;
     velocityY: number;
+    speedRatio01: number;
     facingX: number;
     facingY: number;
+    activeArrowType: ArrowType;
+    switchedArrow: boolean;
     bowCharge01: number;
+    bowReleaseProgress01: number;
+    dashProgress01: number;
     healProgress01: number;
-    emittedSlash: EmittedMeleeSwing | null;
     emittedArrow: EmittedBowShot | null;
     startedDash: boolean;
-    startedMeleeStep: 1 | 2 | 3 | null;
+    startedBowDraw: boolean;
     completedHeal: boolean;
     triggeredSparkyPulse: boolean;
 }
 
+/**
+ * Pure smooth inertia integrator:
+ * - Accelerates cleanly at `accelPxPerSec2` (1550 px/s^2)
+ * - Decelerates crisply at `decelPxPerSec2` (1950 px/s^2) when stopping
+ * - Applies `turnBoostMul` (1.4x) when reversing direction so movement feels razor-sharp, never icy
+ */
+export function stepSmoothVelocity(
+    curVx: number,
+    curVy: number,
+    targetVx: number,
+    targetVy: number,
+    deltaMs: number,
+    accel: number = GameConfig.v3.player.accelPxPerSec2,
+    decel: number = GameConfig.v3.player.decelPxPerSec2,
+    turnBoost: number = GameConfig.v3.player.turnBoostMul
+): { vx: number; vy: number } {
+    const dt = Math.max(0, deltaMs) / 1000;
+    if (dt <= 0) return { vx: curVx, vy: curVy };
+
+    const targetMag = Math.hypot(targetVx, targetVy);
+    const curMag = Math.hypot(curVx, curVy);
+
+    let rate: number;
+    if (targetMag < 0.5) {
+        rate = decel;
+    } else if (curMag > 1) {
+        const dot = (curVx * targetVx + curVy * targetVy) / (curMag * targetMag);
+        rate = dot < 0 ? accel * turnBoost : accel;
+    } else {
+        rate = accel;
+    }
+
+    const diffX = targetVx - curVx;
+    const diffY = targetVy - curVy;
+    const diffLen = Math.hypot(diffX, diffY);
+    const maxStep = rate * dt;
+
+    if (diffLen <= maxStep) {
+        return { vx: targetVx, vy: targetVy };
+    }
+    const ratio = maxStep / diffLen;
+    return {
+        vx: curVx + diffX * ratio,
+        vy: curVy + diffY * ratio
+    };
+}
+
+export function getArrowEnergyCost(arrowType: ArrowType): number {
+    if (arrowType === 'shock_bolt') return GameConfig.v3.bow.shockBolt.energyCost;
+    if (arrowType === 'vine_barb') return GameConfig.v3.bow.vineBarb.energyCost;
+    return GameConfig.v3.bow.whiteRoot.energyCost;
+}
+
 export class PlayerStateMachine {
     public state: PlayerV3State = 'idle';
-    public meleePhase: MeleePhase = 'none';
+    public activeArrowType: ArrowType = 'white_root';
 
     public hp: number = GameConfig.v3.player.maxHealth;
     public maxHp: number = GameConfig.v3.player.maxHealth;
-    public threadEnergy: number = 25; // Start with enough energy to test a charged White-Root shot!
+    public threadEnergy: number = 40; // Ready to try Shock-Bolt or Vine-Barb right out of Hollow Haven!
     public maxThreadEnergy: number = GameConfig.v3.player.maxThreadEnergy;
 
     public spoolCharges: number = GameConfig.v3.healSpool.maxCharges;
@@ -89,10 +140,9 @@ export class PlayerStateMachine {
     private dashRechargeTimerMs = 0;
     private dashCooldownUntilMs = 0;
 
+    private velX = 0;
+    private velY = 0;
     private stateElapsedMs = 0;
-    private meleeSlashEmitted = false;
-    private lastComboStep: 0 | 1 | 2 | 3 = 0;
-    private comboWindowUntilMs = 0;
 
     private facingX = 0;
     private facingY = 1;
@@ -101,6 +151,8 @@ export class PlayerStateMachine {
 
     private bowChargeMs = 0;
     private invulnerableUntilMs = 0;
+    private dashIframesUntilMs = 0;
+    private perfectDashAwardedForCurrentDash = false;
     private sparkyCooldownRemainingMs = 0;
 
     private readonly buffer = new InputBuffer<BufferedAction>(GameConfig.v3.player.inputBufferMs);
@@ -119,8 +171,8 @@ export class PlayerStateMachine {
         return nowMs < this.invulnerableUntilMs;
     }
 
-    public isMeleeState(s: PlayerV3State = this.state): boolean {
-        return s === 'melee_1' || s === 'melee_2' || s === 'melee_3';
+    public isInDashIframes(nowMs: number): boolean {
+        return nowMs < this.dashIframesUntilMs;
     }
 
     public gainThreadEnergy(amount: number): void {
@@ -135,6 +187,18 @@ export class PlayerStateMachine {
         return this.hp - before;
     }
 
+    public cycleArrow(delta: -1 | 1): ArrowType {
+        const idx = ARROW_TYPES.indexOf(this.activeArrowType);
+        const nextIdx = (idx + delta + ARROW_TYPES.length) % ARROW_TYPES.length;
+        this.activeArrowType = ARROW_TYPES[nextIdx];
+        return this.activeArrowType;
+    }
+
+    public selectArrow(index: 0 | 1 | 2): ArrowType {
+        this.activeArrowType = ARROW_TYPES[index] ?? 'white_root';
+        return this.activeArrowType;
+    }
+
     public restAtShrine(): void {
         this.hp = this.maxHp;
         this.spoolCharges = this.maxSpoolCharges;
@@ -142,9 +206,10 @@ export class PlayerStateMachine {
         this.dashRechargeTimerMs = 0;
         this.threadEnergy = Math.max(this.threadEnergy, Math.floor(this.maxThreadEnergy * 0.5));
         this.sparkyCooldownRemainingMs = 0;
+        this.velX = 0;
+        this.velY = 0;
         if (this.state === 'dead' || this.state === 'hurt') {
             this.state = 'idle';
-            this.meleePhase = 'none';
             this.stateElapsedMs = 0;
         }
         this.buffer.clear();
@@ -155,36 +220,55 @@ export class PlayerStateMachine {
         this.spoolCharges = this.maxSpoolCharges;
         this.dashCharges = this.maxDashCharges;
         this.dashRechargeTimerMs = 0;
-        this.threadEnergy = Math.max(25, this.threadEnergy);
+        this.threadEnergy = Math.max(40, this.threadEnergy);
         this.sparkyCooldownRemainingMs = 0;
         this.state = 'idle';
-        this.meleePhase = 'none';
         this.stateElapsedMs = 0;
         this.bowChargeMs = 0;
+        this.velX = 0;
+        this.velY = 0;
         this.invulnerableUntilMs = 0;
+        this.dashIframesUntilMs = 0;
+        this.perfectDashAwardedForCurrentDash = false;
         this.buffer.clear();
     }
 
-    public takeDamage(amount: number, nowMs: number): { applied: boolean; died: boolean; damage: number } {
-        if (amount <= 0 || this.state === 'dead' || this.isInvulnerable(nowMs)) {
-            return { applied: false, died: false, damage: 0 };
+    public takeDamage(amount: number, nowMs: number): {
+        applied: boolean;
+        died: boolean;
+        damage: number;
+        perfectDash: boolean;
+    } {
+        if (amount <= 0 || this.state === 'dead') {
+            return { applied: false, died: false, damage: 0, perfectDash: false };
+        }
+
+        if (this.isInvulnerable(nowMs)) {
+            let perfectDash = false;
+            if (this.isInDashIframes(nowMs) && !this.perfectDashAwardedForCurrentDash) {
+                this.perfectDashAwardedForCurrentDash = true;
+                this.gainThreadEnergy(GameConfig.v3.player.perfectDashEnergyBonus);
+                perfectDash = true;
+            }
+            return { applied: false, died: false, damage: 0, perfectDash };
         }
 
         const dmg = Math.max(1, Math.round(amount));
         this.hp = Math.max(0, this.hp - dmg);
         this.bowChargeMs = 0;
-        this.meleePhase = 'none';
         this.stateElapsedMs = 0;
+        this.velX = 0;
+        this.velY = 0;
 
         if (this.hp <= 0) {
             this.state = 'dead';
             this.buffer.clear();
-            return { applied: true, died: true, damage: dmg };
+            return { applied: true, died: true, damage: dmg, perfectDash: false };
         }
 
         this.state = 'hurt';
         this.invulnerableUntilMs = nowMs + GameConfig.v3.player.hurtIframesMs;
-        return { applied: true, died: false, damage: dmg };
+        return { applied: true, died: false, damage: dmg, perfectDash: false };
     }
 
     private normalizeDir(x: number, y: number, fallbackX: number, fallbackY: number): { x: number; y: number } {
@@ -197,12 +281,6 @@ export class PlayerStateMachine {
             return { x: fallbackX / fLen, y: fallbackY / fLen };
         }
         return { x: 0, y: 1 };
-    }
-
-    private getMeleeSpec(step: 1 | 2 | 3) {
-        if (step === 1) return GameConfig.v3.melee.hit1;
-        if (step === 2) return GameConfig.v3.melee.hit2;
-        return GameConfig.v3.melee.hit3;
     }
 
     private canDash(nowMs: number): boolean {
@@ -220,60 +298,118 @@ export class PlayerStateMachine {
             : this.normalizeDir(aimX, aimY, this.facingX, this.facingY);
 
         this.state = 'dash';
-        this.meleePhase = 'none';
         this.stateElapsedMs = 0;
         this.bowChargeMs = 0;
         this.actionDirX = dir.x;
         this.actionDirY = dir.y;
         this.facingX = dir.x;
         this.facingY = dir.y;
+        this.velX = dir.x * GameConfig.v3.player.dashSpeed;
+        this.velY = dir.y * GameConfig.v3.player.dashSpeed;
         this.dashCharges = Math.max(0, this.dashCharges - 1);
         this.dashCooldownUntilMs = nowMs + GameConfig.v3.player.dashCooldownMs;
-        this.invulnerableUntilMs = Math.max(this.invulnerableUntilMs, nowMs + GameConfig.v3.player.dashIframesMs);
+        this.dashIframesUntilMs = nowMs + GameConfig.v3.player.dashIframesMs;
+        this.invulnerableUntilMs = Math.max(this.invulnerableUntilMs, this.dashIframesUntilMs);
+        this.perfectDashAwardedForCurrentDash = false;
     }
 
-    private startMelee(step: 1 | 2 | 3, aimX: number, aimY: number): void {
-        const dir = this.normalizeDir(aimX, aimY, this.facingX, this.facingY);
-        this.state = step === 1 ? 'melee_1' : step === 2 ? 'melee_2' : 'melee_3';
-        this.meleePhase = 'windup';
-        this.stateElapsedMs = 0;
-        this.meleeSlashEmitted = false;
-        this.lastComboStep = step;
-        this.actionDirX = dir.x;
-        this.actionDirY = dir.y;
-        this.facingX = dir.x;
-        this.facingY = dir.y;
-        this.bowChargeMs = 0;
-    }
+    private buildArrowShot(aimX: number, aimY: number, chargeMs: number): EmittedBowShot {
+        const aimDir = this.normalizeDir(aimX, aimY, this.facingX, this.facingY);
+        const charge01 = Math.max(0, Math.min(1, chargeMs / GameConfig.v3.bow.chargeFullMs));
+        const isFullDraw = chargeMs >= GameConfig.v3.bow.chargeFullMs;
 
-    private nextComboStep(nowMs: number): 1 | 2 | 3 {
-        if (nowMs <= this.comboWindowUntilMs) {
-            if (this.lastComboStep === 1) return 2;
-            if (this.lastComboStep === 2) return 3;
+        const requestedType = this.activeArrowType;
+        const cost = getArrowEnergyCost(requestedType);
+        const canAfford = this.threadEnergy >= cost;
+        const firedType: ArrowType = canAfford ? requestedType : 'white_root';
+        const fellBackToWhiteRoot = !canAfford && requestedType !== 'white_root';
+
+        if (canAfford && cost > 0) {
+            this.threadEnergy = Math.max(0, this.threadEnergy - cost);
         }
-        return 1;
+
+        if (firedType === 'shock_bolt') {
+            const cfg = GameConfig.v3.bow.shockBolt;
+            return {
+                arrowType: 'shock_bolt',
+                requestedType,
+                fellBackToWhiteRoot: false,
+                charged: isFullDraw,
+                charge01,
+                damage: isFullDraw ? cfg.fullDamage : cfg.snapDamage,
+                speed: cfg.speed,
+                knockback: cfg.knockback,
+                postureDamage: cfg.postureDamage,
+                pierceCount: 0,
+                dirX: aimDir.x,
+                dirY: aimDir.y
+            };
+        }
+
+        if (firedType === 'vine_barb') {
+            const cfg = GameConfig.v3.bow.vineBarb;
+            return {
+                arrowType: 'vine_barb',
+                requestedType,
+                fellBackToWhiteRoot: false,
+                charged: isFullDraw,
+                charge01,
+                damage: isFullDraw ? cfg.fullDamage : cfg.snapDamage,
+                speed: cfg.speed,
+                knockback: cfg.knockback,
+                postureDamage: cfg.postureDamage,
+                pierceCount: 0,
+                dirX: aimDir.x,
+                dirY: aimDir.y
+            };
+        }
+
+        // White-Root (infinite primary bow arrow)
+        const wr = GameConfig.v3.bow.whiteRoot;
+        const snapT = chargeMs <= GameConfig.v3.bow.snapThresholdMs ? 0 : charge01;
+        const dmg = isFullDraw
+            ? wr.fullDamage
+            : Math.round(wr.snapDamage + (wr.fullDamage - wr.snapDamage) * snapT * 0.55);
+
+        return {
+            arrowType: 'white_root',
+            requestedType,
+            fellBackToWhiteRoot,
+            charged: isFullDraw,
+            charge01,
+            damage: dmg,
+            speed: isFullDraw ? wr.fullSpeed : wr.snapSpeed,
+            knockback: isFullDraw ? wr.fullKnockback : wr.snapKnockback,
+            postureDamage: isFullDraw ? wr.fullPosture : wr.snapPosture,
+            pierceCount: isFullDraw ? wr.fullPierceCount : 0,
+            dirX: aimDir.x,
+            dirY: aimDir.y
+        };
     }
 
     public step(input: PlayerStepInput): PlayerStepOutput {
         const { deltaMs, nowMs } = input;
         const output: PlayerStepOutput = {
             state: this.state,
-            meleePhase: this.meleePhase,
-            velocityX: 0,
-            velocityY: 0,
+            velocityX: this.velX,
+            velocityY: this.velY,
+            speedRatio01: 0,
             facingX: this.facingX,
             facingY: this.facingY,
+            activeArrowType: this.activeArrowType,
+            switchedArrow: false,
             bowCharge01: 0,
+            bowReleaseProgress01: 0,
+            dashProgress01: 0,
             healProgress01: 0,
-            emittedSlash: null,
             emittedArrow: null,
             startedDash: false,
-            startedMeleeStep: null,
+            startedBowDraw: false,
             completedHeal: false,
             triggeredSparkyPulse: false
         };
 
-        // Recharge stamina pips & Sparky cooldown even while moving/fighting
+        // Recharge stamina pips, Sparky cooldown, & smooth Thread Energy regen (+8/s)
         if (this.dashCharges < this.maxDashCharges) {
             this.dashRechargeTimerMs += deltaMs;
             while (this.dashRechargeTimerMs >= GameConfig.v3.player.dashRechargeMs && this.dashCharges < this.maxDashCharges) {
@@ -289,17 +425,35 @@ export class PlayerStateMachine {
         }
 
         if (this.state === 'dead') {
+            this.velX = 0;
+            this.velY = 0;
+            output.velocityX = 0;
+            output.velocityY = 0;
             return output;
         }
 
+        // Smooth passive Thread Energy regeneration (+8/s)
+        this.gainThreadEnergy((GameConfig.v3.player.threadEnergyRegenPerSec * deltaMs) / 1000);
+
+        // Arrow Type switching works seamlessly at any time (even mid-draw!)
+        const prevArrow = this.activeArrowType;
+        if (input.selectArrowIndex !== undefined && input.selectArrowIndex !== null) {
+            this.selectArrow(input.selectArrowIndex);
+        } else if (input.cycleArrowDelta) {
+            this.cycleArrow(input.cycleArrowDelta);
+        }
+        if (this.activeArrowType !== prevArrow) {
+            output.switchedArrow = true;
+            output.activeArrowType = this.activeArrowType;
+        }
+
         // Queue buffered inputs (120ms TTL)
-        if (input.meleePressed) this.buffer.queue('melee', nowMs);
         if (input.dashPressed) this.buffer.queue('dash', nowMs);
         if (input.healPressed) this.buffer.queue('heal', nowMs);
         if (input.sparkyPressed) this.buffer.queue('sparkySkill', nowMs);
         this.buffer.prune(nowMs);
 
-        // Sparky Arc-Pulse triggers independently of Weaver's body state (except dead)
+        // Sparky Arc-Pulse triggers independently of Weaver's body state
         if (this.sparkyCooldownRemainingMs <= 0 && this.buffer.consume('sparkySkill', nowMs)) {
             this.sparkyCooldownRemainingMs = GameConfig.v3.sparky.arcPulseCooldownMs;
             output.triggeredSparkyPulse = true;
@@ -309,125 +463,48 @@ export class PlayerStateMachine {
         const normMoveX = moveLen > 0.01 ? input.moveX / Math.max(1, moveLen) : 0;
         const normMoveY = moveLen > 0.01 ? input.moveY / Math.max(1, moveLen) : 0;
 
-        // ─── State Update ─────────────────────────────────────────────────
         this.stateElapsedMs += deltaMs;
 
+        // ─── Hurt ─────────────────────────────────────────────────────────
         if (this.state === 'hurt') {
             if (this.stateElapsedMs >= GameConfig.v3.player.hurtDurationMs) {
                 this.state = moveLen > 0.05 ? 'move' : 'idle';
                 this.stateElapsedMs = 0;
             } else {
-                output.state = this.state;
-                return output;
+                const dec = stepSmoothVelocity(this.velX, this.velY, 0, 0, deltaMs);
+                this.velX = dec.vx;
+                this.velY = dec.vy;
+                return this.finalizeOutput(output);
             }
         }
 
+        // ─── Dash (180ms burst, smooth tail-off on final 25% skid) ────────
         if (this.state === 'dash') {
-            if (this.stateElapsedMs >= GameConfig.v3.player.dashDurationMs) {
+            const dur = GameConfig.v3.player.dashDurationMs;
+            if (this.stateElapsedMs >= dur) {
+                // Blend dash exit smoothly into walk speed so running out of dash feels silky!
+                const exitSpd = moveLen > 0.05 ? GameConfig.v3.player.moveSpeed : GameConfig.v3.player.moveSpeed * 0.4;
+                this.velX = this.actionDirX * exitSpd;
+                this.velY = this.actionDirY * exitSpd;
                 this.state = moveLen > 0.05 ? 'move' : 'idle';
                 this.stateElapsedMs = 0;
-                // Fall through to immediately consume buffered follow-up (e.g., dash-strike!)
             } else {
-                output.state = 'dash';
-                output.velocityX = this.actionDirX * GameConfig.v3.player.dashSpeed;
-                output.velocityY = this.actionDirY * GameConfig.v3.player.dashSpeed;
-                output.facingX = this.facingX;
-                output.facingY = this.facingY;
-                return output;
+                const progress = Math.min(1, this.stateElapsedMs / dur);
+                const tailMul = progress > 0.78 ? 0.55 : 1.0;
+                this.velX = this.actionDirX * GameConfig.v3.player.dashSpeed * tailMul;
+                this.velY = this.actionDirY * GameConfig.v3.player.dashSpeed * tailMul;
+                output.dashProgress01 = progress;
+                return this.finalizeOutput(output);
             }
         }
 
-        if (this.isMeleeState(this.state)) {
-            const step: 1 | 2 | 3 = this.state === 'melee_1' ? 1 : this.state === 'melee_2' ? 2 : 3;
-            const spec = this.getMeleeSpec(step);
-            const activeEnd = spec.windupMs + spec.activeMs;
-            const totalMs = activeEnd + spec.recoveryMs;
-
-            if (this.stateElapsedMs < spec.windupMs) {
-                this.meleePhase = 'windup';
-                output.velocityX = this.actionDirX * spec.lungeSpeed * 0.35;
-                output.velocityY = this.actionDirY * spec.lungeSpeed * 0.35;
-            } else if (this.stateElapsedMs < activeEnd) {
-                this.meleePhase = 'active';
-                output.velocityX = this.actionDirX * spec.lungeSpeed;
-                output.velocityY = this.actionDirY * spec.lungeSpeed;
-                if (!this.meleeSlashEmitted) {
-                    this.meleeSlashEmitted = true;
-                    output.emittedSlash = {
-                        comboStep: step,
-                        damage: spec.damage,
-                        energyGain: spec.energyGain,
-                        rangePx: spec.rangePx,
-                        arcDeg: spec.arcDeg,
-                        knockback: spec.knockback,
-                        postureDamage: spec.postureDamage,
-                        hitStopMs: spec.hitStopMs,
-                        dirX: this.actionDirX,
-                        dirY: this.actionDirY
-                    };
-                }
-            } else {
-                this.meleePhase = 'recovery';
-                // Dash-cancel out of melee recovery immediately!
-                if (this.canDash(nowMs) && this.buffer.consume('dash', nowMs)) {
-                    this.startDash(input.moveX, input.moveY, input.aimX, input.aimY, nowMs);
-                    output.startedDash = true;
-                    output.state = 'dash';
-                    output.meleePhase = 'none';
-                    output.velocityX = this.actionDirX * GameConfig.v3.player.dashSpeed;
-                    output.velocityY = this.actionDirY * GameConfig.v3.player.dashSpeed;
-                    output.facingX = this.facingX;
-                    output.facingY = this.facingY;
-                    return output;
-                }
-
-                // Chain next combo hit seamlessly during late recovery (after 35% of recovery)
-                const recoveryProgress = (this.stateElapsedMs - activeEnd) / Math.max(1, spec.recoveryMs);
-                if (step < 3 && recoveryProgress >= 0.35 && this.buffer.consume('melee', nowMs)) {
-                    const nextStep = (step + 1) as 2 | 3;
-                    this.startMelee(nextStep, input.aimX, input.aimY);
-                    output.startedMeleeStep = nextStep;
-                    output.state = this.state;
-                    output.meleePhase = this.meleePhase;
-                    output.facingX = this.facingX;
-                    output.facingY = this.facingY;
-                    return output;
-                }
-
-                if (this.stateElapsedMs >= totalMs) {
-                    this.comboWindowUntilMs = step < 3 ? nowMs + GameConfig.v3.melee.comboWindowMs : 0;
-                    this.state = moveLen > 0.05 ? 'move' : 'idle';
-                    this.meleePhase = 'none';
-                    this.stateElapsedMs = 0;
-                } else {
-                    output.state = this.state;
-                    output.meleePhase = this.meleePhase;
-                    output.facingX = this.facingX;
-                    output.facingY = this.facingY;
-                    return output;
-                }
-            }
-
-            if (this.isMeleeState(this.state)) {
-                output.state = this.state;
-                output.meleePhase = this.meleePhase;
-                output.facingX = this.facingX;
-                output.facingY = this.facingY;
-                return output;
-            }
-        }
-
+        // ─── Bow Charge (Primary Right-Hand Action) ───────────────────────
         if (this.state === 'bow_charge') {
-            // Dash-cancel out of bow charge cleanly
             if (this.canDash(nowMs) && this.buffer.consume('dash', nowMs)) {
                 this.startDash(input.moveX, input.moveY, input.aimX, input.aimY, nowMs);
                 output.startedDash = true;
-                output.state = 'dash';
-                output.velocityX = this.actionDirX * GameConfig.v3.player.dashSpeed;
-                output.velocityY = this.actionDirY * GameConfig.v3.player.dashSpeed;
-                output.facingX = this.facingX;
-                output.facingY = this.facingY;
-                return output;
+                output.dashProgress01 = 0;
+                return this.finalizeOutput(output);
             }
 
             const aimDir = this.normalizeDir(input.aimX, input.aimY, this.facingX, this.facingY);
@@ -436,81 +513,65 @@ export class PlayerStateMachine {
 
             if (input.bowHeld) {
                 this.bowChargeMs = Math.min(GameConfig.v3.bow.chargeFullMs, this.bowChargeMs + deltaMs);
-                const spd = GameConfig.v3.player.moveSpeed * GameConfig.v3.player.bowChargeMoveMul;
-                output.state = 'bow_charge';
-                output.velocityX = normMoveX * spd;
-                output.velocityY = normMoveY * spd;
-                output.facingX = this.facingX;
-                output.facingY = this.facingY;
+                const maxSpd = GameConfig.v3.player.moveSpeed * GameConfig.v3.player.bowChargeMoveMul;
+                const nextVel = stepSmoothVelocity(this.velX, this.velY, normMoveX * maxSpd, normMoveY * maxSpd, deltaMs);
+                this.velX = nextVel.vx;
+                this.velY = nextVel.vy;
                 output.bowCharge01 = Math.min(1, this.bowChargeMs / GameConfig.v3.bow.chargeFullMs);
-                return output;
+                return this.finalizeOutput(output);
             } else {
-                // Fire arrow on release! Never fizzles: charged if full draw & >= 25 energy, else quick shot (0 energy)
-                const isCharged =
-                    this.bowChargeMs >= GameConfig.v3.bow.chargeFullMs &&
-                    this.threadEnergy >= GameConfig.v3.bow.chargedEnergyCost;
-
-                if (isCharged) {
-                    this.threadEnergy = Math.max(0, this.threadEnergy - GameConfig.v3.bow.chargedEnergyCost);
-                }
-
-                output.emittedArrow = {
-                    charged: isCharged,
-                    damage: isCharged ? GameConfig.v3.bow.chargedDamage : GameConfig.v3.bow.quickDamage,
-                    speed: isCharged ? GameConfig.v3.bow.chargedSpeed : GameConfig.v3.bow.quickSpeed,
-                    knockback: isCharged ? GameConfig.v3.bow.chargedKnockback : GameConfig.v3.bow.quickKnockback,
-                    postureDamage: isCharged ? GameConfig.v3.bow.chargedPostureDamage : GameConfig.v3.bow.quickPostureDamage,
-                    pierceCount: isCharged ? GameConfig.v3.bow.chargedPierceCount : 0,
-                    dirX: aimDir.x,
-                    dirY: aimDir.y
-                };
-
+                output.emittedArrow = this.buildArrowShot(aimDir.x, aimDir.y, this.bowChargeMs);
                 this.bowChargeMs = 0;
                 this.state = 'bow_release';
                 this.stateElapsedMs = 0;
-                output.state = 'bow_release';
-                output.facingX = this.facingX;
-                output.facingY = this.facingY;
-                return output;
+                output.bowReleaseProgress01 = 0;
+                return this.finalizeOutput(output);
             }
         }
 
+        // ─── Bow Release Recoil (180ms crisp 2-stage follow-through, dash-cancelable) ───
         if (this.state === 'bow_release') {
             if (this.canDash(nowMs) && this.buffer.consume('dash', nowMs)) {
                 this.startDash(input.moveX, input.moveY, input.aimX, input.aimY, nowMs);
                 output.startedDash = true;
-                output.state = 'dash';
-                output.velocityX = this.actionDirX * GameConfig.v3.player.dashSpeed;
-                output.velocityY = this.actionDirY * GameConfig.v3.player.dashSpeed;
-                output.facingX = this.facingX;
-                output.facingY = this.facingY;
-                return output;
+                output.dashProgress01 = 0;
+                return this.finalizeOutput(output);
             }
-            if (this.stateElapsedMs >= GameConfig.v3.bow.releaseRecoveryMs) {
+
+            const recDur = GameConfig.v3.bow.releaseRecoveryMs;
+            // Allow fluid re-draw after 65% of follow-through!
+            if (input.bowHeld && this.stateElapsedMs >= recDur * 0.65) {
+                const aimDir = this.normalizeDir(input.aimX, input.aimY, this.facingX, this.facingY);
+                this.facingX = aimDir.x;
+                this.facingY = aimDir.y;
+                this.state = 'bow_charge';
+                this.stateElapsedMs = 0;
+                this.bowChargeMs = deltaMs;
+                output.startedBowDraw = true;
+                output.bowCharge01 = Math.min(1, this.bowChargeMs / GameConfig.v3.bow.chargeFullMs);
+                return this.finalizeOutput(output);
+            }
+
+            if (this.stateElapsedMs >= recDur) {
                 this.state = moveLen > 0.05 ? 'move' : 'idle';
                 this.stateElapsedMs = 0;
             } else {
-                const spd = GameConfig.v3.player.moveSpeed * 0.45;
-                output.state = 'bow_release';
-                output.velocityX = normMoveX * spd;
-                output.velocityY = normMoveY * spd;
-                output.facingX = this.facingX;
-                output.facingY = this.facingY;
-                return output;
+                const maxSpd = GameConfig.v3.player.moveSpeed * 0.58;
+                const nextVel = stepSmoothVelocity(this.velX, this.velY, normMoveX * maxSpd, normMoveY * maxSpd, deltaMs);
+                this.velX = nextVel.vx;
+                this.velY = nextVel.vy;
+                output.bowReleaseProgress01 = Math.min(1, this.stateElapsedMs / recDur);
+                return this.finalizeOutput(output);
             }
         }
 
+        // ─── Mending Spool Heal Weave (dash-cancelable) ───────────────────
         if (this.state === 'heal_spool') {
-            // Dash-cancelable heal weave
             if (this.canDash(nowMs) && this.buffer.consume('dash', nowMs)) {
                 this.startDash(input.moveX, input.moveY, input.aimX, input.aimY, nowMs);
                 output.startedDash = true;
-                output.state = 'dash';
-                output.velocityX = this.actionDirX * GameConfig.v3.player.dashSpeed;
-                output.velocityY = this.actionDirY * GameConfig.v3.player.dashSpeed;
-                output.facingX = this.facingX;
-                output.facingY = this.facingY;
-                return output;
+                output.dashProgress01 = 0;
+                return this.finalizeOutput(output);
             }
 
             if (this.stateElapsedMs >= GameConfig.v3.healSpool.castDurationMs) {
@@ -520,38 +581,21 @@ export class PlayerStateMachine {
                 this.state = moveLen > 0.05 ? 'move' : 'idle';
                 this.stateElapsedMs = 0;
             } else {
-                const spd = GameConfig.v3.player.moveSpeed * GameConfig.v3.player.healMoveMul;
-                output.state = 'heal_spool';
-                output.velocityX = normMoveX * spd;
-                output.velocityY = normMoveY * spd;
-                output.facingX = this.facingX;
-                output.facingY = this.facingY;
+                const maxSpd = GameConfig.v3.player.moveSpeed * GameConfig.v3.player.healMoveMul;
+                const nextVel = stepSmoothVelocity(this.velX, this.velY, normMoveX * maxSpd, normMoveY * maxSpd, deltaMs);
+                this.velX = nextVel.vx;
+                this.velY = nextVel.vy;
                 output.healProgress01 = Math.min(1, this.stateElapsedMs / GameConfig.v3.healSpool.castDurationMs);
-                return output;
+                return this.finalizeOutput(output);
             }
         }
 
-        // ─── Neutral State (idle / move): evaluate action transitions ─────
+        // ─── Neutral State (idle / move) ──────────────────────────────────
         if (this.canDash(nowMs) && this.buffer.consume('dash', nowMs)) {
             this.startDash(input.moveX, input.moveY, input.aimX, input.aimY, nowMs);
             output.startedDash = true;
-            output.state = 'dash';
-            output.velocityX = this.actionDirX * GameConfig.v3.player.dashSpeed;
-            output.velocityY = this.actionDirY * GameConfig.v3.player.dashSpeed;
-            output.facingX = this.facingX;
-            output.facingY = this.facingY;
-            return output;
-        }
-
-        if (this.buffer.consume('melee', nowMs)) {
-            const step = this.nextComboStep(nowMs);
-            this.startMelee(step, input.aimX, input.aimY);
-            output.startedMeleeStep = step;
-            output.state = this.state;
-            output.meleePhase = this.meleePhase;
-            output.facingX = this.facingX;
-            output.facingY = this.facingY;
-            return output;
+            output.dashProgress01 = 0;
+            return this.finalizeOutput(output);
         }
 
         if (input.bowHeld) {
@@ -561,64 +605,63 @@ export class PlayerStateMachine {
             this.state = 'bow_charge';
             this.stateElapsedMs = 0;
             this.bowChargeMs = Math.min(GameConfig.v3.bow.chargeFullMs, deltaMs);
-            const spd = GameConfig.v3.player.moveSpeed * GameConfig.v3.player.bowChargeMoveMul;
-            output.state = 'bow_charge';
-            output.velocityX = normMoveX * spd;
-            output.velocityY = normMoveY * spd;
-            output.facingX = this.facingX;
-            output.facingY = this.facingY;
+            const maxSpd = GameConfig.v3.player.moveSpeed * GameConfig.v3.player.bowChargeMoveMul;
+            const nextVel = stepSmoothVelocity(this.velX, this.velY, normMoveX * maxSpd, normMoveY * maxSpd, deltaMs);
+            this.velX = nextVel.vx;
+            this.velY = nextVel.vy;
+            output.startedBowDraw = true;
             output.bowCharge01 = Math.min(1, this.bowChargeMs / GameConfig.v3.bow.chargeFullMs);
-            return output;
+            return this.finalizeOutput(output);
         }
 
         if (input.bowReleased) {
-            // Sub-frame tap-release quick shot never fizzles!
             const aimDir = this.normalizeDir(input.aimX, input.aimY, this.facingX, this.facingY);
             this.facingX = aimDir.x;
             this.facingY = aimDir.y;
-            output.emittedArrow = {
-                charged: false,
-                damage: GameConfig.v3.bow.quickDamage,
-                speed: GameConfig.v3.bow.quickSpeed,
-                knockback: GameConfig.v3.bow.quickKnockback,
-                postureDamage: GameConfig.v3.bow.quickPostureDamage,
-                pierceCount: 0,
-                dirX: aimDir.x,
-                dirY: aimDir.y
-            };
+            output.emittedArrow = this.buildArrowShot(aimDir.x, aimDir.y, 0);
             this.state = 'bow_release';
             this.stateElapsedMs = 0;
-            output.state = 'bow_release';
-            output.facingX = this.facingX;
-            output.facingY = this.facingY;
-            return output;
+            output.bowReleaseProgress01 = 0;
+            return this.finalizeOutput(output);
         }
 
         if (this.canStartHeal() && this.buffer.consume('heal', nowMs)) {
             this.state = 'heal_spool';
             this.stateElapsedMs = 0;
-            output.state = 'heal_spool';
             output.healProgress01 = 0;
-            output.facingX = this.facingX;
-            output.facingY = this.facingY;
-            return output;
+            return this.finalizeOutput(output);
         }
 
-        // Standard movement / idle
+        // Buttery accel/decel walking!
+        const targetVx = normMoveX * GameConfig.v3.player.moveSpeed;
+        const targetVy = normMoveY * GameConfig.v3.player.moveSpeed;
+        const nextVel = stepSmoothVelocity(this.velX, this.velY, targetVx, targetVy, deltaMs);
+        this.velX = nextVel.vx;
+        this.velY = nextVel.vy;
+
+        const curSpeed = Math.hypot(this.velX, this.velY);
         if (moveLen > 0.05) {
-            this.state = 'move';
             this.facingX = normMoveX;
             this.facingY = normMoveY;
-            output.state = 'move';
-            output.velocityX = normMoveX * GameConfig.v3.player.moveSpeed;
-            output.velocityY = normMoveY * GameConfig.v3.player.moveSpeed;
+            this.state = 'move';
+        } else if (curSpeed > 12) {
+            // Brief silky coast-down frame before settling cleanly into idle
+            this.state = 'move';
         } else {
             this.state = 'idle';
-            output.state = 'idle';
         }
 
+        return this.finalizeOutput(output);
+    }
+
+    private finalizeOutput(output: PlayerStepOutput): PlayerStepOutput {
+        output.state = this.state;
+        output.velocityX = this.velX;
+        output.velocityY = this.velY;
+        output.speedRatio01 = Math.min(1, Math.hypot(this.velX, this.velY) / Math.max(1, GameConfig.v3.player.moveSpeed));
         output.facingX = this.facingX;
         output.facingY = this.facingY;
+        output.activeArrowType = this.activeArrowType;
         return output;
     }
 }

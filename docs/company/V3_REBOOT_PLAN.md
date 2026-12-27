@@ -42,14 +42,20 @@ We passed `336/336` unit tests, hit `60 FPS`, and marked `M0–M4` `100%` while 
   4. **Zone 3 — The Glass Conservatory**: Shattered twilight greenhouse domes, moonlight shafts, dense Echo-Mind nerve tendrils, and **Artery #3 (*The Cathedral Root*)**.
   5. **3 Distinct Handcrafted Blight Artery Dungeons**: 6–8 authored rooms each (combat arenas with cover, Bow + Sparky circuit puzzle, mid-dungeon shortcut, Relic room, and bespoke multi-phase Boss Arena).
 
-### Pillar 2: Tactile, Readable Action-RPG Combat (No Mindless Fly-At-You Enemies)
-- **Tight 4-Button + Sparky Player Kit (`PlayerStateMachine` + `120ms` Input Buffer)**:
-  1. **3-Hit Loom-Blade Melee Combo (`LMB` / `J` / Pad `X`)**: Crisp directional slash arcs (`melee_1 -> melee_2 -> heavy finisher`) with forward micro-step, `35–45ms` hit-stop, directional knockback, spark bursts, and **Thread Energy generation on hit** (rewarding aggressive weaving!).
-  2. **Aimed Loom-Bow (`RMB` / `F` / Pad `RT`)**: Tap for an instant snappy light bolt (**never fizzles!**), or hold `500ms` (spends Thread Energy) for a piercing **White-Root** shot that breaks armor/posture, triggers distant switches, and snipes commanders.
-  3. **Crisp Invulnerable Dash (`Space` / `Shift` / Pad `A`)**: `180ms` dash along active input vector with `150ms` i-frames, scarf afterimage trail, and **dash-cancel** out of melee recovery/bow charge. **Dodge-stumble freeze permanently removed.**
-  4. **Mending Spool Heal (`Q` / `R` / Pad `LB`)**: 3–5 Estus-style charges (refilled automatically at Heart-Stone & Heart-Beacons; expandable with Pure Scarf-Thread).
-  5. **Sparky Tactical Arc-Pulse (`E` context / Skill button)**: Orbits physically, collects nearby Threads, chirps near secrets, activates Old Engineer circuits, and interrupts enemy charge-ups on cooldown.
-  - **Camera Rig**: Smooth lerp + directional aim look-ahead (`±38px`) + micro-kick on finishers/shots.
+### Pillar 2: Tactile Bow-First Combat & AAA Walking/Animation Craft (`INBOX-006` Option B Locked)
+- **High-Craft Animation & Walking-Feel Standard**:
+  - **8-frame fluid Weaver Run**, **6-frame breathing Idle**, **full-body 4-stage Bow Draw + 2-frame Release Recoil**, **6-frame Smear Dash with fading ghost afterimages**, and **multi-state Enemy Combat Animations** (stalk, physical crouch/overhead wind-up telegraph, stretched lunge/slam strike, stagger, and 6-frame ash dissolve).
+  - **Buttery Locomotion**: Smooth acceleration/deceleration curves + wall corner-slide, footstep dust puffs & soft surface-aware footstep SFX synced to foot-plant frames, spring-damped crimson scarf, reactive swaying/rustling grass tufts, breathing streetlamp light halos, rising Heart-Stone motes, and drifting twilight spores.
+- **Bow-First Control Kit (`PlayerStateMachine` + `120ms` Input Buffer)**:
+  1. **Primary Right-Hand Action — Draw & Shoot Loom-Bow (`LMB` hold-and-release / Mobile Right Stick)**: Pulls the full-body Weaver bow draw (`draw_0 -> draw_1 -> draw_2 -> blazing full draw` at `450ms`) with crisp release recoil & follow-through. Quick tap (`< 180ms`) fires an instant snap-shot (**never fizzles!**).
+  2. **Switch Arrow Type (`RMB` / `Q` / `1-3` / Mouse Wheel / Mobile `ARROW` pill)**:
+     - **`WHITE-ROOT` (Infinite)**: Crisp snap shot -> piercing full-draw White-Root beam (`40` dmg, pierces `2`, heavy knockback & posture break; full-draw hits generate `+18` Thread Energy).
+     - **`SHOCK-BOLT` (`20` Thread Energy)**: Old Engineer arc-lightning bolt — interrupts enemy telegraphs, stuns (`1.1s`), and chains teal lightning to nearby enemies.
+     - **`VINE-BARB` (`15` Thread Energy)**: Roots target in glowing White-Root vines (`1.6s`) and tags it (`+25%` damage taken).
+  3. **Crisp Invulnerable Dash (`Space` / `Shift` / Pad `A`)**: `180ms` silky smear dash with `150ms` i-frames, ghost afterimages, **dash-cancel** out of bow draw/recovery, and `+20` Thread Energy burst on a perfect dodge. **Dodge-stumble freeze permanently removed.**
+  4. **Mending Spool Heal (`R` / Pad `LB`)**: 3–5 Estus-style charges (refilled at Heart-Stone & Heart-Beacons).
+  5. **Sparky Tactical Arc-Pulse (`E` context / Skill button)**: Orbits physically, collects nearby Threads, interacts with shrines/terminals/chests/levers, and interrupts enemy charge-ups on cooldown.
+  - **Camera Rig**: Smooth lerp + directional aim look-ahead (`±42px`) + subtle focus/recoil kick on bow release.
 - **State-Machine Enemy AI + Attack Token Director (`max 2` simultaneous melee attackers)**:
   - Explicit FSM: `idle -> patrol -> alert (320ms ! tell) -> reposition (flank/orbit) -> windup_telegraph (450–750ms pose + flash + ground danger ring/lane) -> attack -> recover (450–700ms punish window) -> staggered -> dead`.
   - Tilemap **LOS raycasts** (no aggro through walls), **8-ray whisker obstacle avoidance**, and **boid separation** (enemies navigate around cover and never stack on one pixel).

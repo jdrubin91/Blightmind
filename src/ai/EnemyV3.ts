@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { GameConfig } from '../config/GameConfig';
-import { V3_ASSET_KEYS } from '../config/V3Assets';
+import { hasValidV3Texture, V3_ASSET_KEYS } from '../config/V3Assets';
 import { snapDirectionName } from '../core/DirectionSnap';
 import { V3EnemyArchetype } from '../world/ZoneTypes';
 import { EncounterDirector } from './EncounterDirector';
@@ -10,6 +10,7 @@ import {
     applyDirectionalKnockback,
     clearEntityKnockback,
     stepEntityKnockback,
+    triggerCameraShake,
     triggerWhiteHitFlash
 } from '../utils/GameFeel';
 
@@ -58,6 +59,10 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
 
     private stateTimerMs = 0;
     private staggerDurationMs = 0;
+    private rootedRemainingMs = 0;
+    private markedRemainingMs = 0;
+    private strideTimerMs = 0;
+    private lastStompPhase = 0;
     private lockedDirX = 0;
     private lockedDirY = 1;
     private lockedTargetX = 0;
@@ -68,6 +73,7 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
 
     private readonly shadow: Phaser.GameObjects.Image;
     private readonly telegraphGraphics: Phaser.GameObjects.Graphics;
+    private readonly statusGraphics: Phaser.GameObjects.Graphics;
     private readonly hpBarGraphics: Phaser.GameObjects.Graphics;
     private readonly alertText: Phaser.GameObjects.Text;
     private targetRingSprite: Phaser.GameObjects.Sprite | null = null;
@@ -138,6 +144,9 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
         this.telegraphGraphics = scene.add.graphics();
         this.telegraphGraphics.setDepth(8);
 
+        this.statusGraphics = scene.add.graphics();
+        this.statusGraphics.setDepth(10);
+
         this.hpBarGraphics = scene.add.graphics();
         this.hpBarGraphics.setDepth(1400);
 
@@ -187,8 +196,9 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
     }): { died: boolean; staggered: boolean; appliedDamage: number } {
         if (!this.isAlive()) return { died: false, staggered: false, appliedDamage: 0 };
 
-        const mult = this.aiState === 'staggered' ? GameConfig.v3.enemies.staggerDamageMultiplier : 1;
-        const appliedDamage = Math.max(1, Math.round(params.damage * mult));
+        const staggerMult = this.aiState === 'staggered' ? GameConfig.v3.enemies.staggerDamageMultiplier : 1;
+        const markMult = this.markedRemainingMs > 0 ? GameConfig.v3.bow.vineBarb.markDamageMultiplier : 1;
+        const appliedDamage = Math.max(1, Math.round(params.damage * staggerMult * markMult));
         this.hp = Math.max(0, this.hp - appliedDamage);
         this.posture = Math.max(0, this.posture - params.postureDamage);
 
@@ -248,10 +258,27 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
         this.alertText.setText('STUN').setColor('#9ef0e6').setVisible(true);
     }
 
+    public applyVineRootAndMark(rootMs: number, markDurationMs: number): void {
+        if (!this.isAlive()) return;
+        this.rootedRemainingMs = Math.max(this.rootedRemainingMs, rootMs);
+        this.markedRemainingMs = Math.max(this.markedRemainingMs, markDurationMs);
+        this.setVelocity(0, 0);
+    }
+
+    public isRooted(): boolean {
+        return this.rootedRemainingMs > 0;
+    }
+
+    public isMarked(): boolean {
+        return this.markedRemainingMs > 0;
+    }
+
     public die(director: EncounterDirector): void {
         director.releaseMeleeToken(this.enemyId);
         this.clearTelegraphVisuals();
         this.aiState = 'dead';
+        this.rootedRemainingMs = 0;
+        this.markedRemainingMs = 0;
         this.setVelocity(0, 0);
         this.setActive(false);
         this.setVisible(false);
@@ -259,14 +286,33 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
             (this.body as Phaser.Physics.Arcade.Body).enable = false;
         }
         this.shadow.setVisible(false);
+        this.statusGraphics.clear();
         this.hpBarGraphics.clear();
         this.alertText.setVisible(false);
+
+        // Spawn expressive ash & ember dissolve one-shot animation when loaded!
+        if (hasValidV3Texture(this.scene, V3_ASSET_KEYS.ENEMY_DISSOLVE) && this.scene.anims?.exists?.('v3_enemy_dissolve_play')) {
+            const dissolve = this.scene.add.sprite(this.x, this.y, V3_ASSET_KEYS.ENEMY_DISSOLVE, 0);
+            dissolve.setOrigin(this.originX, this.originY);
+            dissolve.setScale(this.baseScale);
+            dissolve.setFlipX(this.flipX);
+            dissolve.setDepth(Math.round(this.y + 12));
+            dissolve.play('v3_enemy_dissolve_play');
+            dissolve.once('animationcomplete', () => dissolve.destroy());
+        }
     }
 
     public updateAI(ctx: EnemyUpdateContext): void {
         if (!this.isAlive()) return;
 
         this.stateTimerMs += ctx.deltaMs;
+        this.strideTimerMs += ctx.deltaMs;
+        if (this.rootedRemainingMs > 0) {
+            this.rootedRemainingMs = Math.max(0, this.rootedRemainingMs - ctx.deltaMs);
+        }
+        if (this.markedRemainingMs > 0) {
+            this.markedRemainingMs = Math.max(0, this.markedRemainingMs - ctx.deltaMs);
+        }
 
         // If knockback is currently decaying, let it control velocity
         const kbActive = stepEntityKnockback(this, ctx.nowMs);
@@ -291,6 +337,7 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
                 this.aiState = 'approach';
                 this.stateTimerMs = 0;
             }
+            this.updateCombatSpriteVisuals(dirToPlayerX, distToPlayer);
             this.syncAuxPositions();
             return;
         }
@@ -338,6 +385,7 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
                     this.playDirectionAnim(steered.x, steered.y, false);
                 }
             }
+            this.updateCombatSpriteVisuals(dirToPlayerX, distToPlayer);
             this.syncAuxPositions();
             return;
         }
@@ -375,6 +423,12 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
             this.updateSootLunger(ctx, distToPlayer, dirToPlayerX, dirToPlayerY, kbActive);
         }
 
+        // Vine-Barb Root strictly holds movement speed at 0 while rooted
+        if (this.rootedRemainingMs > 0 && !kbActive) {
+            this.setVelocity(0, 0);
+        }
+
+        this.updateCombatSpriteVisuals(dirToPlayerX, distToPlayer);
         this.syncAuxPositions();
     }
 
@@ -777,9 +831,87 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
         }
     }
 
+    private updateCombatSpriteVisuals(dirToPlayerX: number, distToPlayer: number): void {
+        const sheetKey = this.archetype === 'soot_lunger'
+            ? V3_ASSET_KEYS.SOOT_LUNGER_COMBAT
+            : this.archetype === 'ash_brute'
+                ? V3_ASSET_KEYS.ASH_BRUTE_COMBAT
+                : null;
+
+        if (!sheetKey || !hasValidV3Texture(this.scene, sheetKey)) {
+            return;
+        }
+
+        this.anims?.stop();
+        this.currentAnimKey = sheetKey;
+
+        // Face player horizontally cleanly via flipX
+        const body = this.body as Phaser.Physics.Arcade.Body | undefined;
+        const moveVx = body?.velocity?.x ?? 0;
+        if (this.aiState === 'attack_active') {
+            this.setFlipX(this.lockedDirX < -0.05);
+        } else if (Math.abs(dirToPlayerX) > 0.08 && this.aiState !== 'patrol') {
+            this.setFlipX(dirToPlayerX < 0);
+        } else if (Math.abs(moveVx) > 8) {
+            this.setFlipX(moveVx < 0);
+        }
+
+        let frame = 0;
+        let jitterX = 0;
+
+        if (this.aiState === 'windup_telegraph') {
+            const total = this.archetype === 'ash_brute'
+                ? GameConfig.v3.enemies.ashBrute.windupMs
+                : GameConfig.v3.enemies.sootLunger.windupMs;
+            const t = Math.min(1, this.stateTimerMs / Math.max(1, total));
+            // Pulse faster between frame 2 and 3 as telegraph nears 100%, with subtle ±1.5px vibration!
+            const pulseHz = 6 + t * 14;
+            frame = Math.sin((this.stateTimerMs / 1000) * pulseHz * Math.PI) >= 0 ? 3 : 2;
+            jitterX = Math.sin(this.stateTimerMs * 0.09) * 1.5;
+        } else if (this.aiState === 'attack_active') {
+            frame = 4;
+        } else if (this.aiState === 'recovery' || this.aiState === 'staggered') {
+            frame = 5;
+        } else {
+            // Patrol / Approach / Reposition stride (frames 0..1)
+            const speed = Math.hypot(body?.velocity?.x ?? 0, body?.velocity?.y ?? 0);
+            const stridePeriod = this.archetype === 'ash_brute' ? 360 : 210;
+            const phase = speed > 10 ? Math.floor(this.strideTimerMs / stridePeriod) % 2 : 0;
+            frame = phase;
+
+            // Heavy Ash-Brute stomp proximity micro-thud!
+            if (this.archetype === 'ash_brute' && speed > 15 && phase !== this.lastStompPhase) {
+                this.lastStompPhase = phase;
+                if (phase === 1 && distToPlayer <= 220) {
+                    triggerCameraShake(this.scene, 45, 0.0015);
+                }
+            }
+        }
+
+        this.setTexture(sheetKey, frame);
+        this.setOrigin(0.5 + jitterX / 64, 0.72);
+    }
+
+    private drawStatusRings(): void {
+        this.statusGraphics.clear();
+        if (!this.isAlive()) return;
+        const r = this.archetype === 'ash_brute' ? 20 : 14;
+
+        if (this.rootedRemainingMs > 0) {
+            this.statusGraphics.lineStyle(2.2, 0x5fe39b, 0.95);
+            this.statusGraphics.strokeCircle(this.x, this.y + 4, r);
+            this.statusGraphics.fillStyle(0x5fe39b, 0.18);
+            this.statusGraphics.fillCircle(this.x, this.y + 4, r * 0.85);
+        } else if (this.markedRemainingMs > 0) {
+            this.statusGraphics.lineStyle(1.4, 0x5fe39b, 0.65);
+            this.statusGraphics.strokeCircle(this.x, this.y + 4, r + 3);
+        }
+    }
+
     private syncAuxPositions(): void {
         this.shadow.setPosition(this.x, this.y + 6);
         this.alertText.setPosition(this.x, this.y - (this.archetype === 'ash_brute' ? 54 : 46));
+        this.drawStatusRings();
         this.drawHpBar();
         this.syncDepth();
     }
@@ -818,6 +950,7 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
         this.clearTelegraphVisuals();
         this.shadow.destroy();
         this.telegraphGraphics.destroy();
+        this.statusGraphics.destroy();
         this.hpBarGraphics.destroy();
         this.alertText.destroy();
         this.destroy();

@@ -8,16 +8,17 @@ export interface V3InputFrame {
     aimX: number;
     aimY: number;
     hasAimInput: boolean;
-    meleePressed: boolean;
     bowHeld: boolean;
     bowReleased: boolean;
+    cycleArrowDelta: -1 | 0 | 1;
+    selectArrowIndex: 0 | 1 | 2 | null;
     dashPressed: boolean;
     healPressed: boolean;
     interactPressed: boolean;
     pausePressed: boolean;
 }
 
-export type V3TouchButtonId = 'slash' | 'bow' | 'dash' | 'heal' | 'interact';
+export type V3TouchButtonId = 'bow' | 'arrow' | 'dash' | 'heal' | 'interact';
 
 export interface V3TouchButtonBounds {
     id: V3TouchButtonId;
@@ -33,6 +34,7 @@ export interface V3TouchOverlaySnapshot {
     compactPortrait: boolean;
     stickMaxRadius: number;
     leftStick: { active: boolean; originX: number; originY: number; currentX: number; currentY: number };
+    rightAimStick: { active: boolean; originX: number; originY: number; currentX: number; currentY: number };
     buttons: V3TouchButtonBounds[];
 }
 
@@ -44,10 +46,10 @@ export function getV3RightArcButtons(
     if (compactPortrait) {
         const r = Math.round(GameConfig.touch.buttonRadiusPx * 1.65);
         const ax = width - 104;
-        const ay = height - 104;
+        const ay = height - 122;
         return [
-            { id: 'slash', label: 'SLASH', x: ax, y: ay, radius: r + 9 },
-            { id: 'bow', label: 'BOW', x: ax - 118, y: ay - 26, radius: r + 2 },
+            { id: 'bow', label: 'BOW', x: ax, y: ay, radius: r + 10 },
+            { id: 'arrow', label: 'ARROW', x: ax - 118, y: ay - 26, radius: r + 2 },
             { id: 'dash', label: 'DASH', x: ax - 94, y: ay + 74, radius: r },
             { id: 'heal', label: 'HEAL', x: ax - 16, y: ay - 122, radius: r },
             { id: 'interact', label: 'USE', x: ax - 134, y: ay - 128, radius: r - 2 }
@@ -55,11 +57,11 @@ export function getV3RightArcButtons(
     }
 
     const r = GameConfig.touch.buttonRadiusPx + 2;
-    const ax = width - 78;
-    const ay = height - 78;
+    const ax = width - 80;
+    const ay = height - 80;
     return [
-        { id: 'slash', label: 'SLASH', x: ax, y: ay, radius: r + 6 },
-        { id: 'bow', label: 'BOW', x: ax - 72, y: ay - 18, radius: r },
+        { id: 'bow', label: 'BOW', x: ax, y: ay, radius: r + 8 },
+        { id: 'arrow', label: 'ARROW', x: ax - 74, y: ay - 18, radius: r },
         { id: 'dash', label: 'DASH', x: ax - 54, y: ay + 48, radius: r - 2 },
         { id: 'heal', label: 'HEAL', x: ax - 12, y: ay - 76, radius: r - 2 },
         { id: 'interact', label: 'USE', x: ax - 84, y: ay - 80, radius: r - 4 }
@@ -67,12 +69,12 @@ export function getV3RightArcButtons(
 }
 
 /**
- * V3InputController — Clean Desktop, Gamepad & Mobile Input Layer for PlayScene
+ * V3InputController — Bow-First Desktop, Gamepad & Mobile Input Layer for PlayScene
  *
+ * - Primary Right-Hand Action (LMB / F / Pad RT / Mobile BOW drag): Draw & Shoot Bow
+ * - Arrow Switch (RMB / Q / 1-2-3 / Mouse Wheel / Pad Y-LB / Mobile ARROW): Cycle White-Root, Shock-Bolt, Vine-Barb
  * - Explicit player world-coords aiming (zero camera._follow private property hacks)
- * - Sub-frame rising-edge latches for mouse/keyboard/gamepad buttons
- * - Right-click context menu suppression for seamless RMB Bow aiming
- * - Mobile touch virtual stick + 5-button thumb arc when ?touch=1 or touch device detected
+ * - Sub-frame rising-edge latches + flushActionLatches() for modal safety
  */
 export class V3InputController {
     private readonly scene: Phaser.Scene;
@@ -83,17 +85,18 @@ export class V3InputController {
     private lastAimY = 0;
 
     // Keyboard & mouse sub-frame latches
-    private queuedMelee = false;
+    private queuedCycleArrow: -1 | 0 | 1 = 0;
+    private queuedSelectArrow: 0 | 1 | 2 | null = null;
     private queuedDash = false;
     private queuedHeal = false;
     private queuedInteract = false;
     private queuedPause = false;
     private wasBowHeld = false;
-    private wasMouseLeftDown = false;
+    private wasMouseRightDown = false;
 
     // Gamepad previous-frame latches
     private padPrev = {
-        melee: false,
+        cycleArrow: false,
         dash: false,
         heal: false,
         interact: false,
@@ -106,12 +109,15 @@ export class V3InputController {
     private moveOrigin = { x: 0, y: 0 };
     private moveCurrent = { x: 0, y: 0 };
     private bowTouchPointerId: number | null = null;
+    private bowTouchOrigin = { x: 0, y: 0 };
+    private bowTouchCurrent = { x: 0, y: 0 };
     private activeTouchButtons = new Set<V3TouchButtonId>();
 
     private keyHandlers: Array<{ event: string; fn: (ev?: KeyboardEvent) => void }> = [];
     private pointerDownHandler?: (pointer: Phaser.Input.Pointer) => void;
     private pointerMoveHandler?: (pointer: Phaser.Input.Pointer) => void;
     private pointerUpHandler?: (pointer: Phaser.Input.Pointer) => void;
+    private wheelHandler?: (_p: any, _go: any, _dx: number, deltaY: number) => void;
 
     constructor(scene: Phaser.Scene, forceTouch?: boolean) {
         this.scene = scene;
@@ -150,11 +156,13 @@ export class V3InputController {
             down: Phaser.Input.Keyboard.KeyCodes.S,
             left: Phaser.Input.Keyboard.KeyCodes.A,
             right: Phaser.Input.Keyboard.KeyCodes.D,
-            melee: Phaser.Input.Keyboard.KeyCodes.J,
             bow: Phaser.Input.Keyboard.KeyCodes.F,
             dashSpace: Phaser.Input.Keyboard.KeyCodes.SPACE,
             dashShift: Phaser.Input.Keyboard.KeyCodes.SHIFT,
-            healQ: Phaser.Input.Keyboard.KeyCodes.Q,
+            cycleArrow: Phaser.Input.Keyboard.KeyCodes.Q,
+            arrow1: Phaser.Input.Keyboard.KeyCodes.ONE,
+            arrow2: Phaser.Input.Keyboard.KeyCodes.TWO,
+            arrow3: Phaser.Input.Keyboard.KeyCodes.THREE,
             healR: Phaser.Input.Keyboard.KeyCodes.R,
             interact: Phaser.Input.Keyboard.KeyCodes.E,
             pause: Phaser.Input.Keyboard.KeyCodes.ESC
@@ -170,10 +178,12 @@ export class V3InputController {
                 kb.on(event, fn);
             };
 
-            latch('keydown-J', () => { this.queuedMelee = true; });
+            latch('keydown-Q', () => { this.queuedCycleArrow = 1; });
+            latch('keydown-ONE', () => { this.queuedSelectArrow = 0; });
+            latch('keydown-TWO', () => { this.queuedSelectArrow = 1; });
+            latch('keydown-THREE', () => { this.queuedSelectArrow = 2; });
             latch('keydown-SPACE', () => { this.queuedDash = true; });
             latch('keydown-SHIFT', () => { this.queuedDash = true; });
-            latch('keydown-Q', () => { this.queuedHeal = true; });
             latch('keydown-R', () => { this.queuedHeal = true; });
             latch('keydown-E', () => { this.queuedInteract = true; });
             latch('keydown-ESC', () => { this.queuedPause = true; });
@@ -204,9 +214,9 @@ export class V3InputController {
                 return;
             }
 
-            // Desktop mouse LMB rising edge -> Melee Slash
-            if (pointer.leftButtonDown?.() || pointer.button === 0) {
-                this.queuedMelee = true;
+            // Desktop RMB click -> Cycle Arrow Type
+            if (pointer.rightButtonDown?.() || pointer.button === 2) {
+                this.queuedCycleArrow = 1;
             }
         };
 
@@ -214,6 +224,9 @@ export class V3InputController {
             if (!this.touchEnabled) return;
             if (this.leftPointerId !== null && pointer.id === this.leftPointerId) {
                 this.moveCurrent = { x: pointer.x, y: pointer.y };
+            }
+            if (this.bowTouchPointerId !== null && pointer.id === this.bowTouchPointerId) {
+                this.bowTouchCurrent = { x: pointer.x, y: pointer.y };
             }
         };
 
@@ -225,10 +238,15 @@ export class V3InputController {
                 this.bowTouchPointerId = null;
                 this.activeTouchButtons.delete('bow');
             }
-            this.activeTouchButtons.delete('slash');
+            this.activeTouchButtons.delete('arrow');
             this.activeTouchButtons.delete('dash');
             this.activeTouchButtons.delete('heal');
             this.activeTouchButtons.delete('interact');
+        };
+
+        this.wheelHandler = (_p: any, _go: any, _dx: number, deltaY: number) => {
+            if (Math.abs(deltaY) < 1) return;
+            this.queuedCycleArrow = deltaY > 0 ? 1 : -1;
         };
 
         input.on('pointerdown', this.pointerDownHandler);
@@ -236,6 +254,7 @@ export class V3InputController {
         input.on('pointerup', this.pointerUpHandler);
         input.on('pointerupoutside', this.pointerUpHandler);
         input.on('pointercancel', this.pointerUpHandler);
+        input.on('wheel', this.wheelHandler);
     }
 
     private isTouchZoneHit(x: number, y: number): boolean {
@@ -244,7 +263,7 @@ export class V3InputController {
         if (x < w * 0.45) return true;
         const buttons = getV3RightArcButtons(w, h, this.isCompactPortrait());
         for (const btn of buttons) {
-            if (Math.hypot(x - btn.x, y - btn.y) <= btn.radius + 8) {
+            if (Math.hypot(x - btn.x, y - btn.y) <= btn.radius + 10) {
                 return true;
             }
         }
@@ -257,13 +276,17 @@ export class V3InputController {
         const buttons = getV3RightArcButtons(w, h, this.isCompactPortrait());
 
         for (const btn of buttons) {
-            if (Math.hypot(pointer.x - btn.x, pointer.y - btn.y) <= btn.radius + 8) {
+            if (Math.hypot(pointer.x - btn.x, pointer.y - btn.y) <= btn.radius + 10) {
                 this.activeTouchButtons.add(btn.id);
-                if (btn.id === 'slash') this.queuedMelee = true;
+                if (btn.id === 'arrow') this.queuedCycleArrow = 1;
                 else if (btn.id === 'dash') this.queuedDash = true;
                 else if (btn.id === 'heal') this.queuedHeal = true;
                 else if (btn.id === 'interact') this.queuedInteract = true;
-                else if (btn.id === 'bow') this.bowTouchPointerId = pointer.id;
+                else if (btn.id === 'bow') {
+                    this.bowTouchPointerId = pointer.id;
+                    this.bowTouchOrigin = { x: btn.x, y: btn.y };
+                    this.bowTouchCurrent = { x: pointer.x, y: pointer.y };
+                }
                 return;
             }
         }
@@ -282,19 +305,21 @@ export class V3InputController {
         let aimY = 0;
         let hasAimInput = false;
 
-        let meleePressed = this.queuedMelee;
+        let cycleArrowDelta: -1 | 0 | 1 = this.queuedCycleArrow;
+        const selectArrowIndex: 0 | 1 | 2 | null = this.queuedSelectArrow;
         let dashPressed = this.queuedDash;
         let healPressed = this.queuedHeal;
         let interactPressed = this.queuedInteract;
         let pausePressed = this.queuedPause;
 
-        this.queuedMelee = false;
+        this.queuedCycleArrow = 0;
+        this.queuedSelectArrow = null;
         this.queuedDash = false;
         this.queuedHeal = false;
         this.queuedInteract = false;
         this.queuedPause = false;
 
-        // 1. Keyboard movement & hold states
+        // 1. Keyboard movement & Bow hold (F)
         const leftDown = Boolean(this.keys?.left?.isDown || this.cursors?.left?.isDown);
         const rightDown = Boolean(this.keys?.right?.isDown || this.cursors?.right?.isDown);
         const upDown = Boolean(this.keys?.up?.isDown || this.cursors?.up?.isDown);
@@ -313,18 +338,18 @@ export class V3InputController {
 
         const keyBowHeld = Boolean(this.keys?.bow?.isDown);
 
-        // 2. Desktop Mouse Bow (RMB) + Cursor Aiming using explicit playerWorldPos
+        // 2. Desktop Mouse: LMB = Bow Hold/Release, RMB = Cycle Arrow, Cursor = Explicit Aim
         let mouseBowHeld = false;
         const ptr = this.scene?.input?.activePointer;
         const ptrIsTouch = Boolean((ptr as any)?.wasTouch || (ptr as any)?.pointerType === 'touch');
 
-        if (ptr && !ptrIsTouch) {
-            const leftDownNow = Boolean(ptr.leftButtonDown?.());
-            if (leftDownNow && !this.wasMouseLeftDown && !this.touchEnabled) {
-                meleePressed = true;
+        if (ptr && !ptrIsTouch && !this.touchEnabled) {
+            mouseBowHeld = Boolean(ptr.leftButtonDown?.());
+            const rightDownNow = Boolean(ptr.rightButtonDown?.());
+            if (rightDownNow && !this.wasMouseRightDown && cycleArrowDelta === 0) {
+                cycleArrowDelta = 1;
             }
-            this.wasMouseLeftDown = leftDownNow;
-            mouseBowHeld = Boolean(ptr.rightButtonDown?.());
+            this.wasMouseRightDown = rightDownNow;
 
             const cam = this.scene?.cameras?.main;
             if (cam && typeof cam.getWorldPoint === 'function') {
@@ -356,23 +381,23 @@ export class V3InputController {
                 hasAimInput = true;
             }
 
-            const pMelee = Boolean(pad.buttons[2]?.pressed); // X
+            const pCycle = Boolean(pad.buttons[3]?.pressed || pad.buttons[4]?.pressed); // Y or LB
             const pDash = Boolean(pad.buttons[5]?.pressed || pad.buttons[1]?.pressed); // RB or B
-            const pHeal = Boolean(pad.buttons[4]?.pressed || pad.buttons[3]?.pressed); // LB or Y
+            const pHeal = Boolean(pad.buttons[2]?.pressed); // X
             const pInteract = Boolean(pad.buttons[0]?.pressed); // A
             const pPause = Boolean(pad.buttons[9]?.pressed); // Start
             padBowHeld = Boolean(pad.buttons[7]?.pressed || (pad.buttons[7]?.value ?? 0) > 0.25); // RT
 
-            if (pMelee && !this.padPrev.melee) meleePressed = true;
+            if (pCycle && !this.padPrev.cycleArrow && cycleArrowDelta === 0) cycleArrowDelta = 1;
             if (pDash && !this.padPrev.dash) dashPressed = true;
             if (pHeal && !this.padPrev.heal) healPressed = true;
             if (pInteract && !this.padPrev.interact) interactPressed = true;
             if (pPause && !this.padPrev.pause) pausePressed = true;
 
-            this.padPrev = { melee: pMelee, dash: pDash, heal: pHeal, interact: pInteract, pause: pPause };
+            this.padPrev = { cycleArrow: pCycle, dash: pDash, heal: pHeal, interact: pInteract, pause: pPause };
         }
 
-        // 4. Touch virtual stick & bow hold
+        // 4. Touch virtual move stick & right-hand Bow drag-aim
         if (this.touchEnabled && this.leftPointerId !== null) {
             const dx = this.moveCurrent.x - this.moveOrigin.x;
             const dy = this.moveCurrent.y - this.moveOrigin.y;
@@ -384,14 +409,25 @@ export class V3InputController {
                 moveY = (dy / len) * mag;
             }
         }
+
         const touchBowHeld = this.bowTouchPointerId !== null;
+        if (touchBowHeld) {
+            const dx = this.bowTouchCurrent.x - this.bowTouchOrigin.x;
+            const dy = this.bowTouchCurrent.y - this.bowTouchOrigin.y;
+            const len = Math.hypot(dx, dy);
+            if (len > 10) {
+                aimX = dx / len;
+                aimY = dy / len;
+                hasAimInput = true;
+            }
+        }
 
         // Reconcile bow hold/release edge
         const bowHeld = keyBowHeld || mouseBowHeld || padBowHeld || touchBowHeld;
         const bowReleased = this.wasBowHeld && !bowHeld;
         this.wasBowHeld = bowHeld;
 
-        // Aim fallback: if no explicit aim vector (e.g. touch or keyboard-only), align with movement
+        // Aim fallback: if no explicit aim vector (e.g. touch tap or keyboard-only), align with movement
         if (!hasAimInput) {
             const moveLen = Math.hypot(moveX, moveY);
             if (moveLen > 0.1) {
@@ -414,9 +450,10 @@ export class V3InputController {
             aimX,
             aimY,
             hasAimInput,
-            meleePressed,
             bowHeld,
             bowReleased,
+            cycleArrowDelta,
+            selectArrowIndex,
             dashPressed,
             healPressed,
             interactPressed,
@@ -439,6 +476,13 @@ export class V3InputController {
                 currentX: this.moveCurrent.x,
                 currentY: this.moveCurrent.y
             },
+            rightAimStick: {
+                active: this.bowTouchPointerId !== null,
+                originX: this.bowTouchOrigin.x,
+                originY: this.bowTouchOrigin.y,
+                currentX: this.bowTouchCurrent.x,
+                currentY: this.bowTouchCurrent.y
+            },
             buttons: rawButtons.map((b) => ({
                 ...b,
                 active: this.activeTouchButtons.has(b.id)
@@ -455,15 +499,16 @@ export class V3InputController {
      * with E or ESC never bleeds through into PlayScene on the same or next frame.
      */
     public flushActionLatches(): void {
-        this.queuedMelee = false;
+        this.queuedCycleArrow = 0;
+        this.queuedSelectArrow = null;
         this.queuedDash = false;
         this.queuedHeal = false;
         this.queuedInteract = false;
         this.queuedPause = false;
         this.wasBowHeld = false;
-        this.wasMouseLeftDown = false;
+        this.wasMouseRightDown = false;
         this.padPrev = {
-            melee: false,
+            cycleArrow: false,
             dash: false,
             heal: false,
             interact: false,
@@ -489,6 +534,7 @@ export class V3InputController {
                 input.off('pointerupoutside', this.pointerUpHandler);
                 input.off('pointercancel', this.pointerUpHandler);
             }
+            if (this.wheelHandler) input.off('wheel', this.wheelHandler);
         }
     }
 }
