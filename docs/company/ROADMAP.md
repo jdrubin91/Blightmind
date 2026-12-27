@@ -1,83 +1,77 @@
-# Blightmind Studio Roadmap
+# Blightmind Studio Roadmap — V3.0 "Real Game" Reboot
 
-> **Source of Truth Alignment**: Tactical task checklists live in [VERTICAL_SLICE_PLAN.md](file:///Users/jrubin/Repositories/Blightmind/VERTICAL_SLICE_PLAN.md) and [ART_ASSET_PLAN.md](file:///Users/jrubin/Repositories/Blightmind/ART_ASSET_PLAN.md). This document tracks executive milestones, studio ownership, blockers, and autopilot queue priority.
-
----
-
-## Current Baseline (As of 2026-12-08)
-
-- **Branch / Health**: `main` clean at `40b7a0b` (`npm run check` passing: **31+ test files, 196+ tests**; `npm run build` green).
-- **Completed Foundation (Phases 0–3, 5, 6)**:
-  - Repo hygiene, `GameConfig.ts`, `Events.ts`, `DebugFlags.ts`, doc reconciliation (Phase 0).
-  - Core combat loop, Boot/Preload/Save persistence, bow charge + tracking arrows, adaptive resistance cap (35%), Scarf-Fragment death recovery, Sparky Panic Stun (Phase 1).
-  - Python 32-color pixel art pipeline (`tools/art/`), style board, `AssetManifest.ts` + existence test (Phase 2).
-  - Core P1/P2 spritesheets: Weaver (idle/walk/dodge/hurt/stumble/death/bow), Sparky, Soot-Walker, Alpha, Traps, Pickups, Fortifications, Heart-Stone, Strain Heart & Vessels, Dungeon Tiles (Phase 3 + partial P2).
-  - Base fortifications, Blight Night horde waves + Signal-Alphas + Soft Game Over (Phase 5).
-  - Procedural `DungeonGenerator`, Blight Arteries, puzzle plates, `StrainHeartBoss` checkpoints & base-reclaim mode (Phase 6).
+> **Source of Truth**: Full reboot post-mortem & architecture live in [V3_REBOOT_PLAN.md](file:///Users/jrubin/Repositories/Blightmind/docs/company/V3_REBOOT_PLAN.md). Quality & anti-cheat gates live in [QA_RUBRIC.md](file:///Users/jrubin/Repositories/Blightmind/docs/company/QA_RUBRIC.md).
+> **Status (`2026-12-26`)**: **AUTOPILOT PAUSED** pending CEO approval of `INBOX-005` (`V3.0 Reboot Plan`). V2.0 was honestly retired after hands-on playtest confirmed it was a flat debug-grid tech prototype rather than a real playable game.
 
 ---
 
-## Active Vertical Slice Milestones
+## V2.0 Salvaged Foundation (Engine, Palette, Art & Audio Assets Kept)
 
-### M0: Live Browser Baseline Audit & Gameplay Cohesion Prep (Immediate Gate)
-- **Owner**: `qa-playtest-lead` + `lead-engineer` | **Gate**: `qa-playtest-lead`
-- **Status**: `DONE` (**`PASS`** `5/4/5/4/4` in live Chrome `2026-12-17`; all `5/5` `P0 Blocker`s + `P1-1..4`/`P1-7`/`P2-2,3,5,7`/`Polish-1` verified fixed; **`D9` M0 gate CLEARED** — M1 `TerritorySystem` unlocked!)
-- **Key Deliverables**:
-  - [x] `qa-playtest-lead` full live-browser baseline audit on current `main` (`?debug=1` + clean boot) covering Phases 1–3, 5, and 6, logging P0/P1/P2 findings in `VERTICAL_SLICE_PLAN.md` §11 (`2026-12-08` @ `94923e7`).
-  - [x] Fix `P0-1` (Combat hit-registration for Alphas/Horde/Turrets/Fortifications/Boss) & `P0-3` (Dungeon pack-room softlock & `renderDarknessLayer` leak) + 14 Vitest regression tests (`2026-12-09` @ `828ab4b`).
-  - [x] Fix remaining `P0 Blocker` bugs (`P0-2` Trap placement & unified inventory, `P0-4` Save/Continue hydration & New Voyage reset) + 11 Vitest regression tests (`2026-12-10` @ `ce15dc1`).
-  - [x] Fix top `P1` runtime/UX blockers (`P1-1` HudScene Minimap at zoom `1.0`, `P1-2` split timed toast vs `[E]` prompt, `P1-3` `DebugFlags.install()` + `F1` `?debug=1` gate + `[50:50]` `POS`, `P1-4` bounded `generatePacks()`, `P2-3` Sparky looting shadow, `Polish-1` lore copy) + 9 Vitest regression tests (`2026-12-14` @ `08ea4a2`).
-  - [x] Fix live-QA blockers `P0-1b` (`CombatSystem.ts` Phaser `(boss, arrow)` arg swap), `P1-7` (`DungeonScene` `HudScene` z-order & full-viewport darkness), and `P2-7` (`InputManager` `keydown` latches) + 4 Vitest regression tests, and pass `qa-playtest-lead` live Chrome re-verification (`PASS` `5/4/5/4/4`, `2026-12-17`, clearing `D9`).
-
-### M1: Overworld Completion & Audit (Phase 4 Reconciliation)
-- **Owner**: `lead-engineer` + `art-ux-director` | **Gate**: `qa-playtest-lead`
-- **Status**: `DONE` (Phase 4.1–4.5 systems, **`D10–D15` gameplay cohesion**, M1 Game-Feel Juice, `ART-01..03` `[APPROVED]`, `ART-04` `[AWAITING FEEDBACK]` wired live, & Chrome `PASS` `5/5/5/5/4` complete!)
-- **Key Deliverables**:
-  - [x] Audit Phases 4.1, 4.2, 4.4 (`AwarenessSystem`, `SpawnSystem`, `LootSystem`) wiring in `MainScene.ts` and reconcile `VERTICAL_SLICE_PLAN.md` checkboxes (`2026-12-18`).
-  - [x] Implement `src/systems/TerritorySystem.ts` (pack-clear radius-4 reclamation, 90s Unravelling ticks + `1s` alpha pulse, Heart-Beacon protection up to 8 beacons + `D11` forward supply/free Tracking Arrow recharge, `D12` capped offline drift `<= 8` unprotected cells + zero offline Heart-Stone damage) + `TerritorySystem.test.ts` + `P2-8` piercing-arrow dedupe (`2026-12-18`, Chrome `PASS`).
-  - [x] Complete 4.5 Map Table real-cell heat zones + Sparky 300px tagged-enemy pulse + fog/on-screen tag pulse (D11) + Watch node-type auto-loot filter toggle (`2026-12-21`, Chrome `PASS`).
-  - [x] Implement Predator Burst wild enemy pacing (D10), session-friendly 12m→5m Panic Stun & return-to-Hollow-Haven 4m Blight Night prep trigger (D12/D13), Heart-Stone/Watch scarf mending + permanent Neural Skills + boss-room-only Panic Stun lock (D14), and telegraphed 35% Echo-Mind resistance (D15) (`2026-12-21`, Chrome `PASS`).
-  - [x] Remaining P2 overworld art (`blight_creep`, `fog`, `beacon`, `tunnel_mouth`, `resource_nodes`, `traps`, `pickups`, `scarf_fragment`) + slow-drip placeholder art replacement per `D18–D21` (**`ART-00..03` `[APPROVED]`; `ART-04` delivered & wired live `2026-12-23` as `[AWAITING FEEDBACK]` in `UX_ART_LOG.md`**).
-  - [x] `qa-playtest-lead` 15-minute overworld browser playtest. *(Completed `2026-12-22`, re-verified with `ART-04` + `?touch=1` `2026-12-23` -> **`PASS`**, rubric `5/5/5/5/4`, `60–61 FPS`, `0` errors.)*
-
-### M2: UI/UX, Onboarding & Mobile Touch (Phase 7)
-- **Owner**: `art-ux-director` + `lead-engineer` | **Gate**: `qa-playtest-lead`
-- **Status**: `DONE` (**`100%`** — `Pixelify Sans`, weathered-brass HUD & 5-tab `WeaversWatch`, `TutorialSystem`, `ChargeReticle`, Pause/Settings/Overwrite/Ending flows, multi-pointer `TouchInput`, AND **`ART-07` Phase 7 Brass UI & Key Art Pack (`assets/ui/`)** all wired & verified live on production `dist/` in Chrome **`5/5/5/5/5`** `2026-12-26`)
-- **Key Deliverables**:
-  - [x] Bundle local OFL **`Pixelify Sans`** (`D22`) in `public/fonts/` and wire `document.fonts.load` (`2026-12-23`).
-  - [x] Phase 7 UI art pack (`assets/ui/`: `watch_frame`, `panel_9slice`, `buttons`, `icons`, `reticle`, `joystick`, `title_bg`, `logo`, `ending_bg`, `favicon`) — delivered & wired live (`ART-07`, `qa_sheet.py` `30/30` frames PASS, **`[APPROVED]`** `2026-12-26`).
-  - [x] Diegetic weathered-brass & dark-glass tactical `HudScene` (`D22`, including Echo-Mind resistance chip per `D15`), custom charge reticle, Pause menu (`ESC`/Start w/ Save & Quit + New Voyage overwrite confirm), and Settings (volumes, screen shake, controls, tutorial skip/restart, mobile aim-snap toggle) (`2026-12-24`, `ART-07` icons/reticle wired `2026-12-26`).
-  - [x] `WeaversWatch` 5-tab brass redesign with live trap counts & keyboard/mouse navigation (`2026-12-23`, `ART-07` `watch_frame` + tab icons wired `2026-12-26`).
-  - [x] `TutorialSystem` (8 ordered first-time contextual prompts, persisted on `PlayerProfile`, skippable/restartable in Settings, desktop + touch copy) (`2026-12-24`, Chrome `PASS`).
-  - [x] Multi-touch `TouchInput` (`D8`/`D23`): per-pointer twin-stick draw-and-release (center-deadzone cancel), right-arc thumb buttons (Dodge, Interact, Trap, Arrow Toggle), optional gentle aim-snap assist, and `390×844` portrait responsive scaling QA (`2026-12-24`, `ART-07` brass joysticks verified at `60.5 FPS` `2026-12-26`).
-
-### M3: Audio & Atmosphere (Phase 8)
-- **Owner**: `art-ux-director` + `lead-engineer` | **Gate**: `qa-playtest-lead`
-- **Status**: `DONE` (`tools/audio/make_sfx.mjs` generating `33` moody DSP WAVs, `assets/audio/CREDITS.md`, `src/systems/AudioSystem.ts` w/ Settings buses, autoplay unlock, filtered wind/drone, 60 bpm Deep-Pulse, & gameplay/UI hooks shipped & Chrome-verified `2026-12-25`)
-- **Key Deliverables**:
-  - [x] `tools/audio/make_sfx.mjs` (offline Node DSP / filtered-`jsfxr` moody SFX set per `D24`) + `assets/audio/CREDITS.md` (`2026-12-25`).
-  - [x] `src/systems/AudioSystem.ts` (master/music/SFX buses, distance falloff, browser autoplay unlock, somber procedural WebAudio ambience + sparse synth motifs + proximity-scaled 60 bpm Deep-Pulse, with clean swap slots for future CC0/custom tracks per `D24`) (`2026-12-25`).
-  - [x] Wire SFX hooks into combat, traps, Sparky, UI, fortifications, Blight Night, and Strain Heart (`2026-12-25`, Chrome-verified).
-
-### M4: Balance, Full QA Sweep & Public Vertical Slice Ship (Phase 9)
-- **Owner**: `qa-playtest-lead` + `lead-engineer` + `marketing-storefront` | **Gate**: `launch-gate` + CEO Sign-Off
-- **Status**: `DONE` (**`100%` Vertical Slice Release Candidate APPROVED — `launch-gate` `GO` & `INBOX-004` Option A `[DECIDED]`**, itch.io `9.36 MB` HTML5 zip cut & ready; awaiting CEO choice on repo visibility for GitHub Pages)
-- **Key Deliverables**:
-  - [x] `GameConfig.ts` balance pass aligned with D10–D15 (first pack kill < 3m, first artery 25–40m, full slice 2–3h) — audited & locked in `BalancePacing.test.ts` (`2026-12-26`).
-  - [x] Logic integration tests (full death & Heart-Stone mending cycle, gameplay-driven Blight Night, artery checkpoint persistence, V1.2 save migration fixture) — shipped in `VerticalSliceIntegration.test.ts` + `save_v1_2.json` (`2026-12-26`).
-  - [x] Full `QA_RUBRIC.md` browser QA pass (desktop + `390×844` / `844×390` mobile) and 60 FPS stress test (30 horde + 6 turrets) — independently verified live on production `dist/` preview by `qa-playtest-lead` (`60.1 avg / 59.5 min FPS` 30-horde+2-alpha+6-turret siege / `60.5 FPS` mobile, `802` HTTP / `0` errors, all 7/7 Friday fixes & 10/10 `ART-07` UI assets verified, rubric **`5/5/5/5/4` `PASS`**, `2026-12-26`).
-  - [x] Production build (`base: './'`) + GitHub Pages deploy workflow + itch.io web bundle & storefront copy/GIFs — shipped `vite.config.ts` (`vendor-phaser` chunk + `dist/assets/` copy), `.github/workflows/pages.yml`, `npm run package:itch`, `README.md`, `docs/marketing/{ITCH_STORE_PAGE,PRESS_KIT,DEVLOG_01_VERTICAL_SLICE}.md`, `cover_630x500.png`, & `banner_1280x720.png` (`2026-12-26`).
-
-### M5: Post-Slice Expansion — Family Co-op (Phase 10 — Deferred)
-- **Status**: `PARKED` (CEO Escalation Gate required to unlock; confirmed real post-slice goal per D17)
-- **Scope**: Authoritative `applyCommand(cmd)` refactor for clean 2–4+ player family co-op (Gun.js/CRDT sync), plus optional Capacitor mobile wrap. Keep existing network stubs compiling and keep `WorldState` mutations clean during M1–M4.
+- **Kept & Reused**: TypeScript + Phaser 3 + Vite 5 + Vitest 4 (`336` baseline tests) + GitHub Pages CI, Master Palette v2 (`64c`), approved sprites (`weaver_*`, `bow_overlay`, `sparky`, `heart_stone`, `beacon`, `tunnel_mouth`, `strain_heart`, `vessel`, `dungeon_tiles` `32×32`, `ui/*`, `Pixelify Sans`), `AudioSystem.ts` + 33 DSP SFX WAVs, and `GameFeel.ts`.
+- **Permanently Scrapped**: `map.png` stretched overworld, `100×100` grid cells, bright yellow/cyan debug squares, floating world text labels, uncollided legacy bushes, mindless seek-and-collide `Stalker` AI, dodge-stumble lock, and spreadsheet Watch/fortification timers.
 
 ---
 
-## Next Autopilot Safe-Lane Queue (Post-Vertical-Slice Launch)
+## Active V3.0 "Real Game" Milestones (`0%` — Awaiting CEO Sign-Off on `INBOX-005`)
 
-> *Shipped `2026-12-26` (CEO `+35%` Saturday Sprint — `21/35` bonus units used, `61/75` `2026-W52` total):* **M0–M4 Web Vertical Slice (`V2.0`) `100%` COMPLETE & `INBOX-004` Option A APPROVED** — all `8/8` art sets (`ART-00..07`) **`[APPROVED]`**, all 7 Friday QA fixes + `Polish-3..5` fixed, Phase `9.1/9.2/9.5` complete, `9.36 MB` itch.io HTML5 zip verified, & independent prod `dist/` Chrome **`PASS` (`5/5/5/5/4`, `60.1 avg FPS` siege / `60.5 FPS` mobile, `336/336` tests, `0` errors)**.
+### V3-M1: The 2-Minute Fun Gate (Handcrafted Courtyard + Core Combat Proof)
+- **Owner**: `art-ux-director` + `lead-engineer` | **Gate**: **HARD CEO Human Playtest Sign-Off** + `qa-playtest-lead` (Real-Input)
+- **Status**: `QUEUED` *(Starts immediately upon CEO approval of `INBOX-005`)*
+- **Key Deliverables**:
+  - [ ] **`V3-ART-01` & `V3-ART-02`**: Handcrafted `32×32` `world_tileset_avenue.png` (cracked asphalt, mossy cobbles, 2-tile ¾ walls with cast shadows, fences/pillars) & `ruin_props_destructibles.png` (cars, lamps, consoles, breakable crates, swaying foliage).
+  - [ ] **`V3-ART-03` & `V3-ART-04`**: Weaver melee slash arc FX + `impacts.png` + ground telegraph decals + Zone 1 enemy telegraph/attack sprites (`Soot-Lunger`, `Spore-Lobber`, `Ash-Brute`).
+  - [ ] **Tiled-Compatible Multi-Layer `ZoneLoader` + `hollow_courtyard.json`** (`40×30` tiles @ `32px`): real collision, Y-sorting, Sanctuary Alcove, Broken Plaza, Collapsed Cloister, Breakable Crates, Relic Chest, Lore Terminal, and Shortcut Lever + Gate (zero `map.png`, zero grid squares).
+  - [ ] **`PlayerStateMachine` + `InputBuffer` (`120ms`) + `CameraRig`**: 3-hit Loom-Blade melee combo -> Thread Energy -> quick/charged White-Root Bow (never fizzles), i-frame Dash with dash-cancel (zero stumble), Mending Spool heal, and cursor/stick look-ahead.
+  - [ ] **Enemy FSM + `Steering` + `EncounterDirector`**: LOS raycasts, 8-ray obstacle avoidance, boid separation, max 2 simultaneous melee tokens, and 3 fully telegraphed archetypes (`Soot-Lunger`, `Spore-Lobber`, `Ash-Brute`).
+  - [ ] **Minimalist V3 `HudScene` + `SaveManager` v3 + Expanded Melee/Telegraph SFX** + Blind Real-Input QA `PASS` + **CEO 2-Minute Human Fun Sign-Off**.
 
-1. **[CEO Action]** **Public Web Publish**: Upload `release/blightmind-vertical-slice-web.zip` (`9.36 MB`) to itch.io using `docs/marketing/ITCH_STORE_PAGE.md`, and choose whether to flip `jdrubin91/Blightmind` from Private -> Public for GitHub Pages (or host via itch.io / separate public web repo).
-2. **[1–2 units | `lead-engineer` / `art-ux-director`]** **Post-Launch Playtest Feedback**: triage any founder & family playtest notes after public web demo rollout.
-3. **[CEO Gate | `D17`]** **Phase 10 Family Co-op Scoping**: remains `PARKED` until explicitly unlocked by CEO.
+### V3-M2: Hollow Haven Hub, Playable 2-Min Cold Open & Meta Systems
+- **Owner**: `lead-engineer` + `art-ux-director` | **Gate**: `qa-playtest-lead` (Real-Input)
+- **Status**: `QUEUED` *(Locked until `V3-M1` passes CEO Human Fun Gate)*
+- **Key Deliverables**:
+  - [ ] Playable 2-minute cold-open awakening sequence (zero 8-box tutorial walls) flowing seamlessly into Hollow Haven Sanctuary.
+  - [ ] **`V3-ART-05`**: Scarf HP segments, Mending Spool/Stamina HUD art, brass `[E]` proximity keycap, and pixel NPC sprites + `48×48` portraits (*Archivist-Unit 04*, *Loom-Keeper Automaton*).
+  - [ ] Hollow Haven Hub interactables: Heart-Stone Shrine (rest/refill/save), Workbench gear upgrades, Loom-Altar Relic slots, Dialogue/Lore Terminal overlay, Quest/Objective Journal, and Bestiary/Codex.
+  - [ ] 3-Slot Save Select screen (`blightmind_v3_slot_1..3`) & desktop/gamepad/mobile touch refinement.
+
+### V3-M3: Zone 1 (Overgrown Avenue) + Artery Dungeon #1 + Boss #1
+- **Owner**: `lead-engineer` + `art-ux-director` | **Gate**: **CEO Playtest #2** + `qa-playtest-lead`
+- **Status**: `QUEUED`
+- **Key Deliverables**:
+  - [ ] Multi-screen handcrafted **Overgrown Avenue** (cover, secret Relic chests, destructibles, lore terminals, unlockable Hub shortcut, Heart-Beacon checkpoint).
+  - [ ] Handcrafted 6–8 room **Subway Sump** Blight Artery dungeon (combat arenas, Bow + Sparky circuit puzzle, mid-dungeon shortcut).
+  - [ ] Bespoke multi-phase Boss #1 (**The Sunken Conductor**) + visible Hollow Haven visual bloom/evolution upon victory.
+
+### V3-M4: Zone 2 (Sunken Rail Yard) + Artery #2 + Boss #2 + Illustrated World Map
+- **Owner**: `lead-engineer` + `art-ux-director` | **Gate**: `qa-playtest-lead` (Real-Input)
+- **Status**: `QUEUED`
+- **Key Deliverables**:
+  - [ ] **`V3-ART-06`** Flooded concrete/steel Rail Yard biome tileset & props + Sparky rail-bridge circuit switches.
+  - [ ] New enemy archetypes (**Stitch-Stalker** assassin & **Signal-Alpha** commander) + 4 new gameplay-altering Relics.
+  - [ ] Handcrafted **Freight Concourse** dungeon + Boss #2 (**The Loom-Widow**).
+  - [ ] Illustrated World Map (`M`) with discovered zones, quest markers, completion tracking, and **Heart-Beacon Fast Travel**.
+
+### V3-M5: Zone 3 (Glass Conservatory) + Artery #3 + Final Boss & Ending
+- **Owner**: `lead-engineer` + `art-ux-director` | **Gate**: `qa-playtest-lead` (Real-Input)
+- **Status**: `QUEUED`
+- **Key Deliverables**:
+  - [ ] **`V3-ART-07`** Shattered twilight Glass Conservatory biome tileset, moonlight shafts, and dense Echo-Mind tendrils.
+  - [ ] Handcrafted **Cathedral Root** endgame dungeon + 3-phase **Strain Heart** climax arena.
+  - [ ] Playable blooming Hollow Haven epilogue walk, illustrated Ending screen, completion stats, & post-game free roam / Relic cleanup.
+
+### V3-M6: Full Polish, Reactive Audio Mix & True Public Launch
+- **Owner**: All Leads | **Gate**: `launch-gate` (V3.0 Rubric) + CEO Final Sign-Off
+- **Status**: `QUEUED`
+- **Key Deliverables**:
+  - [ ] Full 3-act combat/economy balance pass & 3-stem reactive WebAudio mix (Exploration / Combat / Boss).
+  - [ ] Complete Desktop, Gamepad, and Mobile Touch (`390×844` & `844×390`) ergonomics & 60 FPS pass.
+  - [ ] Fresh V3.0 real-gameplay trailer GIFs, screenshots, storefront copy update, and public GitHub Pages + itch.io launch.
+
+---
+
+## Next Autopilot Safe-Lane Queue (PAUSED Pending CEO Approval of `INBOX-005`)
+
+1. **[4 units | `art-ux-director`]** **V3-ART-01 & V3-ART-02: Handcrafted 32×32 Courtyard/Avenue Tileset & Ruin Props**: replace `map.png` forever with modular ground/¾ walls/shadows, cars, lamps, consoles, and breakable crates.
+2. **[4 units | `lead-engineer`]** **V3-M1 Engine & Courtyard Slice (`M1.1–M1.3`)**: `ZoneLoader`, `hollow_courtyard.json`, `InputBuffer`, `PlayerStateMachine` (3-hit melee -> Thread Energy -> Bow, i-frame Dash, Mending Spool), & `CameraRig`.
+3. **[4 units | `art-ux-director` + `lead-engineer`]** **V3-M1 Combat FX & Telegraphed Enemies (`M1.4–M1.5`)**: `V3-ART-03/04` slash arcs/impacts/telegraphs, `Steering` + `EncounterDirector` + `Soot-Lunger`/`Spore-Lobber`/`Ash-Brute`, minimalist V3 HUD, & `SaveManager` v3.
+4. **[2 units | `qa-playtest-lead`]** **V3-M1 Blind Real-Input Playtest & CEO 2-Minute Fun Gate**: verify all 6 Automatic Blocker rules & prepare live build for CEO hands-on sign-off.

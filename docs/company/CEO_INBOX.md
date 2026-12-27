@@ -8,7 +8,16 @@
 
 ## Open Decisions (`[OPEN]`)
 
-*(None currently — all active strategic items are decided.)*
+### INBOX-005 [OPEN] — Approve Blightmind V3.0 "Real Game" Reboot Plan & Launch `V3-M1` ("The 2-Minute Fun Gate")
+- **Opened**: `2026-12-26` | **Owner**: `game-director` (Unified War Room: all 4 leads)
+- **Context**: Following your hands-on playtest of V2.0 (*"flat map with bright yellow squares and enemies just fly at you for no reason — I want a fully playable game, literally everything you would have in a game"*), we immediately **paused autopilot**, reset `docs/company/ROADMAP.md` out of `100%`, hardened `docs/company/QA_RUBRIC.md` (6 Automatic Blocker rules banning debug grids, blurry `map.png`, untelegraphed enemies, and `page.evaluate` QA cheating), and authored the full reboot blueprint in `docs/company/V3_REBOOT_PLAN.md`:
+  - **What Changes**: Permanently scrap `map.png`, yellow/cyan grid overlays, floating debug text, seek-and-collide AI, spreadsheet Watch/fortification timers, and dodge-stumble. Salvage our TypeScript/Phaser/Vite stack, Palette v2 (`64c`), approved Weaver/Sparky/Enemy/Boss/UI pixel sprites, `Pixelify Sans`, and `AudioSystem` + 33 DSP WAVs.
+  - **What We Build (`V3-M1` through `V3-M6`)**: A complete *Hyper Light Drifter* × *A Link to the Past* × *Death's Door* action-adventure set in `BLIGHT_LORE.md`: handcrafted `32×32` multi-layer pixel tilemaps with solid walls/cover/destructibles/lighting across Hollow Haven + 3 distinct biomes + 3 unique handcrafted dungeons/bosses; tight 3-hit Loom-Blade melee -> Thread Energy -> aimed Charged Bow + i-frame Dash + Estus-style Mending Spool + Sparky Arc-Pulse; 5 distinct enemy archetypes with visible wind-up telegraphs & Attack Token Director; playable 2-minute intro, Quest Tracker, NPCs, Bestiary/Lore Codex, equippable Relics, Illustrated World Map + fast travel, 3 Save Slots, and reactive audio.
+  - **First Gate (`V3-M1` — "The 2-Minute Fun Gate")**: We build **ONE handcrafted ruin courtyard** (`hollow_courtyard`) with full combat + 3 telegraphed enemies FIRST and require your live human playtest approval before expanding to biomes or meta-systems.
+- **Decision Needed**:
+  - **Option A (Recommended — Approve V3.0 Plan & Resume Autopilot on `V3-M1`)**: Lock `docs/company/V3_REBOOT_PLAN.md`, flip `AUTOPILOT.md` back to `active`, and start building `V3-M1` ("The 2-Minute Fun Gate") immediately (including kicking off `V3-M1` foundation work right now if you want).
+  - **Option B (Approve With Adjustments)**: Adjust any design pillar (e.g., combat kit, camera zoom, biome themes, keeping/dropping base defense, or weekly budget %) before resuming autopilot.
+  - **Option C (Keep Autopilot Paused)**: Keep `status: paused` while we iterate further on `V3_REBOOT_PLAN.md`.
 
 ---
 

@@ -217,88 +217,82 @@ def build_state() -> dict[str, Any]:
     inbox_open = parse_inbox_open()
     queue = parse_queue(roadmap)
 
-    m0_done, m0_total = parse_section_checkboxes(roadmap, "M0:")
-    m1_done, m1_total = parse_section_checkboxes(roadmap, "M1:")
-    m2_done, m2_total = parse_section_checkboxes(roadmap, "M2:")
-    m3_done, m3_total = parse_section_checkboxes(roadmap, "M3:")
-    m4_done, m4_total = parse_section_checkboxes(roadmap, "M4:")
+    m1_done, m1_total = parse_section_checkboxes(roadmap, "V3-M1:")
+    m2_done, m2_total = parse_section_checkboxes(roadmap, "V3-M2:")
+    m3_done, m3_total = parse_section_checkboxes(roadmap, "V3-M3:")
+    m4_done, m4_total = parse_section_checkboxes(roadmap, "V3-M4:")
+    m5_done, m5_total = parse_section_checkboxes(roadmap, "V3-M5:")
+    m6_done, m6_total = parse_section_checkboxes(roadmap, "V3-M6:")
 
-    m0_pct = round(100 * m0_done / m0_total) if m0_total else 0
-    # M1 has AwarenessSystem, SpawnSystem, LootSystem already implemented & unit-tested (~35% baseline)
-    m1_base = 35 if m1_done == 0 else round(35 + 65 * (m1_done / m1_total))
-    m1_pct = min(100, m1_base if m1_total else 35)
+    m1_pct = round(100 * m1_done / m1_total) if m1_total else 0
     m2_pct = round(100 * m2_done / m2_total) if m2_total else 0
     m3_pct = round(100 * m3_done / m3_total) if m3_total else 0
     m4_pct = round(100 * m4_done / m4_total) if m4_total else 0
+    m5_pct = round(100 * m5_done / m5_total) if m5_total else 0
+    m6_pct = round(100 * m6_done / m6_total) if m6_total else 0
 
-    # Weighted Vertical Slice completion (Foundation 40%, M0 10%, M1 15%, M2 15%, M3 10%, M4 10%)
+    # Weighted V3.0 Real-Game completion (M1 25%, M2 15%, M3 20%, M4 15%, M5 15%, M6 10%)
     overall_pct = round(
-        100 * 0.40
-        + m0_pct * 0.10
-        + m1_pct * 0.15
+        m1_pct * 0.25
         + m2_pct * 0.15
-        + m3_pct * 0.10
-        + m4_pct * 0.10
-    )
-
-    m0_sub = (
-        f"Live audit done · {p0_done}/{p0_total} P0 blockers fixed · P0-2 & P0-4 next"
-        if p0_done < p0_total
-        else "All P0 blockers fixed · M0 live-browser re-verify"
+        + m3_pct * 0.20
+        + m4_pct * 0.15
+        + m5_pct * 0.15
+        + m6_pct * 0.10
     )
 
     milestones = [
         {
-            "id": "CORE",
-            "title": "Foundation (Phases 0–3, 5, 6)",
-            "subtitle": "Core loop, base fortifications, Blight Night, procedural dungeons & Strain Heart",
-            "status": "BUILT",
-            "pct": 100,
-            "color": EMERALD,
-            "active": False,
-        },
-        {
-            "id": "M0",
-            "title": "M0 — Baseline QA & P0 Stabilization",
-            "subtitle": m0_sub,
-            "status": "ACTIVE NOW" if parse_milestone_status(roadmap, "M0:") != "DONE" else "DONE",
-            "pct": m0_pct,
-            "color": AMBER if m0_pct < 100 else EMERALD,
-            "active": m0_pct < 100,
-        },
-        {
-            "id": "M1",
-            "title": "M1 — Overworld & Cohesion (Phase 4 + D10–D15)",
-            "subtitle": "Awareness/Spawn/Loot coded · TerritorySystem, Map Table & D10–D15 remaining",
-            "status": parse_milestone_status(roadmap, "M1:"),
+            "id": "V3-M1",
+            "title": "V3-M1 — The 2-Minute Fun Gate (Courtyard + Core Combat)",
+            "subtitle": "Handcrafted 32×32 courtyard, 3-hit melee + bow + dash + spool, 3 telegraphed enemies",
+            "status": parse_milestone_status(roadmap, "V3-M1:"),
             "pct": m1_pct,
+            "color": AMBER if m1_pct < 100 else EMERALD,
+            "active": m1_pct < 100,
+        },
+        {
+            "id": "V3-M2",
+            "title": "V3-M2 — Hollow Haven Hub, Cold Open & 3-Slot Saves",
+            "subtitle": "Playable 2m intro, NPCs, Workbench upgrades, Relic altar, Journal & Bestiary/Codex",
+            "status": parse_milestone_status(roadmap, "V3-M2:"),
+            "pct": m2_pct,
             "color": TEAL,
             "active": False,
         },
         {
-            "id": "M2",
-            "title": "M2 — Brass HUD, Onboarding & Mobile Touch (Phase 7)",
-            "subtitle": "Pixelify Sans, Weaver's Watch 5-tab UI, twin-stick 390×844 mobile controls",
-            "status": parse_milestone_status(roadmap, "M2:"),
-            "pct": m2_pct,
-            "color": BLIGHT_VIOLET,
-            "active": False,
-        },
-        {
-            "id": "M3",
-            "title": "M3 — Moody Audio & Deep-Pulse (Phase 8 + D24)",
-            "subtitle": "Offline DSP SFX, somber procedural WebAudio ambience & 60 bpm Deep-Pulse",
-            "status": parse_milestone_status(roadmap, "M3:"),
+            "id": "V3-M3",
+            "title": "V3-M3 — Zone 1 (Overgrown Avenue) + Dungeon #1 + Boss #1",
+            "subtitle": "Multi-screen ruined boulevard, Subway Sump dungeon, Sunken Conductor boss",
+            "status": parse_milestone_status(roadmap, "V3-M3:"),
             "pct": m3_pct,
+            "color": TEAL,
+            "active": False,
+        },
+        {
+            "id": "V3-M4",
+            "title": "V3-M4 — Zone 2 (Rail Yard) + Dungeon #2 + World Map",
+            "subtitle": "Flooded rail yard, Freight Concourse + Loom-Widow boss, Illustrated Map & Fast Travel",
+            "status": parse_milestone_status(roadmap, "V3-M4:"),
+            "pct": m4_pct,
             "color": BLIGHT_VIOLET,
             "active": False,
         },
         {
-            "id": "M4",
-            "title": "M4 — Balance, Full QA & Public Web Ship (Phase 9)",
-            "subtitle": "GameConfig tuning, 60 FPS stress QA, GitHub Pages + itch.io vertical slice",
-            "status": parse_milestone_status(roadmap, "M4:"),
-            "pct": m4_pct,
+            "id": "V3-M5",
+            "title": "V3-M5 — Zone 3 (Conservatory) + Final Boss & Ending",
+            "subtitle": "Glass Conservatory, Cathedral Root, 3-phase Strain Heart climax & blooming epilogue",
+            "status": parse_milestone_status(roadmap, "V3-M5:"),
+            "pct": m5_pct,
+            "color": BLIGHT_VIOLET,
+            "active": False,
+        },
+        {
+            "id": "V3-M6",
+            "title": "V3-M6 — Full Polish, Reactive Audio & Public Launch",
+            "subtitle": "3-act pacing balance, reactive stems, desktop/gamepad/touch polish & storefront launch",
+            "status": parse_milestone_status(roadmap, "V3-M6:"),
+            "pct": m6_pct,
             "color": SCARF_RED,
             "active": False,
         },
@@ -442,7 +436,7 @@ def render_card(state: dict[str, Any], out_path: Path) -> None:
     draw.text((hx + 20, hy), "BLIGHTMIND", font=f_title, fill=TEXT_PRI)
     draw.text(
         (hx + 22, hy + 42),
-        f"VERTICAL SLICE ROADMAP  ·  {state['date']}  ·  MAIN @ {state['sha']}",
+        f"V3.0 REAL-GAME REBOOT ROADMAP  ·  {state['date']}  ·  MAIN @ {state['sha']}",
         font=f_sub,
         fill=BRASS_BRIGHT,
     )
@@ -481,10 +475,10 @@ def render_card(state: dict[str, Any], out_path: Path) -> None:
         outline=BRASS_DIM,
         width=2,
     )
-    draw.text((hero_x + 24, hero_y + 18), "OVERALL VERTICAL SLICE PROGRESS", font=f_sec, fill=BRASS_BRIGHT)
+    draw.text((hero_x + 24, hero_y + 18), "OVERALL V3.0 REAL-GAME PROGRESS", font=f_sec, fill=BRASS_BRIGHT)
     draw.text(
         (hero_x + 24, hero_y + 40),
-        "Target: Free Public Web Vertical Slice (GitHub Pages + itch.io · Desktop + Mobile Touch)",
+        "North Star: Handcrafted Action-Adventure (HLD × Zelda × Death's Door · Zero Debug Grids · Fun-First Gated)",
         font=f_m_sub,
         fill=TEXT_SEC,
     )
@@ -496,7 +490,7 @@ def render_card(state: dict[str, Any], out_path: Path) -> None:
     draw_progress_bar(draw, hero_x + 24, hero_y + 72, hero_w - 48, 26, state["overall_pct"], BRASS, ticks=True)
     draw.text(
         (hero_x + 24, hero_y + 106),
-        "Weighted:  Foundation (Ph 0–3, 5, 6) 40%  ·  M0 QA & P0 Fixes 10%  ·  M1 Overworld 15%  ·  M2 UI/Touch 15%  ·  M3 Audio 10%  ·  M4 Ship 10%",
+        "Weighted:  V3-M1 Fun Gate 25%  ·  V3-M2 Hub/Intro 15%  ·  V3-M3 Zone 1+Boss 20%  ·  V3-M4 Zone 2+Map 15%  ·  V3-M5 Zone 3+Ending 15%  ·  V3-M6 Launch 10%",
         font=f_small,
         fill=TEXT_MUTED,
     )
@@ -554,7 +548,7 @@ def render_card(state: dict[str, Any], out_path: Path) -> None:
     draw.rounded_rectangle([left_x, my, left_x + left_w, my + 36], radius=8, fill=(21, 24, 34), outline=(44, 49, 64), width=1)
     draw.text(
         (left_x + 16, my + 10),
-        "M5 — Family Co-op (Phase 10):  PARKED (Post-Slice — network/platform stubs compiling cleanly)",
+        "V2.0 Technical Prototype: RETIRED (Salvaged Palette v2 sprites, UI pack, DSP audio & Phaser/Vite engine; scrapped map.png & grid)",
         font=f_small,
         fill=TEXT_MUTED,
     )
@@ -600,13 +594,13 @@ def render_card(state: dict[str, Any], out_path: Path) -> None:
 
     rows = [
         (
-            "M0 QA Gate",
-            f"{state['p0_done']}/{state['p0_total']} P0s fixed · Re-verify pending",
-            AMBER if state["p0_done"] < state["p0_total"] else EMERALD,
+            "V3-M1 Fun Gate",
+            "HARD CEO Playtest Gate (Zero debug grids / real input)",
+            AMBER,
         ),
         (
-            "Art Track (D18–21)",
-            f"{state['art_done']}/{state['art_total']} sets · ART-00 Style Board queued",
+            "Salvaged Art",
+            f"{state['art_done']}/{state['art_total']} V2 sets kept · V3-ART-01..04 queued",
             BLIGHT_VIOLET,
         ),
         (
