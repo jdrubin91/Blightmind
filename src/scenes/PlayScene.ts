@@ -92,6 +92,7 @@ export class PlayScene extends Phaser.Scene {
     private nearestInteractable: LoadedInteractable | null = null;
     private hoveredInteractable: LoadedInteractable | null = null;
     private pendingAutoWalkTarget: LoadedInteractable | null = null;
+    private pendingAutoWalkStartedAtMs = 0;
 
     private aimGuideGraphics!: Phaser.GameObjects.Graphics;
     private hoverHighlightGraphics!: Phaser.GameObjects.Graphics;
@@ -297,7 +298,7 @@ export class PlayScene extends Phaser.Scene {
 
         // Direct Click/Tap-to-Use on world interactables!
         if (input.worldClickScreenPos && time >= this.dialogueCloseGuardUntilMs) {
-            this.handleWorldClickToUse(input.worldClickScreenPos);
+            this.handleWorldClickToUse(input.worldClickScreenPos, time);
         }
 
         // Keyboard E shortcut (still works cleanly for desktop keyboard players!)
@@ -308,17 +309,19 @@ export class PlayScene extends Phaser.Scene {
             }
         }
 
-        // Smooth click-to-walk toward a distant clicked interactable
+        // Smooth click-to-walk toward a distant clicked interactable (with generous 64px arrival & 3.5s safety timeout)
         let moveX = input.moveX;
         let moveY = input.moveY;
         if (this.pendingAutoWalkTarget) {
             const dx = this.pendingAutoWalkTarget.x - this.player.x;
             const dy = this.pendingAutoWalkTarget.y - this.player.y;
             const dist = Math.hypot(dx, dy);
-            if (dist <= 52) {
+            if (dist <= GameConfig.v3.interact.autoWalkArriveRadiusPx) {
                 const target = this.pendingAutoWalkTarget;
                 this.pendingAutoWalkTarget = null;
                 this.triggerInteractable(target);
+            } else if (time - this.pendingAutoWalkStartedAtMs >= GameConfig.v3.interact.autoWalkTimeoutMs) {
+                this.pendingAutoWalkTarget = null;
             } else {
                 moveX = dx / dist;
                 moveY = dy / dist;
@@ -1258,14 +1261,20 @@ export class PlayScene extends Phaser.Scene {
         }
     }
 
-    private findInteractableAtWorldPoint(wx: number, wy: number, hitRadiusPx: number = 28): LoadedInteractable | null {
+    private distanceToInteractableHitbox(inter: LoadedInteractable, wx: number, wy: number): number {
+        const distBody = Math.hypot(inter.x - wx, inter.y - wy);
+        const distPrompt = Math.hypot(inter.x - wx, (inter.y - 24) - wy);
+        return Math.min(distBody, distPrompt);
+    }
+
+    private findInteractableAtWorldPoint(wx: number, wy: number, hitRadiusPx: number = GameConfig.v3.interact.hitRadiusDesktopPx): LoadedInteractable | null {
         let best: LoadedInteractable | null = null;
         let bestDist = hitRadiusPx;
         for (const inter of this.loadedZone.interactables) {
             if (inter.used && (inter.def.kind === 'relic_chest' || inter.def.kind === 'shortcut_lever')) {
                 continue;
             }
-            const dist = Math.hypot(inter.x - wx, inter.y - wy);
+            const dist = this.distanceToInteractableHitbox(inter, wx, wy);
             if (dist <= bestDist) {
                 bestDist = dist;
                 best = inter;
@@ -1285,7 +1294,7 @@ export class PlayScene extends Phaser.Scene {
         }
 
         const wp = this.cameras.main.getWorldPoint(hoverScreenPos.x, hoverScreenPos.y);
-        const target = this.findInteractableAtWorldPoint(wp.x, wp.y, 28);
+        const target = this.findInteractableAtWorldPoint(wp.x, wp.y, GameConfig.v3.interact.hitRadiusDesktopPx);
         if (!target) {
             this.input?.setDefaultCursor?.('default');
             return;
@@ -1307,18 +1316,32 @@ export class PlayScene extends Phaser.Scene {
         this.hoverHighlightGraphics.strokeCircle(target.x, target.y, 22 * pulse);
     }
 
-    private handleWorldClickToUse(screenPos: { x: number; y: number }): void {
+    private handleWorldClickToUse(screenPos: { x: number; y: number }, nowMs: number): void {
         if (!this.cameras?.main?.getWorldPoint) return;
         const wp = this.cameras.main.getWorldPoint(screenPos.x, screenPos.y);
-        const clicked = this.findInteractableAtWorldPoint(wp.x, wp.y, 32);
+        const isTouch = this.inputController?.isTouchEnabled?.() ?? false;
+        const hitRadius = isTouch
+            ? GameConfig.v3.interact.hitRadiusTouchPx
+            : GameConfig.v3.interact.hitRadiusDesktopPx;
+
+        let clicked = this.findInteractableAtWorldPoint(wp.x, wp.y, hitRadius);
+
+        // Generous bonus tap zone around the nearest interactable & its prompt pill so nearby taps NEVER miss!
+        if (!clicked && this.nearestInteractable) {
+            const distNear = this.distanceToInteractableHitbox(this.nearestInteractable, wp.x, wp.y);
+            if (distNear <= GameConfig.v3.interact.nearestTapBonusRadiusPx) {
+                clicked = this.nearestInteractable;
+            }
+        }
         if (!clicked) return;
 
         const dist = Math.hypot(clicked.x - this.player.x, clicked.y - this.player.y);
-        if (dist <= GameConfig.v3.interact.clickDirectRadiusPx) {
+        if (dist <= GameConfig.v3.interact.clickDirectRadiusPx || clicked === this.nearestInteractable) {
             this.pendingAutoWalkTarget = null;
             this.triggerInteractable(clicked);
         } else if (dist <= GameConfig.v3.interact.clickWalkMaxRadiusPx) {
             this.pendingAutoWalkTarget = clicked;
+            this.pendingAutoWalkStartedAtMs = nowMs;
             AudioSystem.playFromScene(this, 'sfx_ui_move', { volume: 0.45, rate: 1.15 });
         }
     }
@@ -1362,17 +1385,21 @@ export class PlayScene extends Phaser.Scene {
             this.interactPromptContainer.setVisible(false);
             return;
         }
-        const label = `CLICK / [E] ${activeTarget.def.promptLabel}`;
+        const isTouch = this.inputController?.isTouchEnabled?.() ?? false;
+        const label = isTouch
+            ? `TAP · ${activeTarget.def.promptLabel}`
+            : `CLICK / [E] ${activeTarget.def.promptLabel}`;
+        this.interactPromptText.setFontSize?.(isTouch ? '12px' : '10px');
         this.interactPromptText.setText(label);
 
-        const padX = 7;
-        const bw = Math.max(46, Math.round(this.interactPromptText.width + padX * 2));
-        const bh = 18;
+        const padX = isTouch ? 10 : 7;
+        const bw = Math.max(isTouch ? 64 : 46, Math.round(this.interactPromptText.width + padX * 2));
+        const bh = isTouch ? 22 : 18;
         this.interactPromptBg.clear();
-        this.interactPromptBg.fillStyle(GameConfig.ui.darkGlass, 0.92);
-        this.interactPromptBg.fillRoundedRect(-bw * 0.5, -bh * 0.5, bw, bh, 4);
-        this.interactPromptBg.lineStyle(1, GameConfig.ui.brassLight, 0.95);
-        this.interactPromptBg.strokeRoundedRect(-bw * 0.5, -bh * 0.5, bw, bh, 4);
+        this.interactPromptBg.fillStyle(GameConfig.ui.darkGlass, 0.94);
+        this.interactPromptBg.fillRoundedRect(-bw * 0.5, -bh * 0.5, bw, bh, 5);
+        this.interactPromptBg.lineStyle(isTouch ? 1.5 : 1, GameConfig.ui.brassLight, 0.95);
+        this.interactPromptBg.strokeRoundedRect(-bw * 0.5, -bh * 0.5, bw, bh, 5);
 
         this.interactPromptContainer.setPosition(Math.round(activeTarget.x), Math.round(activeTarget.y - 28));
         this.interactPromptContainer.setVisible(true);

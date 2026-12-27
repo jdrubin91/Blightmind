@@ -38,7 +38,7 @@ const ARROW_HUD_META: Record<ArrowType, { name: string; short: string; cost: num
  * - Clickable top-left Mending Spools (tap to heal; also auto-mends on lethal hit!)
  * - Clickable Arrow Switcher pills (White-Root, Shock-Bolt, Vine-Barb) on Desktop & Mobile
  * - Desktop Dock: DRAG Pull Bow · CLICK Use · [1] W-Root [2] Shock [3] Vine · RMB/SPC Roll · AUTO Sparky
- * - Mobile Touch: Left floating move stick + right-side drag bow / fast-flick roll + single bottom-right ROLL pill
+ * - Mobile Touch: Left floating move stick + right-side pure flick-to-roll & drag bow (zero ROLL button!)
  */
 export class V3HudScene extends Phaser.Scene {
     private barGraphics!: Phaser.GameObjects.Graphics;
@@ -674,7 +674,12 @@ export class V3HudScene extends Phaser.Scene {
             this.touchGraphics.fillCircle(kx, ky, 18);
         }
 
-        // Single clean bottom-right ROLL pill
+        // Hide any stale button labels when buttons list is empty (pure flick-to-roll!)
+        const activeIds = new Set(snapshot.buttons.map((b) => b.id));
+        for (const [id, lbl] of this.touchButtonLabels.entries()) {
+            if (!activeIds.has(id as any)) lbl.setVisible(false);
+        }
+
         const fontSize = snapshot.compactPortrait ? '17px' : '14px';
         const strokeW = snapshot.compactPortrait ? 2.5 : 2;
         for (const btn of snapshot.buttons) {

@@ -123,17 +123,17 @@ export function stepSmoothVelocity(
 }
 
 /**
- * Smooth 8-frame acrobatic somersault momentum curve:
- * - f0 (0.00..0.125): 0.75x launch coil
- * - f1..f4 (0.125..0.625): 1.18x peak airborne tumble
- * - f5..f6 (0.625..0.875): 0.72x braking skid
- * - f7 (0.875..1.00): 0.55x seamless exit blend into active WASD/stick vector
+ * Smooth 6-frame grounded combat roll momentum curve:
+ * - f0 (0/6..1/6): 0.82x launch coil
+ * - f1..f3 (1/6..4/6): 1.18x peak shoulder-roll momentum
+ * - f4 (4/6..5/6): 0.72x braking skid
+ * - f5 (5/6..6/6): 0.55x seamless exit blend into active WASD/stick vector
  */
 export function getRollSpeedMultiplier(progress01: number): number {
     const p = Math.max(0, Math.min(1, progress01));
-    if (p < 0.125) return 0.75;
-    if (p < 0.625) return 1.18;
-    if (p < 0.875) return 0.72;
+    if (p < 1 / 6) return 0.82;
+    if (p < 4 / 6) return 1.18;
+    if (p < 5 / 6) return 0.72;
     return 0.55;
 }
 
@@ -556,9 +556,10 @@ export class PlayerStateMachine {
                 let vx = this.actionDirX * rollSpd;
                 let vy = this.actionDirY * rollSpd;
 
-                // Frame 7 (final 12.5%): smoothly steer out of roll vector into active WASD/stick direction!
-                if (progress >= 0.875 && moveLen > 0.05) {
-                    const exitT = Math.min(1, (progress - 0.875) / 0.125);
+                // Frame 5 (final 1/6): smoothly steer out of roll vector into active WASD/stick direction!
+                const exitStart = 5 / 6;
+                if (progress >= exitStart && moveLen > 0.05) {
+                    const exitT = Math.min(1, (progress - exitStart) / (1 - exitStart));
                     const targetVx = normMoveX * GameConfig.v3.player.moveSpeed;
                     const targetVy = normMoveY * GameConfig.v3.player.moveSpeed;
                     vx = vx + (targetVx - vx) * exitT;

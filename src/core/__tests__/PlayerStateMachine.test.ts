@@ -5,7 +5,7 @@ import {
     PlayerStepInput,
     stepSmoothVelocity
 } from '../../combat/PlayerStateMachine';
-import { classifyRightDragGesture } from '../V3InputController';
+import { classifyRightDragGesture, getV3RightArcButtons } from '../V3InputController';
 import { GameConfig } from '../../config/GameConfig';
 
 function neutralInput(overrides: Partial<PlayerStepInput> = {}): PlayerStepInput {
@@ -156,9 +156,9 @@ describe('PlayerStateMachine (V3-M1B Bow-First Combat & Smooth Movement)', () =>
         expect(fsm.spoolCharges).toBe(3);
         expect(fsm.hp).toBe(40);
 
-        // Complete full 450ms weave (wait out 260ms acrobatic roll first)
-        now += 280;
-        fsm.step(neutralInput({ nowMs: now, deltaMs: 280 }));
+        // Complete full 450ms weave (wait out 290ms grounded combat roll first)
+        now += 310;
+        fsm.step(neutralInput({ nowMs: now, deltaMs: 310 }));
         now += 16;
         fsm.step(neutralInput({ healPressed: true, nowMs: now, deltaMs: 16 }));
         now += 460;
@@ -260,10 +260,11 @@ describe('PlayerStateMachine (V3-M1B Bow-First Combat & Smooth Movement)', () =>
         expect(startOut.facingX).toBeCloseTo(Math.SQRT1_2, 3);
         expect(startOut.facingY).toBeCloseTo(Math.SQRT1_2, 3);
 
-        // Peak tumble frame (progress ~0.35 -> 1.18x speed multiplier) moves strongly South-East
-        expect(getRollSpeedMultiplier(0.05)).toBe(0.75);
+        // Peak grounded 6-frame roll curve (f0=0.82x, f1..f3=1.18x, f4=0.72x, f5=0.55x)
+        expect(getRollSpeedMultiplier(0.05)).toBe(0.82);
         expect(getRollSpeedMultiplier(0.35)).toBe(1.18);
         expect(getRollSpeedMultiplier(0.75)).toBe(0.72);
+        expect(getRollSpeedMultiplier(0.92)).toBe(0.55);
 
         now += 90;
         const peakOut = fsm.step(neutralInput({ moveX: -1, moveY: 0, nowMs: now, deltaMs: 90 }));
@@ -271,9 +272,9 @@ describe('PlayerStateMachine (V3-M1B Bow-First Combat & Smooth Movement)', () =>
         expect(peakOut.velocityX).toBeGreaterThan(250);
         expect(peakOut.velocityY).toBeGreaterThan(250);
 
-        // Complete the 260ms roll while still holding West -> seamlessly resumes West run!
-        now += 180;
-        const exitOut = fsm.step(neutralInput({ moveX: -1, moveY: 0, nowMs: now, deltaMs: 180 }));
+        // Complete the 290ms roll while still holding West -> seamlessly resumes West run!
+        now += 210;
+        const exitOut = fsm.step(neutralInput({ moveX: -1, moveY: 0, nowMs: now, deltaMs: 210 }));
         expect(exitOut.state).toBe('move');
         expect(exitOut.velocityX).toBeLessThan(-100);
         expect(Math.abs(exitOut.velocityY)).toBeLessThan(10);
@@ -307,25 +308,33 @@ describe('PlayerStateMachine (V3-M1B Bow-First Combat & Smooth Movement)', () =>
         expect(cancelRoll.velocityY).toBeLessThan(0);
     });
 
-    it('V3-M1D: classifies fast mobile right-screen flicks as directional Roll instead of Bow fire', () => {
-        // Fast directional flick: 110ms (<= 170ms) and 50px (>= 26px) -> roll_flick in exact flick vector!
-        const flick = classifyRightDragGesture(110, 50, 40, -30, true);
+    it('V3-M1E: removes the mobile ROLL button and classifies pure flick-to-roll, touch wobble taps, bow draws, and cancels', () => {
+        // ZERO ROLL button on mobile touch layouts!
+        expect(getV3RightArcButtons(1280, 720, false)).toEqual([]);
+        expect(getV3RightArcButtons(390, 844, true)).toEqual([]);
+
+        // Generous flick window (<= 240ms and >= 28px) -> roll_flick in exact flick direction!
+        const flick = classifyRightDragGesture(210, 50, 40, -30, true, true);
         expect(flick.kind).toBe('roll_flick');
         if (flick.kind === 'roll_flick') {
             expect(flick.dirX).toBeCloseTo(0.8, 3);
             expect(flick.dirY).toBeCloseTo(-0.6, 3);
         }
 
-        // Slower drag hold: 260ms (> 170ms) outside deadzone -> bow_release!
-        const bow = classifyRightDragGesture(260, 64, -50, 40, true);
+        // High-speed flick up to 280ms (>= 0.24 px/ms) -> roll_flick!
+        const fastLateFlick = classifyRightDragGesture(265, 80, 80, 0, true, true);
+        expect(fastLateFlick.kind).toBe('roll_flick');
+
+        // Normal finger wobble on phone (< 28px max travel) -> cleanly registers as tap!
+        const touchWobbleTap = classifyRightDragGesture(140, 22, 18, 12, false, true);
+        expect(touchWobbleTap.kind).toBe('tap');
+
+        // Deliberate held drag (> 280ms) outside deadzone -> bow_release!
+        const bow = classifyRightDragGesture(340, 64, -50, 40, true, true);
         expect(bow.kind).toBe('bow_release');
 
-        // Short tap (< 16px) -> tap-to-use world interactable!
-        const tap = classifyRightDragGesture(90, 6, 4, 4, false);
-        expect(tap.kind).toBe('tap');
-
-        // Dragged out then returned inside deadzone -> clean cancel!
-        const cancel = classifyRightDragGesture(350, 48, 5, 3, false);
+        // Dragged out (>= 28px) then returned inside deadzone -> clean cancel!
+        const cancel = classifyRightDragGesture(420, 48, 5, 3, false, true);
         expect(cancel.kind).toBe('cancel');
     });
 });

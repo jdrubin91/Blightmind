@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GameConfig } from '../config/GameConfig';
 import { Events } from '../config/Events';
 import { AudioSystem } from '../systems/AudioSystem';
+import { V3_HUD_CLICK_REGISTRY_KEY } from '../core/V3InputController';
 
 export interface DialoguePayload {
     speaker: string;
@@ -62,16 +63,25 @@ export class DialogueOverlay {
             lineSpacing: 5
         });
 
-        this.promptText = scene.add.text(px + panelW - 22, py + panelH - 18, '[E / CLICK] NEXT', {
+        this.promptText = scene.add.text(px + panelW - 22, py + panelH - 18, '[E / TAP] NEXT', {
             fontFamily: GameConfig.ui.fontFamily,
             fontSize: '12px',
             color: '#9ef0e6'
         }).setOrigin(1, 0.5);
 
-        this.hitZone = scene.add.rectangle(w * 0.5, py + panelH * 0.5, panelW, panelH, 0x000000, 0)
+        // Full-viewport tap/click hit zone so tapping anywhere advances or closes Dialogue cleanly!
+        this.hitZone = scene.add.rectangle(w * 0.5, h * 0.5, w, h, 0x000000, 0)
             .setInteractive({ useHandCursor: true });
+        this.hitZone.on('pointerdown', () => {
+            if (this.active) {
+                this.scene.registry?.set?.(V3_HUD_CLICK_REGISTRY_KEY, Date.now());
+            }
+        });
         this.hitZone.on('pointerup', () => {
-            if (this.active) this.advance();
+            if (this.active && this.canHandleInputNow()) {
+                this.scene.registry?.set?.(V3_HUD_CLICK_REGISTRY_KEY, Date.now());
+                this.advance();
+            }
         });
 
         this.container = scene.add.container(0, 0, [bg, this.speakerText, this.bodyText, this.promptText, this.hitZone]);
@@ -161,7 +171,7 @@ export class DialogueOverlay {
     private updatePromptLabel(): void {
         const isLast = this.pageIndex >= this.pages.length - 1;
         const pageTag = `${this.pageIndex + 1}/${this.pages.length}`;
-        this.promptText.setText(isLast ? `[E / CLICK] CLOSE (${pageTag})` : `[E / CLICK] NEXT (${pageTag})`);
+        this.promptText.setText(isLast ? `[E / TAP] CLOSE (${pageTag})` : `[E / TAP] NEXT (${pageTag})`);
     }
 
     public destroy(): void {

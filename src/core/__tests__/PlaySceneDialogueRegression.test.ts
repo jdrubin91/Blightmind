@@ -242,4 +242,51 @@ describe('P0 Regression — Dialogue Close Guard & V3InputController Latch Flush
         play.update(2216, 16);
         expect(play.isPaused).toBe(false);
     });
+
+    it('V3-M1E: left-half touch tap (e.g. Heart-Stone at 37.5% screen X) emits worldClickScreenPos instead of being swallowed by virtual move stick', () => {
+        const kb = makeKeyboardBus();
+        const pointerHandlers = new Map<string, (p: any) => void>();
+        const simTime = { now: 3000 };
+        const mockScene: any = {
+            time: simTime,
+            scale: { width: 1280, height: 720 },
+            cameras: { main: { width: 1280, height: 720, getWorldPoint: (x: number, y: number) => ({ x, y }) } },
+            input: {
+                keyboard: kb,
+                mouse: { disableContextMenu: vi.fn() },
+                activePointer: { x: 480, y: 260, wasTouch: true },
+                gamepad: { gamepads: [] },
+                on: vi.fn((ev: string, fn: (p: any) => void) => pointerHandlers.set(ev, fn)),
+                off: vi.fn()
+            }
+        };
+
+        const controller = new V3InputController(mockScene, true);
+        const onDown = pointerHandlers.get('pointerdown')!;
+        const onMove = pointerHandlers.get('pointermove')!;
+        const onUp = pointerHandlers.get('pointerup')!;
+
+        // 1. Short tap on left side (x = 480 = 37.5% of 1280px, slight 12px finger wobble, 110ms)
+        onDown({ id: 1, x: 480, y: 260, wasTouch: true });
+        simTime.now = 3060;
+        onMove({ id: 1, x: 488, y: 269, wasTouch: true });
+        simTime.now = 3110;
+        onUp({ id: 1, x: 488, y: 269, wasTouch: true });
+
+        const tapFrame = controller.poll({ x: 240, y: 780 });
+        expect(tapFrame.worldClickScreenPos).toEqual({ x: 488, y: 269 });
+
+        // 2. Actual move-stick drag on left side (drag 56px right) -> moves without emitting worldClick!
+        simTime.now = 3200;
+        onDown({ id: 2, x: 200, y: 500, wasTouch: true });
+        simTime.now = 3300;
+        onMove({ id: 2, x: 256, y: 500, wasTouch: true });
+        const dragFrame = controller.poll({ x: 240, y: 780 });
+        expect(dragFrame.moveX).toBeGreaterThan(0.5);
+
+        simTime.now = 3400;
+        onUp({ id: 2, x: 256, y: 500, wasTouch: true });
+        const releaseFrame = controller.poll({ x: 240, y: 780 });
+        expect(releaseFrame.worldClickScreenPos).toBeNull();
+    });
 });

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "project_id": "blightmind",
   "project_name": "Blightmind",
-  "updated_at": "2026-12-27T08:26:25+00:00",
+  "updated_at": "2026-12-27T17:31:55+00:00",
   "headline": "V3.0 Reboot Approved (INBOX-005 Option A) -> Built & QA-Passed V3-M1 (\"The 2-Minute Fun Gate\" \u2014 hollow_courtyard): shipped V3-ART-01..04 (handcrafted 32\u00d732 world_tileset_avenue.png, ruin_props_destructibles.png, prop_car.png, spore_lobber.png, slash_arc.png, impacts.png, telegraph_ring.png \u2014 qa_sheet.py 37/37 PASS, [AWAITING FEEDBACK]), built ZoneLoader + handcrafted 40\u00d730 hollow_courtyard, PlayerStateMachine (120ms InputBuffer, 3-hit Loom-Blade melee -> Thread Energy -> quick/charged Bow, i-frame Dash w/ dash-cancel, Mending Spool, Sparky Arc-Pulse), CameraRig look-ahead, Steering (LOS + 8-ray whisker + separation) + EncounterDirector + 3 telegraphed archetypes (Soot-Lunger, Spore-Lobber, Ash-Brute), minimalist V3HudScene, DialogueOverlay, & SaveManagerV3 (50/50 files, 357/357 tests), fixed QA-caught P0 Dialogue [E]/[ESC] loop + P1 Mobile/Dock + P2 tile/label polish, and PASSED V3.0 Blind Real-Input Chrome QA (6/6 Automatic Blocker rules PASS, 5/4/4/4/4/4, 0 errors) -> live on https://jdrubin91.github.io/Blightmind/ for CEO Fun Gate (INBOX-006)",
   "overall_progress_pct": 22,
   "overall_progress_source": "explicit",
@@ -38,10 +38,10 @@
   "open_inbox_count": 1,
   "awaiting_art_count": 4,
   "latest_commit": {
-    "sha": "e271821",
+    "sha": "3cd5c6d",
     "date": "2026-12-27",
-    "relative_time": "1 second ago",
-    "subject": "feat(v3): ship V3-M1D 24-frame acrobatic dodge-roll (V3-ART-07) & Option 1 independent roll (RMB/Space + mobile flick)",
+    "relative_time": "9 hours ago",
+    "subject": "docs(v3): sync V3-M1D roadmap card & dashboard status (INBOX-007)",
     "author": "Jonathan D. Rubin"
   },
   "next_queue": [

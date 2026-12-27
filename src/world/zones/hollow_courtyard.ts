@@ -358,7 +358,7 @@ function buildHollowCourtyard(): ZoneDefinition {
                 dialoguePages: [
                     'ENTRY 114 — The Unravelling swallowed the North Avenue before dawn. Hollow Haven holds only because the Heart-Stone still hums beneath these cobbles.',
                     'The brass Cloister Gate to the north jammed shut during the retreat. Circle east through the Overgrown Plaza, clear the Soot-Walkers, and pull the Cloister Lever from the far side.',
-                    'Weaver note: Drag back on the screen to pull your bowstring and shoot! Right-Click or press Space to acrobatic dodge-roll directly toward your cursor (even while running another way!), click objects to use them, and click arrow pills (or 1-3 / Q / Wheel) to swap arrows.'
+                    'Weaver note: Drag back on the screen to pull your bowstring and shoot! On desktop, Right-Click or press Space to roll toward your cursor; on touch, flick the right side of the screen in any direction to roll. Tap or click shrines, chests, and levers directly to use them.'
                 ]
             },
             {
