@@ -8,20 +8,23 @@
 
 ## Open Decisions (`[OPEN]`)
 
-### INBOX-005 [OPEN] — Approve Blightmind V3.0 "Real Game" Reboot Plan & Launch `V3-M1` ("The 2-Minute Fun Gate")
-- **Opened**: `2026-12-26` | **Owner**: `game-director` (Unified War Room: all 4 leads)
-- **Context**: Following your hands-on playtest of V2.0 (*"flat map with bright yellow squares and enemies just fly at you for no reason — I want a fully playable game, literally everything you would have in a game"*), we immediately **paused autopilot**, reset `docs/company/ROADMAP.md` out of `100%`, hardened `docs/company/QA_RUBRIC.md` (6 Automatic Blocker rules banning debug grids, blurry `map.png`, untelegraphed enemies, and `page.evaluate` QA cheating), and authored the full reboot blueprint in `docs/company/V3_REBOOT_PLAN.md`:
-  - **What Changes**: Permanently scrap `map.png`, yellow/cyan grid overlays, floating debug text, seek-and-collide AI, spreadsheet Watch/fortification timers, and dodge-stumble. Salvage our TypeScript/Phaser/Vite stack, Palette v2 (`64c`), approved Weaver/Sparky/Enemy/Boss/UI pixel sprites, `Pixelify Sans`, and `AudioSystem` + 33 DSP WAVs.
-  - **What We Build (`V3-M1` through `V3-M6`)**: A complete *Hyper Light Drifter* × *A Link to the Past* × *Death's Door* action-adventure set in `BLIGHT_LORE.md`: handcrafted `32×32` multi-layer pixel tilemaps with solid walls/cover/destructibles/lighting across Hollow Haven + 3 distinct biomes + 3 unique handcrafted dungeons/bosses; tight 3-hit Loom-Blade melee -> Thread Energy -> aimed Charged Bow + i-frame Dash + Estus-style Mending Spool + Sparky Arc-Pulse; 5 distinct enemy archetypes with visible wind-up telegraphs & Attack Token Director; playable 2-minute intro, Quest Tracker, NPCs, Bestiary/Lore Codex, equippable Relics, Illustrated World Map + fast travel, 3 Save Slots, and reactive audio.
-  - **First Gate (`V3-M1` — "The 2-Minute Fun Gate")**: We build **ONE handcrafted ruin courtyard** (`hollow_courtyard`) with full combat + 3 telegraphed enemies FIRST and require your live human playtest approval before expanding to biomes or meta-systems.
-- **Decision Needed**:
-  - **Option A (Recommended — Approve V3.0 Plan & Resume Autopilot on `V3-M1`)**: Lock `docs/company/V3_REBOOT_PLAN.md`, flip `AUTOPILOT.md` back to `active`, and start building `V3-M1` ("The 2-Minute Fun Gate") immediately (including kicking off `V3-M1` foundation work right now if you want).
-  - **Option B (Approve With Adjustments)**: Adjust any design pillar (e.g., combat kit, camera zoom, biome themes, keeping/dropping base defense, or weekly budget %) before resuming autopilot.
-  - **Option C (Keep Autopilot Paused)**: Keep `status: paused` while we iterate further on `V3_REBOOT_PLAN.md`.
+### INBOX-006 [OPEN] — `V3-M1` ("The 2-Minute Fun Gate") CEO Human Playtest Sign-Off & `V3-ART-01..04` Approval
+- **Opened**: `2026-12-26` | **Owner**: `game-director` (`V3-M1` Hard Exit Gate)
+- **Context**: **`V3-M1` (`hollow_courtyard`)** is built, verified (`50/50` test files, `357/357` tests, `qa_sheet.py` `37/37` PASS, V3 Blind Real-Input Chrome QA **`PASS` `5/4/4/4/4/4`**, `6/6` Automatic Blocker rules PASS, `0` errors), and live at **https://jdrubin91.github.io/Blightmind/**!
+  - **What to Test in 2 Minutes (Fresh Tab, Desktop or Phone)**:
+    1. Click `NEW VOYAGE`: Verify zero yellow/cyan grid squares, zero `map.png`, zero floating debug labels — handcrafted twilight courtyard, Heart-Stone Shrine, warm lanterns, Lore Terminal (`[E]`).
+    2. Walk east into **The Overgrown Plaza**: Smash wooden crates & teal canisters (`LMB` 3-hit Loom-Blade melee combo -> fills cyan Thread Energy -> `RMB` quick shot or hold `0.5s` for charged White-Root Bow; `Space` i-frame Dash; `Q` Mending Spool heal; `E` Sparky Arc-Pulse stun).
+    3. Fight **Soot-Lungers** (golden->crimson lunge lane telegraph) & **Spore-Lobber** (expanding ground mortar target ring behind rusted car cover), then push north-west into **The Collapsed Cloister** to face the **Ash-Brute** (overhead slam ring + posture `BREAK!`), loot the **Thread Siphon Relic Chest**, and pull the **Shortcut Lever** to physically open the brass gate back to Hollow Haven!
+  - **Visual Proof Cards (`V3-ART-01..04`, `[AWAITING FEEDBACK]`)**: `assets/style/proofs/v3_m1/{v3_m1_contact_4x.png,v3_m1_preview.gif,v3_m1_courtyard_mockup_2x.png}`.
+- **Decision Needed** *(Hard Gate: `V3-M2` stays locked until you approve)*:
+  - **Option A (Approve `V3-M1` + `V3-ART-01..04` & Unlock `V3-M2`)**: Courtyard looks, moves, and fights like a real game — unlock `V3-M2` (Hollow Haven Hub, 2-min Cold Open, NPCs, Workbench, Relic Altar, Quest Journal, Bestiary, 3-Slot Save Select) for Monday autopilot.
+  - **Option B (Tune `V3-M1` Feel/Visuals First)**: Tell us specific combat feel, control, enemy pacing, or visual tweaks to nail before moving to `V3-M2`.
 
 ---
 
 ## Decided Archive (`[DECIDED]`)
+
+- **2026-12-26 — INBOX-005 (Blightmind V3.0 "Real Game" Reboot Plan — Option A APPROVED)**: CEO approved **Option A**: locked `docs/company/V3_REBOOT_PLAN.md`, hardened `docs/company/QA_RUBRIC.md` (6 Automatic Blocker rules + blind real-input QA), unpaused autopilot (`status: active`), and authorized immediate execution of **`V3-M1` ("The 2-Minute Fun Gate")** — one handcrafted `32×32` ruin courtyard with tight 3-hit melee + Thread Energy + Bow + i-frame Dash + Mending Spool + 3 telegraphed enemy archetypes, gated on CEO hands-on playtest before `V3-M2..M6`.
 
 - **2026-12-26 — INBOX-004 (Public Web Vertical Slice `V2.0` Release Sign-Off — Option A APPROVED)**: CEO approved **Option A**: signed off on `ART-07` (completing `8/8` art sets `[APPROVED]`), authorized enabling GitHub Pages (`GitHub Actions` source -> `https://jdrubin91.github.io/Blightmind/`), and authorized packaging `release/blightmind-vertical-slice-web.zip` for public itch.io HTML5 demo publishing using `docs/marketing/ITCH_STORE_PAGE.md`. (`launch-gate` verdict: `GO`, `336/336` tests, independent prod `dist/` Chrome `PASS` `5/5/5/5/4`, `60.1 FPS` siege / `60.5 FPS` mobile.)
 

@@ -4,6 +4,7 @@ import { HostManager } from '../core/HostManager';
 import { TextureGenerator } from '../utils/TextureGenerator';
 import { loadAssetManifest, registerAnimations } from '../config/AssetManifest';
 import { GameConfig } from '../config/GameConfig';
+import { ensureV3FallbackTextures, registerV3Animations } from '../config/V3Assets';
 
 /**
  * PreloadScene
@@ -64,9 +65,11 @@ export class PreloadScene extends Phaser.Scene {
     public async create(): Promise<void> {
         console.log('[PreloadScene] Generating tactical fallback textures...');
         TextureGenerator.generateFallbackTextures(this);
+        ensureV3FallbackTextures(this);
 
         console.log('[PreloadScene] Registering core animations...');
         registerAnimations(this);
+        registerV3Animations(this);
 
         const worldState: WorldState = this.registry.get('worldState');
         const hostManager: HostManager = this.registry.get('hostManager');

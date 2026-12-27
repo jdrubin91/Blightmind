@@ -408,7 +408,45 @@ function buildAssetManifest(): AssetEntry[] {
             frameHeight: 32
         },
         { key: 'ui_joystick_base', type: 'image', path: 'assets/ui/joystick_base.png' },
-        { key: 'ui_joystick_knob', type: 'image', path: 'assets/ui/joystick_knob.png' }
+        { key: 'ui_joystick_knob', type: 'image', path: 'assets/ui/joystick_knob.png' },
+        // V3-M1 Hollow Courtyard Tileset, Props, Cover, VFX & Spore-Lobber
+        { key: 'v3_tiles_avenue', type: 'image', path: 'assets/sprites/v3/world_tileset_avenue.png' },
+        {
+            key: 'v3_props',
+            type: 'spritesheet',
+            path: 'assets/sprites/v3/ruin_props_destructibles.png',
+            frameWidth: 32,
+            frameHeight: 32
+        },
+        { key: 'v3_prop_car', type: 'image', path: 'assets/sprites/v3/prop_car.png' },
+        {
+            key: 'v3_slash_arc',
+            type: 'spritesheet',
+            path: 'assets/sprites/v3/slash_arc.png',
+            frameWidth: 48,
+            frameHeight: 48
+        },
+        {
+            key: 'v3_impacts',
+            type: 'spritesheet',
+            path: 'assets/sprites/v3/impacts.png',
+            frameWidth: 32,
+            frameHeight: 32
+        },
+        {
+            key: 'v3_telegraph_ring',
+            type: 'spritesheet',
+            path: 'assets/sprites/v3/telegraph_ring.png',
+            frameWidth: 32,
+            frameHeight: 32
+        },
+        {
+            key: 'v3_spore_lobber',
+            type: 'spritesheet',
+            path: 'assets/sprites/v3/spore_lobber.png',
+            frameWidth: 64,
+            frameHeight: 64
+        }
     ];
 
     // Player individual directional animation frames

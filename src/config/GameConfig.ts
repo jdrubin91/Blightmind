@@ -290,5 +290,181 @@ export const GameConfig = Object.freeze({
         ambienceMotifMaxIntervalMs: 14000,
         proximityUpdateIntervalMs: 1000,
         maxActiveVoices: 16
+    }),
+    v3: Object.freeze({
+        tileSize: 32,
+        cameraZoom: 2,
+        cameraLookAheadPx: 38,
+        cameraLerp: 0.14,
+        cameraLookAheadLerp: 0.12,
+        player: Object.freeze({
+            moveSpeed: 165,
+            bowChargeMoveMul: 0.58,
+            healMoveMul: 0.35,
+            maxHealth: 100,
+            maxThreadEnergy: 100,
+            dashSpeed: 390,
+            dashDurationMs: 180,
+            dashIframesMs: 150,
+            dashCooldownMs: 320,
+            maxDashCharges: 2,
+            dashRechargeMs: 1100,
+            hurtDurationMs: 220,
+            hurtIframesMs: 550,
+            respawnDelayMs: 1400,
+            bodyWidth: 16,
+            bodyHeight: 12,
+            bodyOffsetX: 24,
+            bodyOffsetY: 44,
+            inputBufferMs: 120
+        }),
+        melee: Object.freeze({
+            comboWindowMs: 420,
+            threadSiphonHeal: 8,
+            hit1: Object.freeze({
+                windupMs: 55,
+                activeMs: 85,
+                recoveryMs: 145,
+                damage: 16,
+                energyGain: 15,
+                rangePx: 44,
+                arcDeg: 115,
+                lungeSpeed: 95,
+                knockback: 155,
+                postureDamage: 18,
+                hitStopMs: 35
+            }),
+            hit2: Object.freeze({
+                windupMs: 55,
+                activeMs: 85,
+                recoveryMs: 155,
+                damage: 18,
+                energyGain: 15,
+                rangePx: 46,
+                arcDeg: 125,
+                lungeSpeed: 105,
+                knockback: 175,
+                postureDamage: 22,
+                hitStopMs: 38
+            }),
+            hit3: Object.freeze({
+                windupMs: 85,
+                activeMs: 105,
+                recoveryMs: 220,
+                damage: 28,
+                energyGain: 25,
+                rangePx: 54,
+                arcDeg: 150,
+                lungeSpeed: 140,
+                knockback: 245,
+                postureDamage: 45,
+                hitStopMs: 45
+            })
+        }),
+        bow: Object.freeze({
+            quickDamage: 14,
+            quickEnergyCost: 0,
+            quickSpeed: 540,
+            quickKnockback: 130,
+            quickPostureDamage: 12,
+            chargeFullMs: 500,
+            chargedEnergyCost: 25,
+            chargedDamage: 38,
+            chargedSpeed: 680,
+            chargedKnockback: 230,
+            chargedPostureDamage: 55,
+            chargedPierceCount: 2,
+            releaseRecoveryMs: 130,
+            projectileLifetimeMs: 1400
+        }),
+        healSpool: Object.freeze({
+            maxCharges: 3,
+            healAmount: 45,
+            castDurationMs: 450
+        }),
+        sparky: Object.freeze({
+            orbitRadiusPx: 34,
+            followLerp: 0.12,
+            arcPulseCooldownMs: 5000,
+            arcPulseRadiusPx: 140,
+            arcPulseStunMs: 1200,
+            arcPulseDamage: 10
+        }),
+        interact: Object.freeze({
+            radiusPx: 56
+        }),
+        director: Object.freeze({
+            maxMeleeTokens: 2,
+            repositionOrbitRadiusPx: 96,
+            separationRadiusPx: 34,
+            separationWeight: 1.45,
+            whiskerLengthPx: 34,
+            whiskerWeight: 1.75
+        }),
+        enemies: Object.freeze({
+            staggerDamageMultiplier: 1.25,
+            sootLunger: Object.freeze({
+                maxHp: 48,
+                maxPosture: 45,
+                moveSpeed: 102,
+                aggroRangePx: 230,
+                leashRangePx: 420,
+                alertDurationMs: 320,
+                attackRangePx: 74,
+                windupMs: 450,
+                lungeSpeed: 310,
+                lungeDurationMs: 180,
+                recoveryMs: 450,
+                staggerMs: 750,
+                damage: 14,
+                threadsDrop: 12
+            }),
+            sporeLobber: Object.freeze({
+                maxHp: 42,
+                maxPosture: 40,
+                moveSpeed: 76,
+                aggroRangePx: 270,
+                leashRangePx: 440,
+                alertDurationMs: 320,
+                preferredMinRangePx: 150,
+                preferredMaxRangePx: 230,
+                windupMs: 600,
+                projectileFlightMs: 650,
+                splashRadiusPx: 36,
+                hazardDurationMs: 1200,
+                recoveryMs: 650,
+                staggerMs: 800,
+                damage: 16,
+                threadsDrop: 16
+            }),
+            ashBrute: Object.freeze({
+                maxHp: 115,
+                maxPosture: 80,
+                moveSpeed: 68,
+                scale: 1.15,
+                aggroRangePx: 240,
+                leashRangePx: 420,
+                alertDurationMs: 360,
+                attackRangePx: 66,
+                windupMs: 700,
+                slamRadiusPx: 76,
+                recoveryMs: 700,
+                staggerMs: 900,
+                damage: 24,
+                threadsDrop: 35
+            })
+        }),
+        pickups: Object.freeze({
+            magnetRadiusPx: 88,
+            collectRadiusPx: 18,
+            magnetSpeed: 240,
+            healthMoteAmount: 14
+        }),
+        save: Object.freeze({
+            slotCount: 3,
+            keyPrefix: 'blightmind_v3_slot_',
+            activeSlotKey: 'blightmind_v3_active_slot',
+            schemaVersion: 1
+        })
     })
 });

@@ -404,7 +404,7 @@ describe('SaveSystem & Persistence (Phase 1.1 / B3)', () => {
         title.confirmNewVoyage();
         expect(title.isConfirmModalOpen()).toBe(false);
         expect(worldState.getInventory().threads).toBe(0);
-        expect(title.scene.start).toHaveBeenCalledWith('MainScene');
+        expect(title.scene.start).toHaveBeenCalledWith('PlayScene', expect.objectContaining({ isNewVoyage: true }));
     });
 
     it('EndingScene: includes Cells Reclaimed from WorldState alongside expedition stats', () => {

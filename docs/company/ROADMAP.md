@@ -1,7 +1,7 @@
 # Blightmind Studio Roadmap — V3.0 "Real Game" Reboot
 
 > **Source of Truth**: Full reboot post-mortem & architecture live in [V3_REBOOT_PLAN.md](file:///Users/jrubin/Repositories/Blightmind/docs/company/V3_REBOOT_PLAN.md). Quality & anti-cheat gates live in [QA_RUBRIC.md](file:///Users/jrubin/Repositories/Blightmind/docs/company/QA_RUBRIC.md).
-> **Status (`2026-12-26`)**: **AUTOPILOT PAUSED** pending CEO approval of `INBOX-005` (`V3.0 Reboot Plan`). V2.0 was honestly retired after hands-on playtest confirmed it was a flat debug-grid tech prototype rather than a real playable game.
+> **Status (`2026-12-26`)**: **ACTIVE — `V3-M1` IN PROGRESS** (CEO approved `INBOX-005` Option A; V2.0 retired after hands-on playtest; salvaged art/audio/engine foundations now powering V3.0).
 
 ---
 
@@ -12,18 +12,18 @@
 
 ---
 
-## Active V3.0 "Real Game" Milestones (`0%` — Awaiting CEO Sign-Off on `INBOX-005`)
+## Active V3.0 "Real Game" Milestones (`V3-M1` Active — CEO Approved `INBOX-005` Option A)
 
 ### V3-M1: The 2-Minute Fun Gate (Handcrafted Courtyard + Core Combat Proof)
-- **Owner**: `art-ux-director` + `lead-engineer` | **Gate**: **HARD CEO Human Playtest Sign-Off** + `qa-playtest-lead` (Real-Input)
-- **Status**: `QUEUED` *(Starts immediately upon CEO approval of `INBOX-005`)*
+- **Owner**: `art-ux-director` + `lead-engineer` | **Gate**: **HARD CEO Human Playtest Sign-Off** (`INBOX-006`) + `qa-playtest-lead` (`PASS` `5/4/4/4/4/4`)
+- **Status**: `IN PROGRESS` *(5/6 deliverables built & real-input QA **`PASS`** `2026-12-26`; awaiting CEO 2-Minute Human Fun Gate Sign-Off in `INBOX-006` before unlocking `V3-M2`)*
 - **Key Deliverables**:
-  - [ ] **`V3-ART-01` & `V3-ART-02`**: Handcrafted `32×32` `world_tileset_avenue.png` (cracked asphalt, mossy cobbles, 2-tile ¾ walls with cast shadows, fences/pillars) & `ruin_props_destructibles.png` (cars, lamps, consoles, breakable crates, swaying foliage).
-  - [ ] **`V3-ART-03` & `V3-ART-04`**: Weaver melee slash arc FX + `impacts.png` + ground telegraph decals + Zone 1 enemy telegraph/attack sprites (`Soot-Lunger`, `Spore-Lobber`, `Ash-Brute`).
-  - [ ] **Tiled-Compatible Multi-Layer `ZoneLoader` + `hollow_courtyard.json`** (`40×30` tiles @ `32px`): real collision, Y-sorting, Sanctuary Alcove, Broken Plaza, Collapsed Cloister, Breakable Crates, Relic Chest, Lore Terminal, and Shortcut Lever + Gate (zero `map.png`, zero grid squares).
-  - [ ] **`PlayerStateMachine` + `InputBuffer` (`120ms`) + `CameraRig`**: 3-hit Loom-Blade melee combo -> Thread Energy -> quick/charged White-Root Bow (never fizzles), i-frame Dash with dash-cancel (zero stumble), Mending Spool heal, and cursor/stick look-ahead.
-  - [ ] **Enemy FSM + `Steering` + `EncounterDirector`**: LOS raycasts, 8-ray obstacle avoidance, boid separation, max 2 simultaneous melee tokens, and 3 fully telegraphed archetypes (`Soot-Lunger`, `Spore-Lobber`, `Ash-Brute`).
-  - [ ] **Minimalist V3 `HudScene` + `SaveManager` v3 + Expanded Melee/Telegraph SFX** + Blind Real-Input QA `PASS` + **CEO 2-Minute Human Fun Sign-Off**.
+  - [x] **`V3-ART-01` & `V3-ART-02`**: Handcrafted `32×32` `world_tileset_avenue.png` (cracked asphalt, mossy cobbles, 2-tile ¾ walls with cast shadows, fences/pillars) & `ruin_props_destructibles.png` (cars, lamps, consoles, breakable crates, swaying foliage) (`2026-12-26`, `[AWAITING FEEDBACK]`).
+  - [x] **`V3-ART-03` & `V3-ART-04`**: Weaver melee slash arc FX + `impacts.png` + ground telegraph decals + Zone 1 enemy telegraph/attack sprites (`Soot-Lunger`, `Spore-Lobber`, `Ash-Brute`) (`2026-12-26`, `qa_sheet.py` `37/37` PASS).
+  - [x] **Tiled-Compatible Multi-Layer `ZoneLoader` + `hollow_courtyard.json`** (`40×30` tiles @ `32px`): real collision, Y-sorting, Sanctuary Alcove, Broken Plaza, Collapsed Cloister, Breakable Crates, Relic Chest, Lore Terminal, and Shortcut Lever + Gate (zero `map.png`, zero grid squares) (`2026-12-26`).
+  - [x] **`PlayerStateMachine` + `InputBuffer` (`120ms`) + `CameraRig`**: 3-hit Loom-Blade melee combo -> Thread Energy -> quick/charged White-Root Bow (never fizzles), i-frame Dash with dash-cancel (zero stumble), Mending Spool heal, and cursor/stick look-ahead (`2026-12-26`).
+  - [x] **Enemy FSM + `Steering` + `EncounterDirector`**: LOS raycasts, 8-ray obstacle avoidance, boid separation, max 2 simultaneous melee tokens, and 3 fully telegraphed archetypes (`Soot-Lunger`, `Spore-Lobber`, `Ash-Brute`) (`2026-12-26`).
+  - [ ] **Minimalist V3 `HudScene` + `SaveManager` v3 + Blind Real-Input QA `PASS` + CEO 2-Minute Human Fun Sign-Off** *(HUD, 3-slot Save, & Real-Input QA **`PASS` `5/4/4/4/4/4`** complete `2026-12-26`; waiting exclusively on **CEO 2-Minute Human Fun Gate Sign-Off** in `INBOX-006`!)*.
 
 ### V3-M2: Hollow Haven Hub, Playable 2-Min Cold Open & Meta Systems
 - **Owner**: `lead-engineer` + `art-ux-director` | **Gate**: `qa-playtest-lead` (Real-Input)
@@ -69,9 +69,8 @@
 
 ---
 
-## Next Autopilot Safe-Lane Queue (PAUSED Pending CEO Approval of `INBOX-005`)
+## Next Autopilot Safe-Lane Queue (Awaiting CEO `INBOX-006` 2-Minute Fun Gate Sign-Off)
 
-1. **[4 units | `art-ux-director`]** **V3-ART-01 & V3-ART-02: Handcrafted 32×32 Courtyard/Avenue Tileset & Ruin Props**: replace `map.png` forever with modular ground/¾ walls/shadows, cars, lamps, consoles, and breakable crates.
-2. **[4 units | `lead-engineer`]** **V3-M1 Engine & Courtyard Slice (`M1.1–M1.3`)**: `ZoneLoader`, `hollow_courtyard.json`, `InputBuffer`, `PlayerStateMachine` (3-hit melee -> Thread Energy -> Bow, i-frame Dash, Mending Spool), & `CameraRig`.
-3. **[4 units | `art-ux-director` + `lead-engineer`]** **V3-M1 Combat FX & Telegraphed Enemies (`M1.4–M1.5`)**: `V3-ART-03/04` slash arcs/impacts/telegraphs, `Steering` + `EncounterDirector` + `Soot-Lunger`/`Spore-Lobber`/`Ash-Brute`, minimalist V3 HUD, & `SaveManager` v3.
-4. **[2 units | `qa-playtest-lead`]** **V3-M1 Blind Real-Input Playtest & CEO 2-Minute Fun Gate**: verify all 6 Automatic Blocker rules & prepare live build for CEO hands-on sign-off.
+1. **[CEO Gate | `INBOX-006`]** **V3-M1 2-Minute Human Fun Gate Sign-Off**: CEO playtests `hollow_courtyard` live at `https://jdrubin91.github.io/Blightmind/` and approves `V3-M1` + `V3-ART-01..04` (or requests combat/visual feel tweaks) before unlocking `V3-M2`.
+2. **[4 units | `art-ux-director` + `lead-engineer`]** **V3-M2 Hollow Haven Hub & Playable 2-Min Cold Open** *(unlocked after `INBOX-006`)*: playable awakening sequence, `V3-ART-05` NPC portraits/HUD art, Workbench upgrades, Relic altar, Quest Journal & Bestiary/Codex.
+3. **[3 units | `lead-engineer`]** **V3-M2 3-Slot Save Select & Expanded V3 DSP Audio** *(unlocked after `INBOX-006`)*: Title 3-slot Save UI, reactive Exploration/Combat/Boss audio stems, & 10 new melee/telegraph/crate/heal DSP cues.

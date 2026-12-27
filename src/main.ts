@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { BootScene } from './scenes/BootScene';
 import { PreloadScene } from './scenes/PreloadScene';
 import { TitleScene } from './scenes/TitleScene';
+import { PlayScene } from './scenes/PlayScene';
+import { V3HudScene } from './scenes/V3HudScene';
 import { MainScene } from './scenes/MainScene';
 import { HudScene } from './scenes/HudScene';
 import { DungeonScene } from './scenes/DungeonScene';
@@ -31,7 +33,7 @@ const config: Phaser.Types.Core.GameConfig = {
             debug: false
         }
     },
-    scene: [BootScene, PreloadScene, TitleScene, MainScene, HudScene, DungeonScene, WeaversWatch, EndingScene],
+    scene: [BootScene, PreloadScene, TitleScene, PlayScene, V3HudScene, MainScene, HudScene, DungeonScene, WeaversWatch, EndingScene],
     input: { gamepad: true, activePointers: 4 }
 };
 

@@ -1,0 +1,315 @@
+import Phaser from 'phaser';
+import { V3_ASSET_KEYS } from '../config/V3Assets';
+import {
+    buildCollisionGrid,
+    buildMergedWallRects,
+    tileToWorldCenter
+} from './CollisionUtil';
+import {
+    V3_PROP_FRAME,
+    V3_TILE,
+    ZoneDefinition,
+    ZoneDestructibleDefinition,
+    ZoneInteractableDefinition
+} from './ZoneTypes';
+
+export interface LoadedDestructible {
+    def: ZoneDestructibleDefinition;
+    sprite: Phaser.GameObjects.Sprite;
+    colliderBody?: Phaser.GameObjects.Zone;
+    broken: boolean;
+    x: number;
+    y: number;
+}
+
+export interface LoadedInteractable {
+    def: ZoneInteractableDefinition;
+    sprite: Phaser.GameObjects.Sprite;
+    glow?: Phaser.GameObjects.Arc;
+    x: number;
+    y: number;
+    used: boolean;
+}
+
+export interface LoadedGate {
+    id: string;
+    isOpen: boolean;
+    colliders: Phaser.GameObjects.Zone[];
+    tiles: Array<{ col: number; row: number }>;
+    openTileIndex: number;
+}
+
+export interface LoadedZone {
+    zone: ZoneDefinition;
+    widthPx: number;
+    heightPx: number;
+    collisionGrid: boolean[][];
+    solidGroup: Phaser.Physics.Arcade.StaticGroup;
+    gates: Map<string, LoadedGate>;
+    destructibles: LoadedDestructible[];
+    interactables: LoadedInteractable[];
+    gateLayer: Phaser.Tilemaps.TilemapLayer | null;
+    openGate: (gateId: string) => boolean;
+    getRegionAt: (x: number, y: number) => string | null;
+}
+
+export interface ZoneLoadOptions {
+    openGateIds?: ReadonlySet<string>;
+    openedChestIds?: ReadonlySet<string>;
+    pulledLeverIds?: ReadonlySet<string>;
+}
+
+/**
+ * ZoneLoader — Multi-Layer Tilemap, Merged Static Colliders, Cover, Props & Interactables
+ *
+ * Uses static Phaser Tilemap layers (zero per-frame redraws) and greedy horizontal
+ * merged wall colliders for snag-free movement and crisp 60 FPS performance.
+ */
+export class ZoneLoader {
+    public static load(
+        scene: Phaser.Scene,
+        zone: ZoneDefinition,
+        options: ZoneLoadOptions = {}
+    ): LoadedZone {
+        const openGateIds = new Set<string>(options.openGateIds ?? []);
+        const openedChestIds = options.openedChestIds ?? new Set<string>();
+        const pulledLeverIds = options.pulledLeverIds ?? new Set<string>();
+        const ts = zone.tileSize;
+        const widthPx = zone.widthTiles * ts;
+        const heightPx = zone.heightTiles * ts;
+
+        const collisionGrid = buildCollisionGrid(zone, openGateIds);
+
+        // 1. Render static multi-layer tilemaps (ground -> decals -> walls -> gates -> details)
+        const createTileLayer = (data: number[][], depth: number): Phaser.Tilemaps.TilemapLayer | null => {
+            if (!scene.make || typeof scene.make.tilemap !== 'function') return null;
+            const map = scene.make.tilemap({ data, tileWidth: ts, tileHeight: ts });
+            const tileset = map.addTilesetImage(V3_ASSET_KEYS.TILES_AVENUE, V3_ASSET_KEYS.TILES_AVENUE, ts, ts, 0, 0);
+            if (!tileset) return null;
+            const layer = map.createLayer(0, tileset, 0, 0);
+            layer?.setDepth(depth);
+            return layer;
+        };
+
+        createTileLayer(zone.ground, 0);
+        createTileLayer(zone.decals, 2);
+        createTileLayer(zone.walls, 5);
+
+        // Dedicated gate layer so gate tiles swap cleanly 19 -> 20 on lever pull
+        const gateData: number[][] = Array.from({ length: zone.heightTiles }, () =>
+            Array.from({ length: zone.widthTiles }, (): number => V3_TILE.EMPTY)
+        );
+        for (const gate of zone.gates) {
+            const tileIdx = openGateIds.has(gate.id) ? gate.openTileIndex : gate.closedTileIndex;
+            for (const t of gate.tiles) {
+                gateData[t.row][t.col] = tileIdx;
+            }
+        }
+        const gateLayer = createTileLayer(gateData, 6);
+
+        // Details layer (shadows, stairs, arches)
+        createTileLayer(zone.details, 7);
+
+        // 2. Greedy-merged static wall physics colliders
+        const solidGroup = scene.physics.add.staticGroup();
+        const gateTileKeys = new Set<string>();
+        for (const gate of zone.gates) {
+            for (const t of gate.tiles) {
+                gateTileKeys.add(`${t.col},${t.row}`);
+            }
+        }
+
+        const addStaticColliderRect = (x: number, y: number, w: number, h: number): Phaser.GameObjects.Zone => {
+            const rectZone = scene.add.zone(x + w * 0.5, y + h * 0.5, w, h);
+            scene.physics.add.existing(rectZone, true);
+            solidGroup.add(rectZone);
+            return rectZone;
+        };
+
+        const mergedWallRects = buildMergedWallRects(zone, gateTileKeys);
+        for (const rect of mergedWallRects) {
+            addStaticColliderRect(rect.x, rect.y, rect.width, rect.height);
+        }
+
+        // Dynamic gate colliders
+        const gates = new Map<string, LoadedGate>();
+        for (const gateDef of zone.gates) {
+            const isOpen = openGateIds.has(gateDef.id);
+            const colliders: Phaser.GameObjects.Zone[] = [];
+            if (!isOpen) {
+                for (const t of gateDef.tiles) {
+                    colliders.push(addStaticColliderRect(t.col * ts, t.row * ts, ts, ts));
+                }
+            }
+            gates.set(gateDef.id, {
+                id: gateDef.id,
+                isOpen,
+                colliders,
+                tiles: gateDef.tiles,
+                openTileIndex: gateDef.openTileIndex
+            });
+        }
+
+        // 3. Solid Rusted Car Covers (64x48)
+        for (const car of zone.cars) {
+            const cx = (car.col + 1) * ts;
+            const cy = car.row * ts + ts * 0.5;
+            const carSprite = scene.add.image(cx, cy - 4, V3_ASSET_KEYS.PROP_CAR);
+            carSprite.setFlipX(Boolean(car.flipX));
+            carSprite.setDepth(cy + 8);
+            addStaticColliderRect(car.col * ts + 4, car.row * ts + 4, ts * 2 - 8, ts - 6);
+        }
+
+        // 4. Decorative & Atmospheric Props (lamps, saplings, planters, benches, grass)
+        for (const prop of zone.props) {
+            const pos = tileToWorldCenter(prop.col, prop.row, ts);
+            const sprite = scene.add.sprite(pos.x, pos.y, V3_ASSET_KEYS.PROPS, prop.frame);
+            const isFloorProp = prop.frame === V3_PROP_FRAME.GRASS_TUFT_1 || prop.frame === V3_PROP_FRAME.GRASS_TUFT_2;
+            sprite.setDepth(isFloorProp ? 3 : pos.y + (prop.depthOffset ?? 4));
+
+            if (prop.solid) {
+                addStaticColliderRect(pos.x - 10, pos.y - 6, 20, 14);
+            }
+
+            if (prop.glowColor !== undefined && prop.glowRadius) {
+                const halo = scene.add.circle(pos.x, pos.y - 4, prop.glowRadius, prop.glowColor, 0.11);
+                halo.setDepth(4);
+                halo.setBlendMode?.(Phaser.BlendModes.ADD);
+                scene.tweens?.add?.({
+                    targets: halo,
+                    alpha: { from: 0.08, to: 0.16 },
+                    scale: { from: 0.96, to: 1.04 },
+                    duration: 2100,
+                    yoyo: true,
+                    repeat: -1,
+                    ease: 'Sine.easeInOut'
+                });
+            }
+        }
+
+        // 5. Destructible Crates & Teal Canisters
+        const destructibles: LoadedDestructible[] = [];
+        for (const d of zone.destructibles) {
+            const pos = tileToWorldCenter(d.col, d.row, ts);
+            const sprite = scene.add.sprite(pos.x, pos.y, V3_ASSET_KEYS.PROPS, d.intactFrame);
+            sprite.setDepth(pos.y);
+            const body = addStaticColliderRect(pos.x - 10, pos.y - 8, 20, 18);
+            destructibles.push({
+                def: d,
+                sprite,
+                colliderBody: body,
+                broken: false,
+                x: pos.x,
+                y: pos.y
+            });
+        }
+
+        // 6. Interactables (Heart-Stone Shrine, Lore Terminal, Relic Chest, Shortcut Lever, Avenue Archway)
+        const interactables: LoadedInteractable[] = [];
+        for (const inter of zone.interactables) {
+            const pos = tileToWorldCenter(inter.col, inter.row, ts);
+            let sprite: Phaser.GameObjects.Sprite;
+            let glow: Phaser.GameObjects.Arc | undefined;
+            let used = false;
+
+            if (inter.kind === 'heart_stone') {
+                const texKey = scene.textures?.exists?.('heart_stone') ? 'heart_stone' : V3_ASSET_KEYS.PROPS;
+                const frame = texKey === 'heart_stone' ? 0 : V3_PROP_FRAME.SAPLING_GLOW;
+                sprite = scene.add.sprite(pos.x, pos.y - 4, texKey, frame);
+                sprite.setDepth(pos.y + 4);
+                addStaticColliderRect(pos.x - 12, pos.y - 8, 24, 18);
+                glow = scene.add.circle(pos.x, pos.y, 44, 0x9ef0e6, 0.14);
+                glow.setDepth(4);
+                glow.setBlendMode?.(Phaser.BlendModes.ADD);
+                scene.tweens?.add?.({
+                    targets: glow,
+                    alpha: { from: 0.1, to: 0.22 },
+                    scale: { from: 0.94, to: 1.08 },
+                    duration: 1800,
+                    yoyo: true,
+                    repeat: -1,
+                    ease: 'Sine.easeInOut'
+                });
+            } else if (inter.kind === 'lore_terminal') {
+                sprite = scene.add.sprite(pos.x, pos.y, V3_ASSET_KEYS.PROPS, V3_PROP_FRAME.TERMINAL_IDLE);
+                sprite.setDepth(pos.y + 2);
+                addStaticColliderRect(pos.x - 10, pos.y - 8, 20, 16);
+                glow = scene.add.circle(pos.x, pos.y - 2, 24, 0x9ef0e6, 0.14);
+                glow.setDepth(4);
+            } else if (inter.kind === 'relic_chest') {
+                used = openedChestIds.has(inter.id);
+                const frame = used ? V3_PROP_FRAME.CHEST_OPEN : V3_PROP_FRAME.CHEST_CLOSED;
+                sprite = scene.add.sprite(pos.x, pos.y, V3_ASSET_KEYS.PROPS, frame);
+                sprite.setDepth(pos.y + 2);
+                addStaticColliderRect(pos.x - 11, pos.y - 7, 22, 14);
+                if (!used) {
+                    glow = scene.add.circle(pos.x, pos.y, 22, 0xf2d9a2, 0.16);
+                    glow.setDepth(4);
+                }
+            } else if (inter.kind === 'shortcut_lever') {
+                used = pulledLeverIds.has(inter.id) || (inter.targetGateId ? openGateIds.has(inter.targetGateId) : false);
+                const frame = used ? V3_PROP_FRAME.LEVER_ON : V3_PROP_FRAME.LEVER_OFF;
+                sprite = scene.add.sprite(pos.x, pos.y, V3_ASSET_KEYS.PROPS, frame);
+                sprite.setDepth(pos.y + 2);
+            } else {
+                // zone_archway marker (subtle glowing white-root bloom marker)
+                sprite = scene.add.sprite(pos.x, pos.y, V3_ASSET_KEYS.PROPS, V3_PROP_FRAME.SAPLING_GLOW);
+                sprite.setAlpha(0.01); // invisible anchor — archway itself is rendered on tilemap details layer
+                sprite.setDepth(pos.y);
+                glow = scene.add.circle(pos.x, pos.y - 12, 34, 0x9ef0e6, 0.14);
+                glow.setDepth(4);
+            }
+
+            interactables.push({
+                def: inter,
+                sprite,
+                glow,
+                x: pos.x,
+                y: pos.y,
+                used
+            });
+        }
+
+        const openGate = (gateId: string): boolean => {
+            const gate = gates.get(gateId);
+            if (!gate || gate.isOpen) return false;
+            gate.isOpen = true;
+            for (const c of gate.colliders) {
+                solidGroup.remove(c, true, true);
+            }
+            gate.colliders = [];
+            for (const t of gate.tiles) {
+                if (collisionGrid[t.row]) {
+                    collisionGrid[t.row][t.col] = false;
+                }
+                gateLayer?.putTileAt(gate.openTileIndex, t.col, t.row);
+            }
+            return true;
+        };
+
+        const getRegionAt = (x: number, y: number): string | null => {
+            const col = Math.floor(x / ts);
+            const row = Math.floor(y / ts);
+            for (const reg of zone.regions) {
+                if (col >= reg.minCol && col <= reg.maxCol && row >= reg.minRow && row <= reg.maxRow) {
+                    return reg.name;
+                }
+            }
+            return null;
+        };
+
+        return {
+            zone,
+            widthPx,
+            heightPx,
+            collisionGrid,
+            solidGroup,
+            gates,
+            destructibles,
+            interactables,
+            gateLayer,
+            openGate,
+            getRegionAt
+        };
+    }
+}

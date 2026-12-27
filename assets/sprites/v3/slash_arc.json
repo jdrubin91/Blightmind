@@ -1,0 +1,14 @@
+{
+  "frameWidth": 48,
+  "frameHeight": 48,
+  "columns": 4,
+  "rows": 1,
+  "anims": {
+    "slash": {
+      "start": 0,
+      "end": 3,
+      "frameRate": 20,
+      "repeat": 0
+    }
+  }
+}

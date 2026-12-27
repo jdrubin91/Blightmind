@@ -6,6 +6,7 @@ import { GameConfig } from '../config/GameConfig';
 import { isCompactPortraitViewport } from '../core/TouchInput';
 import { ChargeReticle } from '../ui/ChargeReticle';
 import { AudioSystem } from '../systems/AudioSystem';
+import { SaveManagerV3 } from '../state/SaveManagerV3';
 
 /**
  * TitleScene
@@ -43,7 +44,7 @@ export class TitleScene extends Phaser.Scene {
         const compact = isCompactPortraitViewport();
 
         const hostManager: HostManager = this.registry.get('hostManager');
-        const hasSave = hostManager?.hasSave() ?? false;
+        const hasSave = (hostManager?.hasSave() ?? false) || SaveManagerV3.hasAnySave();
 
         // Background gradient / overlay
         const bg = this.add.graphics();
@@ -122,7 +123,7 @@ export class TitleScene extends Phaser.Scene {
         );
 
         // Footer version / tip
-        this.add.text(width / 2, height * 0.92, 'Single-player Tactical Survival RPG • V2.0 Vertical Slice', {
+        this.add.text(width / 2, height * 0.92, 'Single-player Action-Adventure • V3.0 Hollow Courtyard', {
             fontFamily: GameConfig.ui.fontFamily,
             fontSize: compact ? '16px' : '13px',
             color: '#5a4f66'
@@ -198,7 +199,7 @@ export class TitleScene extends Phaser.Scene {
 
     public requestNewVoyage(): void {
         const hostManager: HostManager | undefined = this.registry?.get?.('hostManager');
-        const hasSave = hostManager?.hasSave?.() ?? false;
+        const hasSave = (hostManager?.hasSave?.() ?? false) || SaveManagerV3.hasAnySave();
         if (hasSave) {
             this.showOverwriteConfirmModal();
         } else {
@@ -319,16 +320,18 @@ export class TitleScene extends Phaser.Scene {
 
         if (isNewVoyage) {
             console.log('[TitleScene] Resetting voyage for a new journey...');
-            hostManager.clearSave();
+            hostManager?.clearSave();
             TrapInventory.resetAll();
             const mapGrid = this.cache?.json?.get('map_grid');
-            worldState.resetForNewVoyage(mapGrid);
-            hostManager.saveState();
+            worldState?.resetForNewVoyage(mapGrid);
+            hostManager?.saveState();
+            SaveManagerV3.resetSlotForNewVoyage(0);
         }
 
-        console.log('[TitleScene] Starting MainScene and launching HudScene...');
-        this.scene.start('MainScene');
-        this.scene.launch('HudScene');
+        const activeSlot = isNewVoyage ? 0 : SaveManagerV3.getActiveSlot();
+        console.log('[TitleScene] Starting PlayScene (V3.0 Courtyard) and launching V3HudScene...');
+        this.scene.start('PlayScene', { slotIndex: activeSlot, isNewVoyage });
+        this.scene.launch('V3HudScene');
     }
 
     private showControlsModal(): void {
@@ -361,17 +364,17 @@ export class TitleScene extends Phaser.Scene {
         }).setOrigin(0.5);
 
         const controlsText = [
-            '• MOVE: W, A, S, D  or  Left Analog Stick',
-            '• AIM: Mouse Pointer  or  Right Analog Stick',
-            '• DRAW BOW: Left Mouse Button  or  F  or  Pad A',
-            '  (Hold to charge; release to fire; full draw = White-Root shot)',
-            '• SWITCH ARROWS: Q  or  Mouse Wheel (Damage / Tracking)',
-            '• DODGE ROLL: Spacebar  or  Pad RB',
-            '• INTERACT: E  or  Pad B (Tunnels, Fragments, Repairs, Beacons)',
-            '• WEAVER\'S WATCH: TAB  or  Pad Select (ESC closes)',
-            '• SELECT TRAPS: 1 Vine-Snare, 2 Glass-Spikes, 3 Noisemaker',
-            '• PLACE TRAP: T  or  Pad X (Deploy selected trap at your feet)',
-            '• HOLLOW HAVEN BUILD: Z Wall, X Sentry, C Spikes, V Pit, B Repair'
+            '• MOVE: W, A, S, D  or  Arrow Keys  or  Left Stick',
+            '• AIM: Mouse Pointer  or  Right Stick',
+            '• MELEE SLASH (3-Hit Combo): Left Mouse Button  or  J  or  Pad X',
+            '  (Builds Thread Energy +15 / +15 / +25; 3rd hit breaks posture)',
+            '• BOW SHOT: Right Mouse Button  or  F  or  Pad RT',
+            '  (Tap = Quick Shot [0 Energy]; Hold 0.5s + 25 Energy = Piercing White-Root)',
+            '• DASH (i-frames & Dash-Cancel): Spacebar  or  Shift  or  Pad RB',
+            '• MENDING SPOOL HEAL: Q  or  R  or  Pad LB (3 charges, +45 HP)',
+            '• INTERACT / SPARKY ARC-PULSE: E  or  Pad A',
+            '  (Near shrine/chest/lever = Interact; in combat = Sparky Stun Pulse)',
+            '• PAUSE MENU: ESC  or  Pad Start'
         ].join('\n');
 
         const details = this.add.text(width / 2, height / 2 - 140, controlsText, {

@@ -1,0 +1,20 @@
+{
+  "frameWidth": 64,
+  "frameHeight": 64,
+  "columns": 4,
+  "rows": 2,
+  "anims": {
+    "idle": {
+      "start": 0,
+      "end": 3,
+      "frameRate": 5,
+      "repeat": -1
+    },
+    "telegraph_spit": {
+      "start": 4,
+      "end": 7,
+      "frameRate": 7,
+      "repeat": 0
+    }
+  }
+}

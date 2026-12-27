@@ -57,5 +57,21 @@ export const Events = Object.freeze({
     TRAP_SELECTED: 'trap_selected',
     TRAP_PLACED: 'trap_placed',
     TRAP_TRIGGERED: 'trap_triggered',
-    NOISEMAKER_PING: 'noisemaker_ping'
+    NOISEMAKER_PING: 'noisemaker_ping',
+
+    // V3 Action-Adventure
+    V3_HUD_SYNC: 'v3_hud_sync',
+    V3_DIALOGUE_OPEN: 'v3_dialogue_open',
+    V3_DIALOGUE_CLOSE: 'v3_dialogue_close',
+    V3_INTERACT_PROMPT: 'v3_interact_prompt',
+    V3_ZONE_BANNER: 'v3_zone_banner',
+    V3_TOAST: 'v3_toast',
+    V3_OBJECTIVE_UPDATED: 'v3_objective_updated',
+    V3_SHRINE_RESTED: 'v3_shrine_rested',
+    V3_RELIC_ACQUIRED: 'v3_relic_acquired',
+    V3_GATE_OPENED: 'v3_gate_opened',
+    V3_PAUSE_TOGGLED: 'v3_pause_toggled',
+    V3_RETURN_TITLE: 'v3_return_title',
+    V3_REST_AT_SHRINE_REQUEST: 'v3_rest_at_shrine_request',
+    V3_TOUCH_OVERLAY_SYNC: 'v3_touch_overlay_sync'
 });

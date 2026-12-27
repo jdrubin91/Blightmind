@@ -2,7 +2,7 @@
 
 > **Date**: `2026-12-26` | **Authors**: `game-director`, `art-ux-director`, `lead-engineer`, `qa-playtest-lead` (Unified War Room)
 > **Trigger**: CEO hands-on playtest of V2.0 (`https://jdrubin91.github.io/Blightmind/`) — *"The game isn't really playable. It's not even a full fledged game. It's basically a flat map with bright yellow squares and enemies just fly at you for no reason. If you need more time that's fine, but at the end I want a fully playable game — literally everything you would have in a game."*
-> **Status**: `[AWAITING CEO APPROVAL]` (`INBOX-005` in `docs/company/CEO_INBOX.md`; Autopilot `paused` until approved)
+> **Status**: `[APPROVED]` (`INBOX-005` Option A locked `2026-12-26`; Autopilot `active`, executing `V3-M1` immediately)
 
 ---
 

@@ -1,0 +1,215 @@
+import { describe, it, expect, vi } from 'vitest';
+import { Events } from '../../config/Events';
+import { V3InputController } from '../V3InputController';
+import { PlayScene } from '../../scenes/PlayScene';
+import { DialogueOverlay } from '../../ui/DialogueOverlay';
+
+function makeKeyboardBus() {
+    const handlers = new Map<string, Array<(ev?: any) => void>>();
+    return {
+        on: vi.fn((event: string, fn: (ev?: any) => void) => {
+            const list = handlers.get(event) ?? [];
+            list.push(fn);
+            handlers.set(event, list);
+        }),
+        off: vi.fn((event: string, fn: (ev?: any) => void) => {
+            const list = handlers.get(event) ?? [];
+            handlers.set(event, list.filter((f) => f !== fn));
+        }),
+        createCursorKeys: vi.fn(() => ({})),
+        addKeys: vi.fn(() => ({})),
+        emitKey(event: string) {
+            for (const fn of handlers.get(event) ?? []) {
+                fn({});
+            }
+        }
+    };
+}
+
+function makeEventBus() {
+    const handlers = new Map<string, Array<(...args: any[]) => void>>();
+    return {
+        on: vi.fn((ev: string, fn: (...args: any[]) => void) => {
+            const list = handlers.get(ev) ?? [];
+            list.push(fn);
+            handlers.set(ev, list);
+        }),
+        off: vi.fn(),
+        emit: vi.fn((ev: string, ...args: any[]) => {
+            for (const fn of handlers.get(ev) ?? []) {
+                fn(...args);
+            }
+        })
+    };
+}
+
+describe('P0 Regression — Dialogue Close Guard & V3InputController Latch Flush', () => {
+    it('flushActionLatches clears queued interact/pause/melee/dash/heal latches immediately', () => {
+        const kb = makeKeyboardBus();
+        const mockScene: any = {
+            scale: { width: 1280, height: 720 },
+            cameras: { main: { width: 1280, height: 720, getWorldPoint: () => ({ x: 100, y: 100 }) } },
+            input: {
+                keyboard: kb,
+                mouse: { disableContextMenu: vi.fn() },
+                activePointer: { x: 100, y: 100, leftButtonDown: () => false, rightButtonDown: () => false },
+                gamepad: { gamepads: [] },
+                on: vi.fn(),
+                off: vi.fn()
+            }
+        };
+
+        const controller = new V3InputController(mockScene, false);
+        kb.emitKey('keydown-E');
+        kb.emitKey('keydown-ESC');
+        kb.emitKey('keydown-J');
+        kb.emitKey('keydown-SPACE');
+        kb.emitKey('keydown-Q');
+
+        controller.flushActionLatches();
+
+        const frame = controller.poll({ x: 100, y: 100 });
+        expect(frame.interactPressed).toBe(false);
+        expect(frame.pausePressed).toBe(false);
+        expect(frame.meleePressed).toBe(false);
+        expect(frame.dashPressed).toBe(false);
+        expect(frame.healPressed).toBe(false);
+    });
+
+    it('closing DialogueOverlay with E or ESC never re-opens Lore Terminal or triggers Pause in PlayScene', () => {
+        const kb = makeKeyboardBus();
+        const gameEvents = makeEventBus();
+        const simTime = { now: 1000 };
+
+        // 1. Build DialogueOverlay sharing the same keyboard + gameEvents bus
+        const hudScene: any = {
+            time: simTime,
+            cameras: { main: { width: 1280, height: 720 } },
+            game: { events: gameEvents },
+            input: { keyboard: kb },
+            add: {
+                graphics: vi.fn(() => ({
+                    fillStyle: vi.fn().mockReturnThis(),
+                    fillRoundedRect: vi.fn().mockReturnThis(),
+                    lineStyle: vi.fn().mockReturnThis(),
+                    strokeRoundedRect: vi.fn().mockReturnThis()
+                })),
+                text: vi.fn(() => ({
+                    setOrigin: vi.fn().mockReturnThis(),
+                    setText: vi.fn().mockReturnThis()
+                })),
+                rectangle: vi.fn(() => ({
+                    setInteractive: vi.fn().mockReturnThis(),
+                    on: vi.fn().mockReturnThis()
+                })),
+                container: vi.fn(() => ({
+                    setDepth: vi.fn().mockReturnThis(),
+                    setVisible: vi.fn().mockReturnThis(),
+                    destroy: vi.fn()
+                }))
+            }
+        };
+        const overlay = new DialogueOverlay(hudScene);
+
+        // 2. Wire headless PlayScene with real V3InputController sharing the same keyboard bus
+        const play = new PlayScene() as any;
+        play.time = simTime;
+        play.game = { events: gameEvents };
+        play.scale = { width: 1280, height: 720 };
+        play.cameras = { main: { width: 1280, height: 720, getWorldPoint: () => ({ x: 100, y: 100 }) } };
+        play.input = {
+            keyboard: kb,
+            mouse: { disableContextMenu: vi.fn() },
+            activePointer: { x: 100, y: 100, leftButtonDown: () => false, rightButtonDown: () => false },
+            gamepad: { gamepads: [] },
+            on: vi.fn(),
+            off: vi.fn()
+        };
+        play.physics = { pause: vi.fn(), resume: vi.fn() };
+        play.inputController = new V3InputController(play, false);
+        play.saveData = { playTimeMs: 0, threads: 0, relics: [], flags: {} };
+        play.enemies = [];
+        play.arrows = [];
+        play.mortars = [];
+        play.hazards = [];
+        play.pickups = [];
+        play.ambientMotes = [];
+        play.player = {
+            x: 100,
+            y: 100,
+            setVelocity: vi.fn(),
+            stepPlayer: vi.fn(() => ({
+                startedDash: false,
+                startedMeleeStep: null,
+                emittedSlash: null,
+                emittedArrow: null,
+                completedHeal: false,
+                triggeredSparkyPulse: false
+            })),
+            fsm: { state: 'idle', hp: 100, maxHp: 100, threadEnergy: 25, maxThreadEnergy: 100, spoolCharges: 3, maxSpoolCharges: 3, dashCharges: 2, maxDashCharges: 2, getSparkyCooldown01: () => 0 }
+        };
+        play.cameraRig = { update: vi.fn() };
+        play.loadedZone = { collisionGrid: [[false]], getRegionAt: () => null, interactables: [] };
+        play.interactPromptContainer = { setVisible: vi.fn(), setPosition: vi.fn() };
+        play.interactPromptBg = { clear: vi.fn(), fillStyle: vi.fn(), fillRoundedRect: vi.fn(), lineStyle: vi.fn(), strokeRoundedRect: vi.fn() };
+        play.interactPromptText = { setText: vi.fn(), width: 80 };
+
+        const fakeTerminal = {
+            def: { id: 'haven_lore_terminal', kind: 'lore_terminal', promptLabel: 'Read Engineer Log', dialoguePages: ['Line 1'] },
+            x: 100,
+            y: 100,
+            used: false
+        };
+        play.findNearestInteractable = vi.fn(() => fakeTerminal);
+        const triggerSpy = vi.fn();
+        play.triggerInteractable = triggerSpy;
+
+        // Bind exact same close listener as PlayScene.create()
+        gameEvents.on(Events.V3_DIALOGUE_CLOSE, () => {
+            play.isDialogueOpen = false;
+            play.inputController.flushActionLatches();
+            play.dialogueCloseGuardUntilMs = play.time.now + 220;
+        });
+
+        // ── Scenario A: Close final dialogue page with E -> MUST NOT re-open terminal! ──
+        play.isDialogueOpen = true;
+        overlay.open({ speaker: 'OLD ENGINEER', pages: ['Single page test.'] });
+        simTime.now = 1200;
+        overlay.advance(); // reveal full text
+        simTime.now = 1300;
+        // Player presses E to close dialogue -> fires BOTH V3InputController and DialogueOverlay listeners!
+        kb.emitKey('keydown-E');
+        expect(overlay.isOpen()).toBe(false);
+        expect(play.isDialogueOpen).toBe(false);
+
+        // Immediately step PlayScene.update() on the next frame -> triggerInteractable MUST NOT be called!
+        play.update(1316, 16);
+        expect(triggerSpy).not.toHaveBeenCalled();
+
+        // Even another E tap inside the 220ms guard window is safely suppressed
+        kb.emitKey('keydown-E');
+        play.update(1400, 16);
+        expect(triggerSpy).not.toHaveBeenCalled();
+
+        // After the 220ms guard expires, pressing E cleanly interacts again
+        kb.emitKey('keydown-E');
+        play.update(1600, 16);
+        expect(triggerSpy).toHaveBeenCalledTimes(1);
+
+        // ── Scenario B: Close dialogue with ESC -> MUST NOT double-fire Pause menu! ──
+        triggerSpy.mockClear();
+        simTime.now = 2000;
+        play.isDialogueOpen = true;
+        play.isPaused = false;
+        overlay.open({ speaker: 'OLD ENGINEER', pages: ['Page 1', 'Page 2'] });
+        simTime.now = 2200;
+
+        // Player presses ESC -> closes dialogue, MUST NOT pause PlayScene!
+        kb.emitKey('keydown-ESC');
+        expect(overlay.isOpen()).toBe(false);
+        expect(play.isDialogueOpen).toBe(false);
+
+        play.update(2216, 16);
+        expect(play.isPaused).toBe(false);
+    });
+});

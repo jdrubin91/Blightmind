@@ -18,6 +18,7 @@ import { TouchInput } from './TouchInput';
  */
 export class InputManager {
     private scene: Phaser.Scene;
+    private cursors: Phaser.Types.Input.Keyboard.CursorKeys | null = null;
     private wasd: { [key: string]: Phaser.Input.Keyboard.Key } | null = null;
     private touchInput: TouchInput | null = null;
 
@@ -37,6 +38,11 @@ export class InputManager {
     private queuedMap: boolean = false;
     private queuedSwitchArrow: boolean = false;
     private wasPadPlaceTrapDown: boolean = false;
+    private wasPadDodgeDown: boolean = false;
+    private wasPadInteractDown: boolean = false;
+    private wasPadSwitchArrowDown: boolean = false;
+    private wasPadWatchDown: boolean = false;
+    private wasPadMapDown: boolean = false;
     private lastPolledFrame: number = -1;
     private cachedState: InputState | null = null;
     private keyHandlers: Array<{ event: string; handler: (event?: KeyboardEvent) => void }> = [];
@@ -50,7 +56,7 @@ export class InputManager {
 
     private setupKeyboard() {
         if (!this.scene.input.keyboard) return;
-        this.scene.input.keyboard.createCursorKeys();
+        this.cursors = this.scene.input.keyboard.createCursorKeys();
         this.wasd = this.scene.input.keyboard.addKeys({
             up:          Phaser.Input.Keyboard.KeyCodes.W,
             down:        Phaser.Input.Keyboard.KeyCodes.S,
@@ -126,7 +132,7 @@ export class InputManager {
         this.wheelSwitched = false;
     }
 
-    public poll(): InputState {
+    public poll(playerPos?: { x: number; y: number }): InputState {
         const currentFrame = (this.scene.game?.loop as any)?.frame;
         if (currentFrame !== undefined && currentFrame >= 0 && currentFrame === this.lastPolledFrame && this.cachedState) {
             return { ...this.cachedState };
@@ -152,11 +158,11 @@ export class InputManager {
 
         // 1. Keyboard Polling
         if (this.wasd) {
-            if (this.wasd.left?.isDown)     state.moveX = -1;
-            else if (this.wasd.right?.isDown) state.moveX = 1;
+            if (this.wasd.left?.isDown || this.cursors?.left?.isDown)       state.moveX = -1;
+            else if (this.wasd.right?.isDown || this.cursors?.right?.isDown) state.moveX = 1;
 
-            if (this.wasd.up?.isDown)       state.moveY = -1;
-            else if (this.wasd.down?.isDown)  state.moveY = 1;
+            if (this.wasd.up?.isDown || this.cursors?.up?.isDown)           state.moveY = -1;
+            else if (this.wasd.down?.isDown || this.cursors?.down?.isDown)   state.moveY = 1;
 
             // Bow draw: held vs released (via F key or left mouse button; skipped when active touch pointers own sticks or pointer is touch)
             const touchOwnsPointer = Boolean(this.touchInput?.isEnabled() && this.touchInput?.hasActivePointers());
@@ -194,20 +200,15 @@ export class InputManager {
             }
             this.queuedPlaceTrap = false;
 
-            // Mouse Aim: compute aim vector from pointer world position
-            // Only active when a pointer exists (keyboard+mouse mode) and touch isn't overriding
+            // Mouse Aim: compute aim vector from pointer world position using explicit player world coordinates
             if (!touchOwnsPointer && !pointerIsTouch && this.scene.input?.activePointer && this.scene.cameras?.main) {
-                const pointer = this.scene.input.activePointer;
+                const activePtr = this.scene.input.activePointer;
                 const cam = this.scene.cameras.main;
-                const worldPoint = cam.getWorldPoint(pointer.x, pointer.y);
-
-                // Need player position to compute relative aim. The scene must
-                // have a 'player' that we can reference. We'll read from registry
-                // or use the camera follow target as a proxy for the player position.
-                const followTarget = (cam as any)._follow;
-                if (followTarget) {
-                    const dx = worldPoint.x - followTarget.x;
-                    const dy = worldPoint.y - followTarget.y;
+                const worldPoint = cam.getWorldPoint(activePtr.x, activePtr.y);
+                const origin = playerPos ?? (this.scene as any)?.player;
+                if (origin && typeof origin.x === 'number' && typeof origin.y === 'number') {
+                    const dx = worldPoint.x - origin.x;
+                    const dy = worldPoint.y - origin.y;
                     const len = Math.sqrt(dx * dx + dy * dy);
                     if (len > 1) {
                         state.aimX = dx / len;
@@ -217,7 +218,7 @@ export class InputManager {
             }
         }
 
-        // 2. Gamepad API Polling (Steam Deck / controllers)
+        // 2. Gamepad API Polling (Steam Deck / controllers) with rising-edge latches
         const gamepads = this.scene.input.gamepad ? this.scene.input.gamepad.gamepads : [];
         if (gamepads.length > 0) {
             const pad = gamepads[0];
@@ -241,11 +242,15 @@ export class InputManager {
                 state.aimY = rsY / rsLen;
             }
 
-            // RB (button index 5): dodge
-            if (pad.buttons[5]?.pressed) state.dodge = true;
+            // RB (button index 5): dodge (rising edge)
+            const padDodgeDown = pad.buttons[5]?.pressed ?? false;
+            if (padDodgeDown && !this.wasPadDodgeDown) state.dodge = true;
+            this.wasPadDodgeDown = padDodgeDown;
 
-            // B button: interact
-            if (pad.buttons[1]?.pressed) state.interact = true;
+            // B button (index 1): interact (rising edge)
+            const padInteractDown = pad.buttons[1]?.pressed ?? false;
+            if (padInteractDown && !this.wasPadInteractDown) state.interact = true;
+            this.wasPadInteractDown = padInteractDown;
 
             // X button (index 2): place selected trap (rising-edge triggered)
             const padPlaceTrapDown = pad.buttons[2]?.pressed ?? false;
@@ -254,19 +259,25 @@ export class InputManager {
             }
             this.wasPadPlaceTrapDown = padPlaceTrapDown;
 
-            // Y button (index 3): switch arrow
-            if (pad.buttons[3]?.pressed) state.switchArrow = true;
+            // Y button (index 3): switch arrow (rising edge)
+            const padSwitchArrowDown = pad.buttons[3]?.pressed ?? false;
+            if (padSwitchArrowDown && !this.wasPadSwitchArrowDown) state.switchArrow = true;
+            this.wasPadSwitchArrowDown = padSwitchArrowDown;
 
             // D-Pad for quick trap selection (14: Left, 13: Down, 15: Right)
             if (pad.buttons[14]?.pressed) state.selectTrap = 1;
             else if (pad.buttons[13]?.pressed) state.selectTrap = 2;
             else if (pad.buttons[15]?.pressed) state.selectTrap = 3;
 
-            // Select / Back (button 8): Weaver's Watch
-            if (pad.buttons[8]?.pressed) state.watch = true;
+            // Select / Back (button 8): Weaver's Watch (rising edge)
+            const padWatchDown = pad.buttons[8]?.pressed ?? false;
+            if (padWatchDown && !this.wasPadWatchDown) state.watch = true;
+            this.wasPadWatchDown = padWatchDown;
 
-            // Start / Menu (button 9): map
-            if (pad.buttons[9]?.pressed) state.map = true;
+            // Start / Menu (button 9): map (rising edge)
+            const padMapDown = pad.buttons[9]?.pressed ?? false;
+            if (padMapDown && !this.wasPadMapDown) state.map = true;
+            this.wasPadMapDown = padMapDown;
         }
 
         // 3. Touch Input Polling (virtual joysticks)

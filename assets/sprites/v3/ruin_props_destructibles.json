@@ -1,0 +1,42 @@
+{
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "columns": 8,
+  "rows": 2,
+  "frameMapping": {
+    "crate_intact": 0,
+    "crate_broken": 1,
+    "canister_intact": 2,
+    "canister_broken": 3,
+    "chest_closed": 4,
+    "chest_open": 5,
+    "lever_off": 6,
+    "lever_on": 7,
+    "terminal_idle": 8,
+    "lamp_post_lit": 9,
+    "sapling_glow": 10,
+    "planter_moss": 11,
+    "grass_tuft_1": 12,
+    "grass_tuft_2": 13,
+    "vine_hang_1": 14,
+    "bench_ruin": 15
+  },
+  "frames": [
+    "crate_intact",
+    "crate_broken",
+    "canister_intact",
+    "canister_broken",
+    "chest_closed",
+    "chest_open",
+    "lever_off",
+    "lever_on",
+    "terminal_idle",
+    "lamp_post_lit",
+    "sapling_glow",
+    "planter_moss",
+    "grass_tuft_1",
+    "grass_tuft_2",
+    "vine_hang_1",
+    "bench_ruin"
+  ]
+}
