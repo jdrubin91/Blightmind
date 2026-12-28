@@ -8,19 +8,16 @@
 
 ## Open Decisions (`[OPEN]`)
 
-### INBOX-007 [OPEN] — `V3-M1E` Fun Gate Re-Test (Grounded 6-Frame Combat Roll, Fixed Tap/Click Interactions & Pure Flick-Only Roll) & `V3-ART-01..07b` Sign-Off
-- **Opened**: `2026-12-27` | **Owner**: `game-director` (`V3-M1` Hard Exit Gate)
-- **Context**: Completed **`V3-M1E`** addressing all 3 CEO live playtest findings atop `V3-M1D` and verified live via V3 Blind Real-Input Chrome QA (**`PASS` `5/5/5/4/4/5`**, `6/6` Automatic Blocker rules PASS, `51/51` files / `365/365` tests, `qa_sheet.py` `18/18` PASS on `V3-ART-07b`, **`0` P0/P1/P2 bugs**, `0` console/page/HTTP errors), live at **https://jdrubin91.github.io/Blightmind/**:
-  - **Rebuilt Grounded 6-Frame Combat Roll (`V3-ART-07b`, `[AWAITING FEEDBACK]`)**: Completely replaced the airborne somersault with a crisp, grounded low-slung athletic shoulder-tuck combat roll (`384×192`, `6×3` = 18 frames: E/W, S, N) — zero starfish arms, zero butt-slide, zero static scarf tails, crisp subtle crescent wind arc, clean 2-silhouette smoky-teal trail (no loud neon clones), and shoulder-tucked living crimson scarf (`assets/style/proofs/v3_m1d/{v3_m1d_roll_contact_3x.png,v3_m1d_roll_preview.gif}`).
-  - **Fixed All Tap & Click Interactions (Desktop + Mobile)**: Left-half touch taps (including Heart-Stone at `37.5%` X from spawn!) now emit world interactions instead of being swallowed by the move stick; forgiving `28px` touch wobble tolerance; generous `48px` hit radius covering both sprites and floating `TAP · <Label>` prompt pills; full-screen tap/click to advance & close Dialogue without skipping page 1 or re-opening; smoother `64px` auto-walk arrival clearing solid colliders.
-  - **Pure Flick-Only Roll (Zero `ROLL` Button)**: Completely removed the bottom-right mobile `ROLL` button; generous right-screen flick (`<= 240ms`, `>= 28px`, or fast swipe) rolls cleanly in exact flick direction independently of the left move stick with zero bow sightline flash and zero accidental arrow misfire; deliberate held drags (`> 155ms`) aim & fire the Slingshot Bow; Desktop keeps `RMB`/`Space` 360° cursor roll.
-- **Decision Needed** *(Hard Gate: `V3-M2` stays locked until you approve)*:
-  - **Option A (Approve `V3-M1E` + `V3-ART-01..07b` & Unlock `V3-M2`)**: Core movement, animations, grounded combat roll, wind scarf, Slingshot Bow, flick-only roll, and tap/click interactions feel great — unlock `V3-M2` (Hollow Haven Hub, 2-min Playable Cold Open, NPCs, Workbench, Relic Altar, Quest Journal, Bestiary, 3-Slot Save Select).
-  - **Option B (Tune Further Before `V3-M2`)**: Share any further animation, control, or feel notes and we'll refine first.
+*None — full studio autonomy active under `D25` + `D26` through `V3-M6` pre-launch.*
 
 ---
 
 ## Decided Archive (`[DECIDED]`)
+
+- **2026-12-28 — INBOX-007 / `D26` (Autonomous Studio Execution & Art Director Quality Sign-Off)**: CEO granted full internal quality and milestone-progression autonomy so the studio builds continuously toward a finished, high-craft, great-feeling playable product without stalling on founder art/animation gates:
+  1. **Art Director Owns Visual & Audio Sign-Off**: `art-ux-director` holds full internal approval authority over all pixel art, animations, tilesets, UI art, and audio proof cards (`V3-ART-01..07b` signed off under `D26`, and all future `V3-ART-*` packs going forward). Zero CEO `[AWAITING FEEDBACK]` blocking stalls; strict internal self-critique, mandatory `read_file` visual inspection of every rendered contact sheet/GIF, `qa_sheet.py` `100%` pass, and `qa-playtest-lead` live visual confirmation remain non-negotiable.
+  2. **Continuous Autonomous Milestone Progression (`V3-M1` → `V3-M6`)**: `game-director` + `qa-playtest-lead` own internal milestone sign-off across **`V3-M1` → `V3-M2` → `V3-M3` → `V3-M4` → `V3-M5` → `V3-M6`** directly on `main` (`D25`), gated on `art-ux-director` visual sign-off + `qa-playtest-lead` Blind Real-Input Chrome QA `PASS` (all 6 Automatic Blocker rules clean, zero P0/P1 bugs). `V3-M1` (including `V3-M1E` grounded 6-frame combat roll `V3-ART-07b`, fixed desktop/mobile tap interactions, pure flick-only roll, and mobile preload stall fix `a5f0ccc`) is marked `DONE`, immediately unlocking `V3-M2`.
+  3. **Founder-Only Escalation Hygiene**: Reserve `[OPEN]` items in `CEO_INBOX.md` strictly for founder-level decisions — external public storefront launches (itch.io/Steam), external spend, major genre/scope pivots, or Phase 10 multiplayer activation.
 
 - **2026-12-26 — INBOX-006 (`V3-M1` Fun Gate — Option B: High-Craft Animations, Walking Feel & Bow-First Combat)**: CEO selected **Option B** on `V3-M1` (`hollow_courtyard`) before unlocking `V3-M2`:
   1. **Bow-First Combat (`LMB` Draw & Shoot)**: Primary right-hand action is drawing back the bow to shoot (`LMB` hold/release; mobile right stick); secondary control (`RMB` / `Q` / `1-3` / Wheel) switches **Arrow Type** (`White-Root`, `Shock-Bolt`, `Vine-Barb`). Retire melee-primary swing.

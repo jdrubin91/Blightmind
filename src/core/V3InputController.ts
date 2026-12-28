@@ -66,7 +66,7 @@ export type RightDragGestureClassification =
 
 /**
  * Pure gesture classifier for right-screen pointer release:
- * 1. Fast directional flick (>= 28px AND (<= 240ms OR (<= 280ms & speed >= 0.24 px/ms))) -> Independent-direction Roll!
+ * 1. Fast directional flick (>= 26px AND (<= 280ms OR (<= 340ms & speed >= 0.20 px/ms))) -> Independent-direction Roll!
  * 2. Short tap (< 28px on touch, < 16px on desktop) -> Tap-to-Use world interactable!
  * 3. Deliberate held drag outside deadzone -> Slingshot Bow release!
  * 4. Dragged out and returned inside deadzone -> Clean cancel!
@@ -84,7 +84,7 @@ export function classifyRightDragGesture(
     if (
         finalDist >= GameConfig.v3.player.rollFlickMinDistPx &&
         (elapsedMs <= GameConfig.v3.player.rollFlickMaxMs ||
-            (elapsedMs <= 280 && speed >= GameConfig.v3.player.rollFlickMinSpeedPxPerMs))
+            (elapsedMs <= 340 && speed >= GameConfig.v3.player.rollFlickMinSpeedPxPerMs))
     ) {
         return {
             kind: 'roll_flick',
@@ -155,10 +155,12 @@ export class V3InputController {
 
     // Slingshot Drag / Mobile Flick State
     private dragPointerId: number | null = null;
+    private consumedDragPointerId: number | null = null;
     private dragIsTouch = false;
     private dragDownTimeMs = 0;
     private dragOrigin = { x: 0, y: 0 };
     private dragCurrent = { x: 0, y: 0 };
+    private dragRecentSamples: Array<{ x: number; y: number; t: number }> = [];
     private dragMaxDist = 0;
     private dragOutsideDeadzone = false;
     private dragLastAim = { x: 1, y: 0 };
@@ -173,8 +175,9 @@ export class V3InputController {
         pause: false
     };
 
-    // Touch move stick (supports both move dragging AND short tap-to-use!)
+    // Touch move stick (supports move dragging, short tap-to-use, AND quick sharp flick-to-roll!)
     private touchEnabled = false;
+    private readonly forcedTouchMode: boolean;
     private leftPointerId: number | null = null;
     private leftDownTimeMs = 0;
     private leftMaxDist = 0;
@@ -185,12 +188,18 @@ export class V3InputController {
     private pointerDownHandler?: (pointer: Phaser.Input.Pointer) => void;
     private pointerMoveHandler?: (pointer: Phaser.Input.Pointer) => void;
     private pointerUpHandler?: (pointer: Phaser.Input.Pointer) => void;
+    private pointerCancelHandler?: (pointer: Phaser.Input.Pointer) => void;
     private wheelHandler?: (_p: any, _go: any, _dx: number, deltaY: number) => void;
 
     constructor(scene: Phaser.Scene, forceTouch?: boolean) {
         this.scene = scene;
         const w = this.getViewportWidth();
         const winW = typeof window !== 'undefined' ? window.innerWidth : w;
+        const urlForcesTouch =
+            typeof window !== 'undefined' &&
+            typeof window.location?.search === 'string' &&
+            /[?&]touch=1(?:&|$)/.test(window.location.search);
+        this.forcedTouchMode = forceTouch === true || urlForcesTouch;
         this.touchEnabled = forceTouch ?? isTouchCapabilityDetected(undefined, Math.min(w, winW));
 
         this.setupKeyboard();
@@ -311,9 +320,11 @@ export class V3InputController {
             const isTouch = Boolean((pointer as any).wasTouch || (pointer as any).pointerType === 'touch');
             if (isTouch && !this.touchEnabled) {
                 this.touchEnabled = true;
-            }
-            if (!isTouch) {
+            } else if (!isTouch) {
                 this.hasDesktopMouseMoved = true;
+                if (this.touchEnabled && !this.forcedTouchMode) {
+                    this.touchEnabled = false;
+                }
             }
 
             // Desktop RMB -> Dedicated 360° Independent Dodge-Roll toward cursor (cancels active bow draw!)
@@ -351,6 +362,9 @@ export class V3InputController {
         };
 
         this.pointerMoveHandler = (pointer: Phaser.Input.Pointer) => {
+            if (this.consumedDragPointerId !== null && pointer.id === this.consumedDragPointerId) {
+                return;
+            }
             const isTouch = Boolean((pointer as any).wasTouch || (pointer as any).pointerType === 'touch');
             if (!isTouch) {
                 this.hasDesktopMouseMoved = true;
@@ -361,25 +375,16 @@ export class V3InputController {
                 if (d > this.leftMaxDist) this.leftMaxDist = d;
             }
             if (this.dragPointerId !== null && pointer.id === this.dragPointerId) {
-                this.updateDragPointer(pointer.x, pointer.y);
+                this.updateDragPointer(pointer.x, pointer.y, true);
             }
         };
 
         this.pointerUpHandler = (pointer: Phaser.Input.Pointer) => {
-            if (this.leftPointerId !== null && pointer.id === this.leftPointerId) {
-                const finalDist = Math.hypot(pointer.x - this.moveOrigin.x, pointer.y - this.moveOrigin.y);
-                if (finalDist > this.leftMaxDist) this.leftMaxDist = finalDist;
-                const elapsedMs = Math.max(0, this.nowMs() - this.leftDownTimeMs);
-                if (this.leftMaxDist < GameConfig.v3.player.tapMaxDistTouchPx && elapsedMs <= 380) {
-                    this.queuedWorldClick = { x: pointer.x, y: pointer.y };
-                }
-                this.leftPointerId = null;
-                this.leftMaxDist = 0;
-            }
+            this.handlePointerRelease(pointer, false);
+        };
 
-            if (this.dragPointerId !== null && pointer.id === this.dragPointerId) {
-                this.endDragPointer(pointer.x, pointer.y);
-            }
+        this.pointerCancelHandler = (pointer: Phaser.Input.Pointer) => {
+            this.handlePointerRelease(pointer, true);
         };
 
         this.wheelHandler = (_p: any, _go: any, _dx: number, deltaY: number) => {
@@ -391,8 +396,43 @@ export class V3InputController {
         input.on('pointermove', this.pointerMoveHandler);
         input.on('pointerup', this.pointerUpHandler);
         input.on('pointerupoutside', this.pointerUpHandler);
-        input.on('pointercancel', this.pointerUpHandler);
+        input.on('pointercancel', this.pointerCancelHandler);
         input.on('wheel', this.wheelHandler);
+    }
+
+    private handlePointerRelease(pointer: Phaser.Input.Pointer, isCancel: boolean): void {
+        if (this.consumedDragPointerId !== null && pointer.id === this.consumedDragPointerId) {
+            this.consumedDragPointerId = null;
+            return;
+        }
+
+        if (this.leftPointerId !== null && pointer.id === this.leftPointerId) {
+            const useLastMovePos =
+                isCancel || (pointer.x === 0 && pointer.y === 0 && this.leftMaxDist >= GameConfig.v3.player.rollFlickMinDistPx);
+            const endX = useLastMovePos ? this.moveCurrent.x : pointer.x;
+            const endY = useLastMovePos ? this.moveCurrent.y : pointer.y;
+            const dx = endX - this.moveOrigin.x;
+            const dy = endY - this.moveOrigin.y;
+            const finalDist = Math.hypot(dx, dy);
+            if (finalDist > this.leftMaxDist) this.leftMaxDist = finalDist;
+            const elapsedMs = Math.max(0, this.nowMs() - this.leftDownTimeMs);
+            const speed = finalDist / Math.max(1, elapsedMs);
+
+            // Fast sharp left-thumb flick -> fallback directional Roll (one-handed / left-half flick!)
+            if (elapsedMs <= 220 && finalDist >= 48 && speed >= 0.35) {
+                this.queuedDash = true;
+                this.queuedRollDir = { x: dx / finalDist, y: dy / finalDist };
+                this.queuedRollUseCursor = false;
+            } else if (!isCancel && this.leftMaxDist < GameConfig.v3.player.tapMaxDistTouchPx && elapsedMs <= 380) {
+                this.queuedWorldClick = { x: endX, y: endY };
+            }
+            this.leftPointerId = null;
+            this.leftMaxDist = 0;
+        }
+
+        if (this.dragPointerId !== null && pointer.id === this.dragPointerId) {
+            this.endDragPointer(pointer.x, pointer.y, isCancel);
+        }
     }
 
     private nowMs(): number {
@@ -400,22 +440,65 @@ export class V3InputController {
     }
 
     private beginDragPointer(id: number, x: number, y: number, isTouch: boolean): void {
+        const now = this.nowMs();
+        if (this.consumedDragPointerId === id) {
+            this.consumedDragPointerId = null;
+        }
         this.dragPointerId = id;
         this.dragIsTouch = isTouch;
-        this.dragDownTimeMs = this.nowMs();
+        this.dragDownTimeMs = now;
         this.dragOrigin = { x, y };
         this.dragCurrent = { x, y };
+        this.dragRecentSamples = [{ x, y, t: now }];
         this.dragMaxDist = 0;
         this.dragOutsideDeadzone = false;
         this.dragLastPull01 = 0;
     }
 
-    private updateDragPointer(x: number, y: number): void {
+    private updateDragPointer(x: number, y: number, allowInstantFlick: boolean): void {
+        const now = this.nowMs();
         this.dragCurrent = { x, y };
         const pullX = this.dragOrigin.x - x;
         const pullY = this.dragOrigin.y - y;
         const dist = Math.hypot(pullX, pullY);
         if (dist > this.dragMaxDist) this.dragMaxDist = dist;
+
+        // Track recent pointer motion samples (~95ms window) for instant velocity-triggered flick detection
+        this.dragRecentSamples.push({ x, y, t: now });
+        while (this.dragRecentSamples.length > 2 && now - this.dragRecentSamples[0].t > 100) {
+            this.dragRecentSamples.shift();
+        }
+
+        // Instant mid-swipe flick-to-roll on touch: 0ms latency & immune to canvas-edge pointercancel!
+        if (allowInstantFlick && this.dragIsTouch) {
+            const elapsedMs = Math.max(1, now - this.dragDownTimeMs);
+            if (
+                elapsedMs <= GameConfig.v3.player.rollFlickInstantMaxMs &&
+                dist >= GameConfig.v3.player.rollFlickInstantDistPx
+            ) {
+                const avgSpeed = dist / elapsedMs;
+                const refSample = this.dragRecentSamples[0];
+                const segDt = Math.max(1, now - refSample.t);
+                const segDist = Math.hypot(x - refSample.x, y - refSample.y);
+                const recentSpeed = segDt >= 8 ? segDist / segDt : avgSpeed;
+                const peakSpeed = Math.max(avgSpeed, recentSpeed);
+
+                if (peakSpeed >= GameConfig.v3.player.rollFlickInstantSpeedPxPerMs) {
+                    const swipeDx = x - this.dragOrigin.x;
+                    const swipeDy = y - this.dragOrigin.y;
+                    this.queuedDash = true;
+                    this.queuedRollDir = { x: swipeDx / dist, y: swipeDy / dist };
+                    this.queuedRollUseCursor = false;
+                    this.queuedDragRelease = null;
+                    this.queuedDragCancel = true;
+                    this.consumedDragPointerId = this.dragPointerId;
+                    this.dragPointerId = null;
+                    this.dragOutsideDeadzone = false;
+                    this.dragLastPull01 = 0;
+                    return;
+                }
+            }
+        }
 
         const deadzone = this.dragIsTouch
             ? GameConfig.v3.player.tapMaxDistTouchPx
@@ -435,11 +518,19 @@ export class V3InputController {
         }
     }
 
-    private endDragPointer(x: number, y: number): void {
-        this.updateDragPointer(x, y);
+    private endDragPointer(x: number, y: number, isCancel: boolean = false): void {
+        // Preserve last known dragCurrent when iOS Safari cancels a swipe at the canvas edge with (0, 0)
+        const preserveLastPos =
+            isCancel || (x === 0 && y === 0 && this.dragMaxDist >= GameConfig.v3.player.rollFlickMinDistPx);
+        const endX = preserveLastPos ? this.dragCurrent.x : x;
+        const endY = preserveLastPos ? this.dragCurrent.y : y;
+
+        if (!preserveLastPos) {
+            this.updateDragPointer(endX, endY, false);
+        }
         const elapsedMs = Math.max(0, this.nowMs() - this.dragDownTimeMs);
-        const swipeDx = x - this.dragOrigin.x;
-        const swipeDy = y - this.dragOrigin.y;
+        const swipeDx = endX - this.dragOrigin.x;
+        const swipeDy = endY - this.dragOrigin.y;
 
         if (this.dragIsTouch) {
             // Mobile right-side: fast flick triggers independent-direction Roll; short tap triggers Use; held drag shoots Bow!
@@ -457,27 +548,27 @@ export class V3InputController {
                 this.queuedDash = true;
                 this.queuedRollDir = { x: gesture.dirX, y: gesture.dirY };
                 this.queuedRollUseCursor = false;
-            } else if (gesture.kind === 'bow_release') {
+            } else if (gesture.kind === 'bow_release' && !isCancel) {
                 this.queuedDragRelease = {
                     aimX: this.dragLastAim.x,
                     aimY: this.dragLastAim.y,
                     pull01: this.dragLastPull01
                 };
-            } else if (gesture.kind === 'tap') {
-                this.queuedWorldClick = { x, y };
+            } else if (gesture.kind === 'tap' && !isCancel) {
+                this.queuedWorldClick = { x: endX, y: endY };
             } else {
                 this.queuedDragCancel = true;
             }
         } else {
             // Desktop LMB: Slingshot Bow release or short Click-to-Use
-            if (this.dragOutsideDeadzone) {
+            if (this.dragOutsideDeadzone && !isCancel) {
                 this.queuedDragRelease = {
                     aimX: this.dragLastAim.x,
                     aimY: this.dragLastAim.y,
                     pull01: this.dragLastPull01
                 };
-            } else if (this.dragMaxDist < GameConfig.v3.bow.dragDeadzonePx) {
-                this.queuedWorldClick = { x, y };
+            } else if (!isCancel && this.dragMaxDist < GameConfig.v3.bow.dragDeadzonePx) {
+                this.queuedWorldClick = { x: endX, y: endY };
             } else {
                 this.queuedDragCancel = true;
             }
@@ -486,6 +577,7 @@ export class V3InputController {
         this.dragPointerId = null;
         this.dragOutsideDeadzone = false;
         this.dragLastPull01 = 0;
+        this.dragRecentSamples = [];
     }
 
     public poll(playerWorldPos: { x: number; y: number }): V3InputFrame {
@@ -749,6 +841,8 @@ export class V3InputController {
         this.leftPointerId = null;
         this.leftMaxDist = 0;
         this.dragPointerId = null;
+        this.consumedDragPointerId = null;
+        this.dragRecentSamples = [];
         this.dragOutsideDeadzone = false;
         this.dragLastPull01 = 0;
         this.padPrev = {
@@ -776,7 +870,9 @@ export class V3InputController {
             if (this.pointerUpHandler) {
                 input.off('pointerup', this.pointerUpHandler);
                 input.off('pointerupoutside', this.pointerUpHandler);
-                input.off('pointercancel', this.pointerUpHandler);
+            }
+            if (this.pointerCancelHandler) {
+                input.off('pointercancel', this.pointerCancelHandler);
             }
             if (this.wheelHandler) input.off('wheel', this.wheelHandler);
         }

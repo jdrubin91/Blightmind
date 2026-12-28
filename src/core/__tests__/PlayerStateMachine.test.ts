@@ -313,24 +313,24 @@ describe('PlayerStateMachine (V3-M1B Bow-First Combat & Smooth Movement)', () =>
         expect(getV3RightArcButtons(1280, 720, false)).toEqual([]);
         expect(getV3RightArcButtons(390, 844, true)).toEqual([]);
 
-        // Generous flick window (<= 240ms and >= 28px) -> roll_flick in exact flick direction!
-        const flick = classifyRightDragGesture(210, 50, 40, -30, true, true);
+        // Generous flick window (<= 280ms and >= 26px) -> roll_flick in exact flick direction!
+        const flick = classifyRightDragGesture(260, 50, 40, -30, true, true);
         expect(flick.kind).toBe('roll_flick');
         if (flick.kind === 'roll_flick') {
             expect(flick.dirX).toBeCloseTo(0.8, 3);
             expect(flick.dirY).toBeCloseTo(-0.6, 3);
         }
 
-        // High-speed flick up to 280ms (>= 0.24 px/ms) -> roll_flick!
-        const fastLateFlick = classifyRightDragGesture(265, 80, 80, 0, true, true);
+        // High-speed release flick up to 340ms (>= 0.20 px/ms) -> roll_flick!
+        const fastLateFlick = classifyRightDragGesture(320, 80, 80, 0, true, true);
         expect(fastLateFlick.kind).toBe('roll_flick');
 
         // Normal finger wobble on phone (< 28px max travel) -> cleanly registers as tap!
         const touchWobbleTap = classifyRightDragGesture(140, 22, 18, 12, false, true);
         expect(touchWobbleTap.kind).toBe('tap');
 
-        // Deliberate held drag (> 280ms) outside deadzone -> bow_release!
-        const bow = classifyRightDragGesture(340, 64, -50, 40, true, true);
+        // Deliberate held drag (> 340ms) outside deadzone -> bow_release!
+        const bow = classifyRightDragGesture(380, 64, -50, 40, true, true);
         expect(bow.kind).toBe('bow_release');
 
         // Dragged out (>= 28px) then returned inside deadzone -> clean cancel!

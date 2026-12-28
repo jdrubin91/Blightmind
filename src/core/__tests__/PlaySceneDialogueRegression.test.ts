@@ -288,5 +288,93 @@ describe('P0 Regression — Dialogue Close Guard & V3InputController Latch Flush
         onUp({ id: 2, x: 256, y: 500, wasTouch: true });
         const releaseFrame = controller.poll({ x: 240, y: 780 });
         expect(releaseFrame.worldClickScreenPos).toBeNull();
+        expect(releaseFrame.dashPressed).toBe(false);
+    });
+
+    it('V3-M1E-Flick: triggers 0ms instant roll mid-swipe on pointermove, survives canvas-edge pointercancel, supports left-half sharp flick, and keeps slow bow drag clean', () => {
+        const kb = makeKeyboardBus();
+        const pointerHandlers = new Map<string, (p: any) => void>();
+        const simTime = { now: 5000 };
+        const mockScene: any = {
+            time: simTime,
+            scale: { width: 1280, height: 720 },
+            cameras: { main: { width: 1280, height: 720, getWorldPoint: (x: number, y: number) => ({ x, y }) } },
+            input: {
+                keyboard: kb,
+                mouse: { disableContextMenu: vi.fn() },
+                activePointer: { x: 900, y: 360, wasTouch: true },
+                gamepad: { gamepads: [] },
+                on: vi.fn((ev: string, fn: (p: any) => void) => pointerHandlers.set(ev, fn)),
+                off: vi.fn()
+            }
+        };
+
+        const controller = new V3InputController(mockScene, true);
+        const onDown = pointerHandlers.get('pointerdown')!;
+        const onMove = pointerHandlers.get('pointermove')!;
+        const onUp = pointerHandlers.get('pointerup')!;
+        const onCancel = pointerHandlers.get('pointercancel')!;
+
+        // 1. Instant mid-swipe velocity flick on right half (60px in 80ms = 0.75 px/ms >= 0.52) -> rolls BEFORE pointerup!
+        onDown({ id: 10, x: 800, y: 360, wasTouch: true });
+        simTime.now = 5080;
+        onMove({ id: 10, x: 848, y: 324, wasTouch: true }); // dx=+48, dy=-36, dist=60
+
+        const midSwipeFrame = controller.poll({ x: 240, y: 780 });
+        expect(midSwipeFrame.dashPressed).toBe(true);
+        expect(midSwipeFrame.bowHeld).toBe(false);
+        expect(midSwipeFrame.rollDir?.x).toBeCloseTo(0.8, 3);
+        expect(midSwipeFrame.rollDir?.y).toBeCloseTo(-0.6, 3);
+
+        // Trailing move & lift for consumed pointer must NOT fire bow or click!
+        simTime.now = 5140;
+        onMove({ id: 10, x: 880, y: 300, wasTouch: true });
+        simTime.now = 5160;
+        onUp({ id: 10, x: 880, y: 300, wasTouch: true });
+        const afterLiftFrame = controller.poll({ x: 240, y: 780 });
+        expect(afterLiftFrame.bowReleased).toBe(false);
+        expect(afterLiftFrame.worldClickScreenPos).toBeNull();
+        expect(afterLiftFrame.dashPressed).toBe(false);
+
+        // 2. Canvas-edge pointercancel with (0, 0) preserves last dragCurrent and still fires release flick!
+        simTime.now = 6000;
+        onDown({ id: 11, x: 900, y: 360, wasTouch: true });
+        simTime.now = 6120;
+        onMove({ id: 11, x: 938, y: 360, wasTouch: true }); // dist=38 (< 42 instant, >= 26 release)
+        simTime.now = 6160;
+        onCancel({ id: 11, x: 0, y: 0, wasTouch: true });
+        const cancelFlickFrame = controller.poll({ x: 240, y: 780 });
+        expect(cancelFlickFrame.dashPressed).toBe(true);
+        expect(cancelFlickFrame.rollDir?.x).toBeCloseTo(1, 3);
+        expect(cancelFlickFrame.rollDir?.y).toBeCloseTo(0, 3);
+
+        // 3. Deliberate slow Slingshot Bow hold-drag on right half draws and shoots cleanly without rolling!
+        simTime.now = 7000;
+        onDown({ id: 12, x: 900, y: 360, wasTouch: true });
+        simTime.now = 7160;
+        onMove({ id: 12, x: 880, y: 360, wasTouch: true }); // gentle 20px pull
+        simTime.now = 7360;
+        onMove({ id: 12, x: 836, y: 360, wasTouch: true }); // deliberate 64px pull back -> aims East (+1, 0)
+        const bowHoldFrame = controller.poll({ x: 240, y: 780 });
+        expect(bowHoldFrame.dashPressed).toBe(false);
+        expect(bowHoldFrame.bowHeld).toBe(true);
+        expect(bowHoldFrame.aimX).toBeCloseTo(1, 3);
+
+        simTime.now = 7420;
+        onUp({ id: 12, x: 836, y: 360, wasTouch: true });
+        const bowShotFrame = controller.poll({ x: 240, y: 780 });
+        expect(bowShotFrame.dashPressed).toBe(false);
+        expect(bowShotFrame.bowReleased).toBe(true);
+        expect(bowShotFrame.aimX).toBeCloseTo(1, 3);
+
+        // 4. Left-half quick sharp flick (60px in 100ms = 0.60 px/ms >= 0.35) triggers fallback Roll!
+        simTime.now = 8000;
+        onDown({ id: 13, x: 200, y: 400, wasTouch: true });
+        simTime.now = 8100;
+        onUp({ id: 13, x: 200, y: 340, wasTouch: true }); // sharp upward flick
+        const leftFlickFrame = controller.poll({ x: 240, y: 780 });
+        expect(leftFlickFrame.dashPressed).toBe(true);
+        expect(leftFlickFrame.rollDir?.x).toBeCloseTo(0, 3);
+        expect(leftFlickFrame.rollDir?.y).toBeCloseTo(-1, 3);
     });
 });

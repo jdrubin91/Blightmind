@@ -2,9 +2,9 @@
   "schema_version": 1,
   "project_id": "blightmind",
   "project_name": "Blightmind",
-  "updated_at": "2026-12-27T17:31:55+00:00",
-  "headline": "V3.0 Reboot Approved (INBOX-005 Option A) -> Built & QA-Passed V3-M1 (\"The 2-Minute Fun Gate\" \u2014 hollow_courtyard): shipped V3-ART-01..04 (handcrafted 32\u00d732 world_tileset_avenue.png, ruin_props_destructibles.png, prop_car.png, spore_lobber.png, slash_arc.png, impacts.png, telegraph_ring.png \u2014 qa_sheet.py 37/37 PASS, [AWAITING FEEDBACK]), built ZoneLoader + handcrafted 40\u00d730 hollow_courtyard, PlayerStateMachine (120ms InputBuffer, 3-hit Loom-Blade melee -> Thread Energy -> quick/charged Bow, i-frame Dash w/ dash-cancel, Mending Spool, Sparky Arc-Pulse), CameraRig look-ahead, Steering (LOS + 8-ray whisker + separation) + EncounterDirector + 3 telegraphed archetypes (Soot-Lunger, Spore-Lobber, Ash-Brute), minimalist V3HudScene, DialogueOverlay, & SaveManagerV3 (50/50 files, 357/357 tests), fixed QA-caught P0 Dialogue [E]/[ESC] loop + P1 Mobile/Dock + P2 tile/label polish, and PASSED V3.0 Blind Real-Input Chrome QA (6/6 Automatic Blocker rules PASS, 5/4/4/4/4/4, 0 errors) -> live on https://jdrubin91.github.io/Blightmind/ for CEO Fun Gate (INBOX-006)",
-  "overall_progress_pct": 22,
+  "updated_at": "2026-12-28T01:51:07+00:00",
+  "headline": "CEO Interactive Playtest Polish (V3-M1B..E) + Mobile Preload Fix + D26 Autonomous Studio Mandate: shipped bow-first Slingshot Drag-Bow, 14-node wind scarf, 6f blinking idle, rebuilt grounded 6-frame shoulder-tuck combat roll (V3-ART-07b, 18/18 qa_sheet.py PASS), fixed desktop/mobile tap interactions & pure flick-only mobile roll (e6663fb), fixed 98% mobile preload freeze via fast V3 manifest + background SFX streaming + stall watchdog (a5f0ccc), passed V3 Blind Real-Input Chrome QA (PASS 5/5/5/4/4/5, 0 P0/P1/P2 bugs), and locked D26 (autonomous Art Director sign-off on V3-ART-01..07b + continuous internal V3-M1 \u2192 V3-M6 progression -> V3-M1 DONE, V3-M2 IN PROGRESS)",
+  "overall_progress_pct": 25,
   "overall_progress_source": "explicit",
   "completion_estimate": {
     "estimated_date": "2027-01-10",
@@ -30,35 +30,35 @@
   },
   "build_health": {
     "passing": true,
-    "summary": "PASS (50 files, 357 tests) + npm run build + qa_sheet.py (37/37) + V3 Real-Input Chrome PASS",
-    "tests_passed": 357,
-    "tests_total": 357
+    "summary": "PASS (51 files, 365 tests) + npm run build + qa_sheet.py (18/18) + V3 Real-Input Chrome PASS",
+    "tests_passed": 365,
+    "tests_total": 365
   },
-  "attention_count": 5,
-  "open_inbox_count": 1,
-  "awaiting_art_count": 4,
+  "attention_count": 0,
+  "open_inbox_count": 0,
+  "awaiting_art_count": 0,
   "latest_commit": {
-    "sha": "3cd5c6d",
+    "sha": "a5f0ccc",
     "date": "2026-12-27",
-    "relative_time": "9 hours ago",
-    "subject": "docs(v3): sync V3-M1D roadmap card & dashboard status (INBOX-007)",
+    "relative_time": "7 hours ago",
+    "subject": "fix(preload): prevent 98% mobile boot freeze via fast V3 manifest, background SFX streaming & stall watchdog",
     "author": "Jonathan D. Rubin"
   },
   "next_queue": [
     {
-      "title": "V3-M1 2-Minute Human Fun Gate Sign-Off: CEO playtests hollow_courtyard live at https://jdrubin91.github.io/Blightmind/ and approves V3-M1 + V3-ART-01..04 (or requests combat/visual feel tweaks) before unlocking V3-M2.",
-      "units": "CEO Gate",
-      "owner": "INBOX-006"
-    },
-    {
-      "title": "V3-M2 Hollow Haven Hub & Playable 2-Min Cold Open *(unlocked after INBOX-006)*: playable awakening sequence, V3-ART-05 NPC portraits/HUD art, Workbench upgrades, Relic altar, Quest Journal & Bestiary/Codex.",
+      "title": "V3-M2.1 \u2014 Hollow Haven Sanctuary Hub, Playable 2-Min Cold Open & V3-ART-08 NPC/HUD Art Pack: build playable awakening sequence flowing cleanly into Hollow Haven Hub + V3-ART-08 pixel NPCs & 48\u00d748 portraits (*Archivist-Unit 04*, *Loom-Keeper Automaton*), woven Scarf HP segments, and brass prompt art (internally inspected & signed off by art-ux-director per D26).",
       "units": "4 units",
       "owner": "art-ux-director + lead-engineer"
     },
     {
-      "title": "V3-M2 3-Slot Save Select & Expanded V3 DSP Audio *(unlocked after INBOX-006)*: Title 3-slot Save UI, reactive Exploration/Combat/Boss audio stems, & 10 new melee/telegraph/crate/heal DSP cues.",
+      "title": "V3-M2.2 \u2014 Workbench Upgrades, Loom-Altar Relics, Quest Journal & Bestiary/Codex: wire Heart-Stone Shrine rest/refill/save, gear upgrades, equippable Relics, live Quest whisper + Journal, Bestiary/Codex entries, and verify via Blind Real-Input Chrome QA.",
+      "units": "4 units",
+      "owner": "lead-engineer + qa-playtest-lead"
+    },
+    {
+      "title": "V3-M2.3 \u2014 3-Slot Save Select (blightmind_v3_slot_1..3), Reactive Audio Stems & V3-M2 Studio Exit Gate: Title 3-slot Save UI, reactive Exploration/Combat audio crossfades + new DSP cues, full desktop + mobile touch verification, and V3-M2 internal sign-off to unlock V3-M3.",
       "units": "3 units",
-      "owner": "lead-engineer"
+      "owner": "lead-engineer + qa-playtest-lead"
     }
   ],
   "visuals": [
