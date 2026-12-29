@@ -1,5 +1,8 @@
 import { GameConfig } from '../config/GameConfig';
+import { computeDerivedPlayerStats, sanitizeUpgrades, V3UpgradeState } from '../config/V3Data';
 import { HOLLOW_COURTYARD_ZONE } from '../world/zones/hollow_courtyard';
+import { AWAKENING_APPROACH_ZONE } from '../world/zones/awakening_approach';
+import { getZoneById } from '../world/ZoneRegistry';
 import { tileToWorldCenter } from '../world/CollisionUtil';
 
 export type SaveSlotIndex = 0 | 1 | 2;
@@ -18,6 +21,10 @@ export interface SaveSlotDataV3 {
     spoolCharges: number;
     threads: number;
     relics: string[];
+    equippedRelics: string[];
+    upgrades: V3UpgradeState;
+    discoveredEnemies: string[];
+    unlockedCodex: string[];
     flags: Record<string, boolean>;
     openedChests: string[];
     pulledLevers: string[];
@@ -49,27 +56,38 @@ function getStorage(): Storage | null {
     }
 }
 
-export function createDefaultV3Save(slotIndex: SaveSlotIndex = 0, nowMs: number = Date.now()): SaveSlotDataV3 {
-    const spawnPos = tileToWorldCenter(
-        HOLLOW_COURTYARD_ZONE.spawnTile.col,
-        HOLLOW_COURTYARD_ZONE.spawnTile.row,
-        HOLLOW_COURTYARD_ZONE.tileSize
-    );
+export function createDefaultV3Save(
+    slotIndex: SaveSlotIndex = 0,
+    nowMs: number = Date.now(),
+    startZoneId: string = HOLLOW_COURTYARD_ZONE.id
+): SaveSlotDataV3 {
+    const zone = getZoneById(startZoneId);
+    const spawnPos = tileToWorldCenter(zone.spawnTile.col, zone.spawnTile.row, zone.tileSize);
+    const initialFlags: Record<string, boolean> = {};
+    if (zone.id === AWAKENING_APPROACH_ZONE.id) {
+        initialFlags.sparky_awakened = false;
+        initialFlags.haven_heartstone_attuned = false;
+    }
+
     return {
         schemaVersion: GameConfig.v3.save.schemaVersion,
         slotIndex,
         updatedAt: nowMs,
         playTimeMs: 0,
-        zoneId: HOLLOW_COURTYARD_ZONE.id,
+        zoneId: zone.id,
         spawnX: spawnPos.x,
         spawnY: spawnPos.y,
         hp: GameConfig.v3.player.maxHealth,
         maxHp: GameConfig.v3.player.maxHealth,
-        threadEnergy: 25,
+        threadEnergy: 40,
         spoolCharges: GameConfig.v3.healSpool.maxCharges,
         threads: 0,
         relics: [],
-        flags: {},
+        equippedRelics: [],
+        upgrades: { bowLevel: 0, spoolLevel: 0, cloakLevel: 0 },
+        discoveredEnemies: [],
+        unlockedCodex: ['unravelling'],
+        flags: initialFlags,
         openedChests: [],
         pulledLevers: [],
         defeatedEncounters: []
@@ -85,9 +103,31 @@ export function migrateV3Save(raw: unknown, fallbackSlot: SaveSlotIndex = 0): Sa
     if (!raw || typeof raw !== 'object') return defaults;
 
     const src = raw as Record<string, unknown>;
+    const upgrades = sanitizeUpgrades(
+        src.upgrades && typeof src.upgrades === 'object' ? (src.upgrades as Partial<V3UpgradeState>) : undefined
+    );
+
+    const strArray = (val: unknown): string[] => {
+        if (!Array.isArray(val)) return [];
+        return Array.from(new Set(val.filter((item): item is string => typeof item === 'string')));
+    };
+
+    const relics = strArray(src.relics);
+    const maxEquipped = GameConfig.v3.relics.maxEquipped;
+    let equippedRelics: string[];
+    if (Array.isArray(src.equippedRelics)) {
+        equippedRelics = strArray(src.equippedRelics)
+            .filter((r) => relics.includes(r))
+            .slice(0, maxEquipped);
+    } else {
+        // Legacy M1 save without equippedRelics: automatically equip up to 2 owned relics
+        equippedRelics = relics.slice(0, maxEquipped);
+    }
+
+    const derived = computeDerivedPlayerStats(upgrades, equippedRelics);
     const maxHp = typeof src.maxHp === 'number' && Number.isFinite(src.maxHp) && src.maxHp >= 30
-        ? Math.round(src.maxHp)
-        : defaults.maxHp;
+        ? Math.max(derived.maxHp, Math.round(src.maxHp))
+        : derived.maxHp;
     const hp = typeof src.hp === 'number' && Number.isFinite(src.hp)
         ? Math.max(1, Math.min(maxHp, Math.round(src.hp)))
         : maxHp;
@@ -95,16 +135,11 @@ export function migrateV3Save(raw: unknown, fallbackSlot: SaveSlotIndex = 0): Sa
         ? Math.max(0, Math.min(GameConfig.v3.player.maxThreadEnergy, Math.round(src.threadEnergy)))
         : defaults.threadEnergy;
     const spoolCharges = typeof src.spoolCharges === 'number' && Number.isFinite(src.spoolCharges)
-        ? Math.max(0, Math.min(GameConfig.v3.healSpool.maxCharges, Math.round(src.spoolCharges)))
-        : defaults.spoolCharges;
+        ? Math.max(0, Math.min(derived.maxSpoolCharges, Math.round(src.spoolCharges)))
+        : derived.maxSpoolCharges;
     const threads = typeof src.threads === 'number' && Number.isFinite(src.threads)
         ? Math.max(0, Math.floor(src.threads))
         : 0;
-
-    const strArray = (val: unknown): string[] => {
-        if (!Array.isArray(val)) return [];
-        return Array.from(new Set(val.filter((item): item is string => typeof item === 'string')));
-    };
 
     const flags: Record<string, boolean> = {};
     if (src.flags && typeof src.flags === 'object' && !Array.isArray(src.flags)) {
@@ -112,6 +147,11 @@ export function migrateV3Save(raw: unknown, fallbackSlot: SaveSlotIndex = 0): Sa
             if (typeof v === 'boolean') flags[k] = v;
         }
     }
+
+    const discoveredEnemies = strArray(src.discoveredEnemies);
+    const unlockedCodex = Array.isArray(src.unlockedCodex)
+        ? Array.from(new Set(['unravelling', ...strArray(src.unlockedCodex)]))
+        : ['unravelling'];
 
     return {
         schemaVersion: GameConfig.v3.save.schemaVersion,
@@ -126,7 +166,11 @@ export function migrateV3Save(raw: unknown, fallbackSlot: SaveSlotIndex = 0): Sa
         threadEnergy,
         spoolCharges,
         threads,
-        relics: strArray(src.relics),
+        relics,
+        equippedRelics,
+        upgrades,
+        discoveredEnemies,
+        unlockedCodex,
         flags,
         openedChests: strArray(src.openedChests),
         pulledLevers: strArray(src.pulledLevers),
@@ -221,8 +265,11 @@ export class SaveManagerV3 {
         }
     }
 
-    public static resetSlotForNewVoyage(slot: SaveSlotIndex = 0): SaveSlotDataV3 {
-        const fresh = createDefaultV3Save(clampSlot(slot));
+    public static resetSlotForNewVoyage(
+        slot: SaveSlotIndex = 0,
+        startZoneId: string = AWAKENING_APPROACH_ZONE.id
+    ): SaveSlotDataV3 {
+        const fresh = createDefaultV3Save(clampSlot(slot), Date.now(), startZoneId);
         this.saveSlot(clampSlot(slot), fresh);
         return fresh;
     }

@@ -3,6 +3,8 @@ import { GameConfig } from '../config/GameConfig';
 import { Events } from '../config/Events';
 import { UI_ICON_FRAMES } from '../config/AssetManifest';
 import { DialogueOverlay, DialoguePayload } from '../ui/DialogueOverlay';
+import { MetaModalOverlay, MetaModalStateSnapshot } from '../ui/MetaModalOverlay';
+import { getRelicById, V3StationMode, V3UpgradeState } from '../config/V3Data';
 import { V3_HUD_CLICK_REGISTRY_KEY, V3TouchOverlaySnapshot } from '../core/V3InputController';
 import { isCompactPortraitViewport, isTouchCapabilityDetected } from '../core/TouchInput';
 import { ArrowType } from '../combat/PlayerStateMachine';
@@ -22,6 +24,11 @@ export interface V3HudSyncPayload {
     sparkyCooldown01: number;
     threads: number;
     relics: string[];
+    equippedRelics: string[];
+    upgrades: V3UpgradeState;
+    flags: Record<string, boolean>;
+    discoveredEnemies: string[];
+    unlockedCodex: string[];
     objective: string;
     nearInteractable: boolean;
 }
@@ -70,14 +77,18 @@ export class V3HudScene extends Phaser.Scene {
     private toastText!: Phaser.GameObjects.Text;
     private toastTimer?: Phaser.Time.TimerEvent;
 
-    // Dialogue & Pause modal
+    // Dialogue, Meta Station & Pause modals
     private dialogue!: DialogueOverlay;
+    private metaModal!: MetaModalOverlay;
     private pauseContainer!: Phaser.GameObjects.Container;
     private shakeToggleText!: Phaser.GameObjects.Text;
     private isPaused = false;
     private isDialogueOpen = false;
+    private isStationOpen = false;
     private isTouchActive = false;
     private isCompactMobileHud = false;
+    private keyJournalHandler?: () => void;
+    private keyBestiaryHandler?: () => void;
 
     // Mobile Touch Overlay (only visible when touch is active)
     private touchGraphics!: Phaser.GameObjects.Graphics;
@@ -96,6 +107,11 @@ export class V3HudScene extends Phaser.Scene {
         sparkyCooldown01: 0,
         threads: 0,
         relics: [],
+        equippedRelics: [],
+        upgrades: { bowLevel: 0, spoolLevel: 0, cloakLevel: 0 },
+        flags: {},
+        discoveredEnemies: [],
+        unlockedCodex: ['unravelling'],
         objective: 'Explore the Hollow Courtyard → Open the Cloister Gate',
         nearInteractable: false
     };
@@ -192,7 +208,14 @@ export class V3HudScene extends Phaser.Scene {
             color: '#c9bfb0',
             stroke: '#0b0a10',
             strokeThickness: 3
-        }).setOrigin(1, 0.5).setDepth(102);
+        }).setOrigin(1, 0.5).setDepth(102).setInteractive({ useHandCursor: true });
+        this.objectiveText.on('pointerdown', () => this.markHudClick());
+        this.objectiveText.on('pointerup', () => {
+            this.markHudClick();
+            if (!this.isDialogueOpen && !this.isPaused && !this.isStationOpen) {
+                this.game.events.emit(Events.V3_OPEN_STATION, 'journal' as V3StationMode);
+            }
+        });
 
         // ─── 3. Bottom-Left Ultra-Minimal Desktop Dock (Clickable Arrow Pills!) ───
         this.dockGraphics = this.add.graphics().setDepth(100);
@@ -315,9 +338,27 @@ export class V3HudScene extends Phaser.Scene {
             padding: { x: 12, y: 5 }
         }).setOrigin(0.5).setDepth(230).setAlpha(0);
 
-        // ─── 5. Dialogue & Pause Modals ───
+        // ─── 5. Dialogue, Station & Pause Modals ───
         this.dialogue = new DialogueOverlay(this);
+        this.metaModal = new MetaModalOverlay(this);
         this.buildPauseModal(w, h);
+
+        // Quick keyboard shortcuts for Quest Journal [J] and Bestiary/Codex [B]
+        const kb = this.input?.keyboard;
+        if (kb && typeof kb.on === 'function') {
+            this.keyJournalHandler = () => {
+                if (!this.isDialogueOpen && !this.isPaused && !this.isStationOpen) {
+                    this.game.events.emit(Events.V3_OPEN_STATION, 'journal' as V3StationMode);
+                }
+            };
+            this.keyBestiaryHandler = () => {
+                if (!this.isDialogueOpen && !this.isPaused && !this.isStationOpen) {
+                    this.game.events.emit(Events.V3_OPEN_STATION, 'bestiary' as V3StationMode);
+                }
+            };
+            kb.on('keydown-J', this.keyJournalHandler);
+            kb.on('keydown-B', this.keyBestiaryHandler);
+        }
 
         // ─── 6. Touch Overlay Layer ───
         this.touchGraphics = this.add.graphics().setDepth(180);
@@ -325,6 +366,7 @@ export class V3HudScene extends Phaser.Scene {
         // ─── 7. Event Listeners ───
         this.bindGameEvent(Events.V3_HUD_SYNC, (payload: V3HudSyncPayload) => {
             this.lastState = payload;
+            this.metaModal?.syncState(this.toMetaSnapshot(payload));
             this.redrawHud();
         });
         this.bindGameEvent(Events.V3_ZONE_BANNER, (data: { title: string; subtitle?: string }) => {
@@ -342,6 +384,22 @@ export class V3HudScene extends Phaser.Scene {
         });
         this.bindGameEvent(Events.V3_DIALOGUE_CLOSE, () => {
             this.isDialogueOpen = false;
+            this.redrawHud();
+        });
+        this.bindGameEvent(Events.V3_OPEN_STATION, (mode: V3StationMode = 'workbench') => {
+            this.isStationOpen = true;
+            this.isPaused = false;
+            this.pauseContainer.setVisible(false);
+            this.touchGraphics.clear();
+            for (const lbl of this.touchButtonLabels.values()) lbl.setVisible(false);
+            this.metaModal.open(mode, this.toMetaSnapshot(this.lastState));
+            this.redrawHud();
+        });
+        this.bindGameEvent(Events.V3_OPEN_CODEX, () => {
+            this.game.events.emit(Events.V3_OPEN_STATION, 'bestiary' as V3StationMode);
+        });
+        this.bindGameEvent(Events.V3_CLOSE_STATION, () => {
+            this.isStationOpen = false;
             this.redrawHud();
         });
         this.bindGameEvent(Events.V3_PAUSE_TOGGLED, (paused?: boolean) => {
@@ -454,9 +512,11 @@ export class V3HudScene extends Phaser.Scene {
             this.barGraphics.strokePath();
         }
 
-        // 5. Relic Badge
-        if (s.relics.includes('thread_siphon')) {
-            this.relicBadgeText.setText('RELIC: THREAD SIPHON (+6 HP & +10E Full-Draw)').setVisible(true);
+        // 5. Equipped Relic Badges
+        const equippedTags = (s.equippedRelics ?? [])
+            .map((id) => getRelicById(id)?.shortTag ?? id.toUpperCase());
+        if (equippedTags.length > 0) {
+            this.relicBadgeText.setText(`RELICS: ${equippedTags.join(' · ')}`).setVisible(true);
         } else {
             this.relicBadgeText.setVisible(false);
         }
@@ -467,7 +527,8 @@ export class V3HudScene extends Phaser.Scene {
 
         // 7. Mobile Bottom-Center Clickable Arrow Pills
         this.mobileArrowGraphics.clear();
-        const showMobileArrows = this.isTouchActive && !this.isDialogueOpen;
+        const modalBlocking = this.isDialogueOpen || this.isStationOpen;
+        const showMobileArrows = this.isTouchActive && !modalBlocking;
         const mobPillW = this.isCompactMobileHud ? 124 : 96;
         const mobPillH = this.isCompactMobileHud ? 44 : 34;
         const mobGap = 10;
@@ -492,9 +553,9 @@ export class V3HudScene extends Phaser.Scene {
             }
         }
 
-        // 8. Bottom-Left Desktop Action Dock (hidden during Dialogue OR Touch Mode)
+        // 8. Bottom-Left Desktop Action Dock (hidden during Dialogue, Station Modal, OR Touch Mode)
         this.dockGraphics.clear();
-        const showDesktopDock = !this.isDialogueOpen && !this.isTouchActive;
+        const showDesktopDock = !modalBlocking && !this.isTouchActive;
         for (const t of this.dockTexts) t.setVisible(showDesktopDock);
         for (const z of this.dockHitZones) z.setVisible(showDesktopDock);
         if (!showDesktopDock) return;
@@ -582,8 +643,8 @@ export class V3HudScene extends Phaser.Scene {
     private buildPauseModal(w: number, h: number): void {
         const cx = Math.round(w * 0.5);
         const cy = Math.round(h * 0.5);
-        const boxW = 360;
-        const boxH = 290;
+        const boxW = 370;
+        const boxH = 382;
 
         const scrim = this.add.rectangle(cx, cy, w, h, 0x050408, 0.72);
         const panel = this.add.graphics();
@@ -592,7 +653,7 @@ export class V3HudScene extends Phaser.Scene {
         panel.lineStyle(2, GameConfig.ui.brassLight, 1);
         panel.strokeRoundedRect(cx - boxW / 2, cy - boxH / 2, boxW, boxH, 8);
 
-        const title = this.add.text(cx, cy - 110, 'VOYAGE PAUSED', {
+        const title = this.add.text(cx, cy - 154, 'VOYAGE PAUSED', {
             fontFamily: GameConfig.ui.fontFamily,
             fontSize: '22px',
             color: '#f2d9a2'
@@ -606,25 +667,35 @@ export class V3HudScene extends Phaser.Scene {
                 backgroundColor: '#231d33',
                 padding: { x: 18, y: 7 }
             }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+            btn.on('pointerdown', () => this.markHudClick());
             btn.on('pointerover', () => btn.setColor('#9ef0e6'));
             btn.on('pointerout', () => btn.setColor('#e2d7c5'));
             btn.on('pointerup', () => {
+                this.markHudClick();
                 AudioSystem.playFromScene(this, 'sfx_ui_select');
                 onClick();
             });
             return btn;
         };
 
-        const resumeBtn = makeBtn(cy - 54, 'RESUME', () => {
+        const resumeBtn = makeBtn(cy - 102, 'RESUME', () => {
             this.game.events.emit(Events.V3_PAUSE_TOGGLED, false);
         });
-        const shrineBtn = makeBtn(cy - 8, 'REST AT HEART-STONE', () => {
+        const journalBtn = makeBtn(cy - 56, 'QUEST JOURNAL [J]', () => {
+            this.game.events.emit(Events.V3_PAUSE_TOGGLED, false);
+            this.game.events.emit(Events.V3_OPEN_STATION, 'journal' as V3StationMode);
+        });
+        const bestiaryBtn = makeBtn(cy - 10, 'BESTIARY & CODEX [B]', () => {
+            this.game.events.emit(Events.V3_PAUSE_TOGGLED, false);
+            this.game.events.emit(Events.V3_OPEN_STATION, 'bestiary' as V3StationMode);
+        });
+        const shrineBtn = makeBtn(cy + 36, 'REST AT HEART-STONE', () => {
             this.game.events.emit(Events.V3_REST_AT_SHRINE_REQUEST);
             this.game.events.emit(Events.V3_PAUSE_TOGGLED, false);
         });
 
         const settings = loadGameSettings(this.registry);
-        this.shakeToggleText = makeBtn(cy + 38, `SCREEN SHAKE: ${settings.screenShake ? 'ON' : 'OFF'}`, () => {
+        this.shakeToggleText = makeBtn(cy + 82, `SCREEN SHAKE: ${settings.screenShake ? 'ON' : 'OFF'}`, () => {
             const cur = loadGameSettings(this.registry);
             const next = { ...cur, screenShake: !cur.screenShake };
             saveGameSettings(next, this.registry);
@@ -632,7 +703,7 @@ export class V3HudScene extends Phaser.Scene {
             this.shakeToggleText.setText(`SCREEN SHAKE: ${next.screenShake ? 'ON' : 'OFF'}`);
         });
 
-        const titleBtn = makeBtn(cy + 88, 'SAVE & RETURN TO TITLE', () => {
+        const titleBtn = makeBtn(cy + 132, 'SAVE & RETURN TO TITLE', () => {
             this.game.events.emit(Events.V3_RETURN_TITLE);
         });
 
@@ -641,6 +712,8 @@ export class V3HudScene extends Phaser.Scene {
             panel,
             title,
             resumeBtn,
+            journalBtn,
+            bestiaryBtn,
             shrineBtn,
             this.shakeToggleText,
             titleBtn
@@ -650,7 +723,7 @@ export class V3HudScene extends Phaser.Scene {
 
     private redrawTouchOverlay(snapshot: V3TouchOverlaySnapshot): void {
         this.touchGraphics.clear();
-        if (!snapshot.enabled || this.isDialogueOpen) {
+        if (!snapshot.enabled || this.isDialogueOpen || this.isStationOpen) {
             for (const lbl of this.touchButtonLabels.values()) lbl.setVisible(false);
             return;
         }
@@ -705,12 +778,30 @@ export class V3HudScene extends Phaser.Scene {
         }
     }
 
+    private toMetaSnapshot(s: V3HudSyncPayload): MetaModalStateSnapshot {
+        return {
+            threads: s.threads,
+            upgrades: s.upgrades ?? { bowLevel: 0, spoolLevel: 0, cloakLevel: 0 },
+            relics: s.relics ?? [],
+            equippedRelics: s.equippedRelics ?? [],
+            flags: s.flags ?? {},
+            discoveredEnemies: s.discoveredEnemies ?? [],
+            unlockedCodex: s.unlockedCodex ?? ['unravelling']
+        };
+    }
+
     private cleanup(): void {
+        const kb = this.input?.keyboard;
+        if (kb && typeof kb.off === 'function') {
+            if (this.keyJournalHandler) kb.off('keydown-J', this.keyJournalHandler);
+            if (this.keyBestiaryHandler) kb.off('keydown-B', this.keyBestiaryHandler);
+        }
         for (const { event, fn } of this.eventBindings) {
             this.game?.events?.off?.(event, fn);
         }
         this.eventBindings = [];
         this.dialogue?.destroy();
+        this.metaModal?.destroy();
         this.bannerTimer?.remove(false);
         this.toastTimer?.remove(false);
     }

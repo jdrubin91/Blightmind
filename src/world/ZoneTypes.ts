@@ -5,7 +5,13 @@ export type V3InteractableKind =
     | 'lore_terminal'
     | 'relic_chest'
     | 'shortcut_lever'
-    | 'zone_archway';
+    | 'zone_archway'
+    | 'npc_archivist'
+    | 'npc_loom_keeper'
+    | 'workbench'
+    | 'loom_altar'
+    | 'zone_portal'
+    | 'sparky_cradle';
 
 export interface ZoneGateDefinition {
     id: string;
@@ -35,13 +41,15 @@ export interface ZoneCarCoverDefinition {
 
 export interface ZoneDestructibleDefinition {
     id: string;
-    kind: 'crate' | 'canister';
+    kind: 'crate' | 'canister' | 'barricade';
     col: number;
     row: number;
     intactFrame: number;
     brokenFrame: number;
     threadsDrop: number;
     dropsHealthMote?: boolean;
+    blocksPassage?: boolean;
+    setsFlagOnBreak?: string;
 }
 
 export interface ZoneInteractableDefinition {
@@ -57,6 +65,12 @@ export interface ZoneInteractableDefinition {
     threadsReward?: number;
     dialogueSpeaker?: string;
     dialoguePages?: string[];
+    portraitFrame?: number;
+    targetZoneId?: string;
+    targetCol?: number;
+    targetRow?: number;
+    requiresFlag?: string;
+    lockedToast?: string;
 }
 
 export interface ZoneEnemySpawnDefinition {
@@ -85,6 +99,9 @@ export interface ZoneDefinition {
     heightTiles: number;
     tileSize: number;
     spawnTile: { col: number; row: number };
+    safeZone?: boolean;
+    musicSlot?: 'overworld' | 'dungeon';
+    sparkyStartsDormant?: boolean;
     /** Row-major [row][col] tile indices into v3_tiles_avenue (-1 = empty) */
     ground: number[][];
     decals: number[][];
@@ -156,4 +173,16 @@ export const V3_PROP_FRAME = Object.freeze({
     GRASS_TUFT_2: 13,
     VINE_HANG_1: 14,
     BENCH_RUIN: 15
+});
+
+export const V3_HUB_STATION_FRAME = Object.freeze({
+    WORKBENCH: 0,
+    LOOM_ALTAR: 1,
+    PORTAL_PLINTH: 2,
+    BARRICADE: 3
+});
+
+export const V3_PORTRAIT_FRAME = Object.freeze({
+    ARCHIVIST: 0,
+    LOOM_KEEPER: 1
 });

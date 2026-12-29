@@ -57,6 +57,7 @@ export class PlayerV3 extends Phaser.Physics.Arcade.Sprite {
 
     // Autonomous Sparky companion
     public readonly sparkySprite: Phaser.GameObjects.Sprite;
+    private sparkyAwakened = true;
     private sparkyOrbitAngle = -Math.PI * 0.75;
     private sparkyOverride: SparkyOverrideTarget | null = null;
     private sparkyBobTime = 0;
@@ -106,6 +107,18 @@ export class PlayerV3 extends Phaser.Physics.Arcade.Sprite {
         }
 
         this.syncVisualDepths(false);
+    }
+
+    public setSparkyAwakened(awakened: boolean, snapX?: number, snapY?: number): void {
+        this.sparkyAwakened = awakened;
+        this.sparkySprite.setVisible(awakened);
+        if (awakened && typeof snapX === 'number' && typeof snapY === 'number') {
+            this.sparkySprite.setPosition(snapX, snapY);
+        }
+    }
+
+    public isSparkyAwakened(): boolean {
+        return this.sparkyAwakened;
     }
 
     public setSparkyOverrideTarget(target: SparkyOverrideTarget | null): void {
@@ -672,6 +685,11 @@ export class PlayerV3 extends Phaser.Physics.Arcade.Sprite {
     }
 
     private updateSparky(deltaMs: number, triggeredPulse: boolean): void {
+        if (!this.sparkyAwakened) {
+            this.sparkySprite.setVisible(false);
+            return;
+        }
+        this.sparkySprite.setVisible(true);
         this.sparkyBobTime += deltaMs / 1000;
         const dt = Math.min(0.05, deltaMs / 1000);
         const hoverBob = Math.sin(this.sparkyBobTime * 4.4) * 3.2;

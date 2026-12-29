@@ -11,12 +11,12 @@ status: active             # active | paused (D25 + D26 full autonomous studio e
 weekly_budget_pct: 40      # 0..100 (% of weekly Antigravity usage allocated to Blightmind autopilot)
 schedule_cadence: weekdays # Mon-Fri 9:30 PM MST in dedicated daily-briefing conversation
 target_branch: main        # Full repo autonomy (D25): verified commits & pushes directly on main
-current_iso_week: 2026-W52
-weekly_cap_units: 75       # 40% standing knob + 35% CEO Saturday bonus (2026-12-26); resets to 40 on Monday 2026-W53
-spent_units: 75            # Reset automatically to 0 when ISO week rolls over to 2026-W53
+current_iso_week: 2026-W53
+weekly_cap_units: 40       # 40% standing knob (reset cleanly on Monday 2026-W53 rollover)
+spent_units: 8             # 8/40 weekly units spent on Monday 2026-12-28 (32u banked for Tue-Fri)
 ```
 
-> **Next Planned Checkpoint (`2026-W53` Monday Rollover — `40` Fresh Budget Units)**: **`V3-M2.1` — Hollow Haven Sanctuary Hub, Playable 2-Min Cold Open & `V3-ART-08` NPC/HUD Art Pack** (`art-ux-director` + `lead-engineer`, `4 units`). Under **`D26`**, `art-ux-director` owns internal quality sign-off on all art/animations/audio (mandatory `read_file` visual self-critique + `qa_sheet.py` + `qa-playtest-lead` live confirmation) and `game-director` + `qa-playtest-lead` advance `V3-M2 → V3-M6` continuously without CEO stalls.
+> **Next Planned Checkpoint (`2026-W53` Tuesday Slice)**: **`V3-M2.3` — 3-Slot Save Select (`blightmind_v3_slot_1..3`), Reactive Exploration/Combat WebAudio Stems & `V3-M2` Studio Exit Gate** (`lead-engineer` + `qa-playtest-lead`, `4 units`), unlocking **`V3-M3` (Overgrown Avenue + Subway Sump Dungeon + Boss #1)** immediately upon internal `D26` sign-off. Under **`D26`**, `art-ux-director` owns internal quality sign-off on all art/animations/audio and `game-director` + `qa-playtest-lead` advance `V3-M2 → V3-M6` continuously without CEO stalls.
 
 ---
 
@@ -39,7 +39,13 @@ To ensure autonomous runs **never cut off mid-task** or leave half-written code:
 
 ---
 
-## Current Week Ledger (`2026-W52`)
+## Current Week Ledger (`2026-W53`)
+
+| Date | Branch | Checkpoint Summary | Agents | Est / Actual Units | Verification (`npm run check`) | Commit SHA | Stop Reason |
+| :--- | :--- | :--- | :--- | :---: | :--- | :---: | :--- |
+| 2026-12-28 | `main` | **ISO Rollover (`2026-W53` @ `40%` = `40u`) — `V3-M2.1 + V3-M2.2` (`V3-ART-08` NPCs/Portraits/Stations/Extruded Tiles + 2-Min Playable Cold Open + Hollow Haven Sanctuary Hub + Workbench + Loom-Altar Relics + Journal/Bestiary + Live Chrome `PASS` `5/5/5/5/5/5`)**: built & signed off **`V3-ART-08`** (`archivist_npc`, `loom_keeper_npc`, `hub_portraits` `48×48`, `hub_stations`, `world_tileset_avenue_extruded` `1px` extruded tileset `14/14` `qa_sheet.py` `0` errors `[APPROVED — Art Director D26]`), shipped `awakening_approach` (2-min Cold Open w/ Vine Barricade, Auto-Sparky Cradle & Causeway combat) -> `hollow_haven` Sanctuary Hub <-> `hollow_courtyard`, wired `4` Relics (`static_dash`, `thread_siphon`, `split_shaft`, `sparky_overclock`), `3` Workbench upgrades, `4`-tab `MetaModalOverlay` (`Workbench`, `Loom-Altar`, `Journal`, `Bestiary/Codex`), backwards-compatible `SaveManagerV3` hydration, & fixed live-caught `P1` header overlap + `(Sealed)` prompt, passing Blind Real-Input Chrome QA **`5/5/5/5/5/5`** (`0` errors, `0` tile seams) | `art-ux-director` (`2u`) + `lead-engineer` (`5u`) + `qa-playtest-lead` (`1u`) | 8 / 8 | PASS (`52` files, `371` tests) + `npm run build` + `qa_sheet.py` (`14/14`) + Chrome `PASS` | `<pending>` | Monday soft slice reached (`8/8` units; `32` remaining for Tue–Fri) |
+
+## Previous Week Ledger (`2026-W52` — Archived Above Rollover)
 
 | Date | Branch | Checkpoint Summary | Agents | Est / Actual Units | Verification (`npm run check`) | Commit SHA | Stop Reason |
 | :--- | :--- | :--- | :--- | :---: | :--- | :---: | :--- |

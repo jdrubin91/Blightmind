@@ -391,6 +391,16 @@ function buildHollowCourtyard(): ZoneDefinition {
                     'The White-Root blooms pulse along the stone lintel. With the Cloister Shortcut unsealed, the way north toward the Overgrown Avenue stands open.',
                     'HOLLOW COURTYARD CLEARED — You have mastered the V3.0 Weaver combat loop. Rest at the Heart-Stone anytime to reset encounters and test new routes.'
                 ]
+            },
+            {
+                id: 'courtyard_to_haven_portal',
+                kind: 'zone_portal',
+                col: 7,
+                row: 26,
+                promptLabel: 'Return to Hollow Haven',
+                targetZoneId: 'hollow_haven',
+                targetCol: 15,
+                targetRow: 5
             }
         ],
         enemies: [

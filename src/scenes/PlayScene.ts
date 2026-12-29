@@ -3,17 +3,27 @@ import { GameConfig } from '../config/GameConfig';
 import { Events } from '../config/Events';
 import { loadSfxManifest } from '../config/AssetManifest';
 import { ensureV3FallbackTextures, registerV3Animations, V3_ASSET_KEYS } from '../config/V3Assets';
+import {
+    canPurchaseUpgrade,
+    computeActiveObjective,
+    computeDerivedPlayerStats,
+    getNextUpgradeCost,
+    getRelicById,
+    V3DerivedPlayerStats,
+    V3StationMode,
+    V3UpgradeTrack
+} from '../config/V3Data';
 import { SlingshotDragState, V3InputController } from '../core/V3InputController';
 import { ArrowType, EmittedBowShot, PlayerStepOutput } from '../combat/PlayerStateMachine';
 import { PlayerV3 } from '../entities/PlayerV3';
 import { EnemyV3 } from '../ai/EnemyV3';
 import { EncounterDirector } from '../ai/EncounterDirector';
 import { NeighborPos } from '../ai/Steering';
-import { HOLLOW_COURTYARD_ZONE } from '../world/zones/hollow_courtyard';
+import { getZoneById } from '../world/ZoneRegistry';
 import { LoadedInteractable, LoadedZone, ZoneLoader } from '../world/ZoneLoader';
 import { isSolidAtWorld, tileToWorldCenter } from '../world/CollisionUtil';
 import { CameraRig } from '../world/CameraRig';
-import { V3_PROP_FRAME } from '../world/ZoneTypes';
+import { V3_PROP_FRAME, ZoneDefinition } from '../world/ZoneTypes';
 import { createDefaultV3Save, SaveManagerV3, SaveSlotDataV3, SaveSlotIndex } from '../state/SaveManagerV3';
 import { AudioSystem } from '../systems/AudioSystem';
 import { sampleWind } from '../utils/WindField';
@@ -72,6 +82,8 @@ interface ActivePickup {
 export class PlayScene extends Phaser.Scene {
     private slotIndex: SaveSlotIndex = 0;
     private saveData!: SaveSlotDataV3;
+    private currentZone!: ZoneDefinition;
+    private derivedStats!: V3DerivedPlayerStats;
 
     private loadedZone!: LoadedZone;
     private player!: PlayerV3;
@@ -105,6 +117,10 @@ export class PlayScene extends Phaser.Scene {
 
     private isPaused = false;
     private isDialogueOpen = false;
+    private isStationOpen = false;
+    private isTransitioningZone = false;
+    private wasPlayerRolling = false;
+    private staticDashCooldownUntilMs = 0;
     private dialogueCloseGuardUntilMs = 0;
     private pauseToggleGuardUntilMs = 0;
     private respawnScheduled = false;
@@ -117,18 +133,42 @@ export class PlayScene extends Phaser.Scene {
         super('PlayScene');
     }
 
-    public init(data?: { slotIndex?: SaveSlotIndex; isNewVoyage?: boolean }): void {
+    public init(data?: {
+        slotIndex?: SaveSlotIndex;
+        isNewVoyage?: boolean;
+        targetZoneId?: string;
+        targetCol?: number;
+        targetRow?: number;
+    }): void {
         this.slotIndex = data?.slotIndex ?? SaveManagerV3.getActiveSlot();
         if (data?.isNewVoyage) {
             this.saveData = SaveManagerV3.resetSlotForNewVoyage(this.slotIndex);
         } else {
             this.saveData = SaveManagerV3.loadSlot(this.slotIndex) ?? createDefaultV3Save(this.slotIndex);
         }
+        if (data?.targetZoneId) {
+            const targetZone = getZoneById(data.targetZoneId);
+            this.saveData.zoneId = targetZone.id;
+            const spawnCol = data.targetCol ?? targetZone.spawnTile.col;
+            const spawnRow = data.targetRow ?? targetZone.spawnTile.row;
+            const pos = tileToWorldCenter(spawnCol, spawnRow, targetZone.tileSize);
+            this.saveData.spawnX = pos.x;
+            this.saveData.spawnY = pos.y;
+            if (targetZone.id === 'hollow_haven') {
+                this.saveData.flags.reached_hollow_haven = true;
+            }
+        }
+        this.currentZone = getZoneById(this.saveData.zoneId);
+        this.derivedStats = computeDerivedPlayerStats(this.saveData.upgrades, this.saveData.equippedRelics);
     }
 
     public create(): void {
         this.isPaused = false;
         this.isDialogueOpen = false;
+        this.isStationOpen = false;
+        this.isTransitioningZone = false;
+        this.wasPlayerRolling = false;
+        this.staticDashCooldownUntilMs = 0;
         this.dialogueCloseGuardUntilMs = 0;
         this.pauseToggleGuardUntilMs = 0;
         this.respawnScheduled = false;
@@ -151,31 +191,35 @@ export class PlayScene extends Phaser.Scene {
         registerV3Animations(this);
 
         const audio = AudioSystem.getInstance(this);
-        audio.setMusicSlot('overworld');
+        audio.setMusicSlot(this.currentZone.musicSlot ?? 'overworld');
         audio.setDeepPulseProximity(0);
 
         this.cameras.main.setBackgroundColor('#0b0a10');
+        this.cameras.main.fadeIn?.(220, 11, 10, 16);
 
-        // 1. Load handcrafted Hollow Courtyard zone
+        // 1. Load active V3 zone (Awakening Approach, Hollow Haven Sanctuary, or Hollow Courtyard)
         const openGateIds = new Set<string>();
         if (this.saveData.flags['cloister_gate_open']) {
             openGateIds.add('cloister_gate');
         }
 
-        this.loadedZone = ZoneLoader.load(this, HOLLOW_COURTYARD_ZONE, {
+        this.loadedZone = ZoneLoader.load(this, this.currentZone, {
             openGateIds,
             openedChestIds: new Set(this.saveData.openedChests),
-            pulledLeverIds: new Set(this.saveData.pulledLevers)
+            pulledLeverIds: new Set(this.saveData.pulledLevers),
+            flags: this.saveData.flags
         });
 
         this.physics.world.setBounds(0, 0, this.loadedZone.widthPx, this.loadedZone.heightPx);
 
-        // 2. Spawn Weaver & restore persisted vitals
+        // 2. Spawn Weaver, apply Workbench/Relic derived stats & restore persisted vitals
         this.player = new PlayerV3(this, this.saveData.spawnX, this.saveData.spawnY);
-        this.player.fsm.hp = this.saveData.hp;
-        this.player.fsm.maxHp = this.saveData.maxHp;
+        this.applyDerivedMetaStatsToPlayer();
+        this.player.fsm.hp = Math.min(this.player.fsm.maxHp, this.saveData.hp);
         this.player.fsm.threadEnergy = this.saveData.threadEnergy;
-        this.player.fsm.spoolCharges = this.saveData.spoolCharges;
+        this.player.fsm.spoolCharges = Math.min(this.player.fsm.maxSpoolCharges, this.saveData.spoolCharges);
+        const sparkyOnline = !this.currentZone.sparkyStartsDormant || Boolean(this.saveData.flags.sparky_awakened);
+        this.player.setSparkyAwakened(sparkyOnline);
 
         this.physics.add.collider(this.player, this.loadedZone.solidGroup);
 
@@ -189,7 +233,7 @@ export class PlayScene extends Phaser.Scene {
         );
         this.inputController = new V3InputController(this);
 
-        // 4. Spawn Courtyard Enemies
+        // 4. Spawn Zone Enemies (empty in Hollow Haven Sanctuary)
         this.spawnAllZoneEnemies();
 
         // 5. Diegetic [E]/Click Prompt, Hover Highlight Ring & Slingshot Aim Guide
@@ -205,6 +249,21 @@ export class PlayScene extends Phaser.Scene {
             this.isDialogueOpen = false;
             this.inputController?.flushActionLatches();
             this.dialogueCloseGuardUntilMs = (this.time?.now ?? 0) + 220;
+        });
+        this.bindGameEvent(Events.V3_OPEN_STATION, () => {
+            this.isStationOpen = true;
+            this.inputController?.flushActionLatches();
+        });
+        this.bindGameEvent(Events.V3_CLOSE_STATION, () => {
+            this.isStationOpen = false;
+            this.inputController?.flushActionLatches();
+            this.dialogueCloseGuardUntilMs = (this.time?.now ?? 0) + 220;
+        });
+        this.bindGameEvent(Events.V3_PURCHASE_UPGRADE, (track: V3UpgradeTrack) => {
+            this.handlePurchaseUpgrade(track);
+        });
+        this.bindGameEvent(Events.V3_TOGGLE_RELIC, (relicId: string) => {
+            this.handleToggleRelic(relicId);
         });
         this.bindGameEvent(Events.V3_PAUSE_TOGGLED, (paused?: boolean) => {
             const next = typeof paused === 'boolean' ? paused : !this.isPaused;
@@ -243,10 +302,11 @@ export class PlayScene extends Phaser.Scene {
         }
         this.time.delayedCall(250, () => {
             this.game.events.emit(Events.V3_ZONE_BANNER, {
-                title: HOLLOW_COURTYARD_ZONE.name,
-                subtitle: HOLLOW_COURTYARD_ZONE.subtitle
+                title: this.currentZone.name,
+                subtitle: this.currentZone.subtitle
             });
-            this.visitedRegions.add('HOLLOW HAVEN ALCOVE');
+            const startReg = this.loadedZone.getRegionAt(this.player.x, this.player.y);
+            if (startReg) this.visitedRegions.add(startReg);
         });
 
         this.exposeDebugHookIfEnabled();
@@ -281,7 +341,7 @@ export class PlayScene extends Phaser.Scene {
         const clampedDelta = Math.min(delta, 50);
         AudioSystem.getInstance(this).update(clampedDelta);
 
-        if (this.isDialogueOpen) {
+        if (this.isDialogueOpen || this.isStationOpen || this.isTransitioningZone) {
             this.inputController.flushActionLatches();
             this.aimGuideGraphics?.clear();
             this.hoverHighlightGraphics?.clear();
@@ -390,7 +450,15 @@ export class PlayScene extends Phaser.Scene {
         }
         if (stepOut.startedDash) {
             AudioSystem.playFromScene(this, 'sfx_dodge');
+            if (this.derivedStats?.hasStaticDash) {
+                this.triggerStaticDashBurst(time);
+            }
         }
+        if (this.wasPlayerRolling && stepOut.state !== 'dash' && this.derivedStats?.hasStaticDash) {
+            this.triggerStaticDashBurst(time);
+        }
+        this.wasPlayerRolling = stepOut.state === 'dash';
+
         if (stepOut.startedBowDraw) {
             AudioSystem.playFromScene(this, 'sfx_draw', { volume: 0.55 });
         }
@@ -401,6 +469,17 @@ export class PlayScene extends Phaser.Scene {
             AudioSystem.playFromScene(this, 'sfx_repair');
             this.spawnFloatingNumber(this.player.x, this.player.y - 24, `+${GameConfig.v3.healSpool.healAmount}`, '#9ef0e6');
             spawnBurstParticles(this, this.player.x, this.player.y - 8, 'particle_thread', 7, { tint: 0xc83748 });
+        }
+
+        // 2b. Cold-Open Auto-Awaken Sparky when walking within 56px of Dormant Cradle!
+        if (this.currentZone?.sparkyStartsDormant && !this.saveData.flags.sparky_awakened) {
+            for (const inter of this.loadedZone.interactables) {
+                if (inter.def.kind === 'sparky_cradle' && !inter.used) {
+                    if (Math.hypot(inter.x - this.player.x, inter.y - this.player.y) <= GameConfig.v3.interact.radiusPx) {
+                        this.awakenSparky(inter);
+                    }
+                }
+            }
         }
 
         // 3. Update Enemies with Steering & Attack Token Director
@@ -460,7 +539,7 @@ export class PlayScene extends Phaser.Scene {
             this.visitedRegions.add(currentRegion);
             this.game.events.emit(Events.V3_ZONE_BANNER, {
                 title: currentRegion,
-                subtitle: HOLLOW_COURTYARD_ZONE.name
+                subtitle: this.currentZone.name
             });
         }
 
@@ -517,6 +596,39 @@ export class PlayScene extends Phaser.Scene {
             lifeMs: GameConfig.v3.bow.projectileLifetimeMs,
             trailAccumMs: 0
         });
+
+        // Split-Shaft Loom Relic: full-draw release weaves 2 flanking micro-needle shafts (45% dmg, ±10° spread)!
+        if (shot.charged && this.derivedStats?.hasSplitShaft) {
+            const baseAngle = Math.atan2(shot.dirY, shot.dirX);
+            const spreadRad = Phaser.Math.DegToRad(GameConfig.v3.relics.splitShaftSpreadDeg);
+            const subDamage = Math.max(4, Math.round(shot.damage * GameConfig.v3.relics.splitShaftDamageMul));
+            for (const sign of [-1, 1]) {
+                const ang = baseAngle + sign * spreadRad;
+                const dx = Math.cos(ang);
+                const dy = Math.sin(ang);
+                const subSprite = this.add.image(startX, startY, key)
+                    .setRotation(ang)
+                    .setScale(0.75)
+                    .setTint(0x5fe39b)
+                    .setDepth(1200);
+                this.arrows.push({
+                    sprite: subSprite,
+                    arrowType: 'white_root',
+                    x: startX,
+                    y: startY,
+                    vx: dx * shot.speed * 0.94,
+                    vy: dy * shot.speed * 0.94,
+                    damage: subDamage,
+                    postureDamage: Math.round(shot.postureDamage * 0.35),
+                    knockback: Math.round(shot.knockback * 0.5),
+                    charged: false,
+                    pierceRemaining: 0,
+                    hitIds: new Set(),
+                    lifeMs: Math.round(GameConfig.v3.bow.projectileLifetimeMs * 0.72),
+                    trailAccumMs: 0
+                });
+            }
+        }
 
         // Directional camera micro-kick on arrow release!
         this.cameraRig.applyRecoilKick(
@@ -606,7 +718,7 @@ export class PlayScene extends Phaser.Scene {
                         if (a.arrowType === 'white_root' && a.charged) {
                             const wr = GameConfig.v3.bow.whiteRoot;
                             let energyGain = wr.fullHitEnergyGain;
-                            if (this.saveData.relics.includes('thread_siphon')) {
+                            if (this.derivedStats?.hasThreadSiphon) {
                                 energyGain += wr.relicBonusEnergy;
                                 const healed = this.player.fsm.heal(wr.relicHealHp);
                                 if (healed > 0) {
@@ -728,7 +840,7 @@ export class PlayScene extends Phaser.Scene {
     private resolveSparkyArcPulse(originX?: number, originY?: number): void {
         const sx = originX ?? this.player.sparkySprite.x;
         const sy = originY ?? this.player.sparkySprite.y;
-        const radius = GameConfig.v3.sparky.arcPulseRadiusPx;
+        const radius = this.derivedStats?.sparkyRadiusPx ?? GameConfig.v3.sparky.arcPulseRadiusPx;
         AudioSystem.playFromScene(this, 'sfx_sparky_zap');
         triggerCameraShake(this, 75, 0.003);
 
@@ -902,9 +1014,9 @@ export class PlayScene extends Phaser.Scene {
             this.time.delayedCall(GameConfig.v3.player.respawnDelayMs, () => {
                 this.respawnScheduled = false;
                 const spawn = tileToWorldCenter(
-                    HOLLOW_COURTYARD_ZONE.spawnTile.col,
-                    HOLLOW_COURTYARD_ZONE.spawnTile.row,
-                    HOLLOW_COURTYARD_ZONE.tileSize
+                    this.currentZone.spawnTile.col,
+                    this.currentZone.spawnTile.row,
+                    this.currentZone.tileSize
                 );
                 this.player.respawnAt(spawn.x, spawn.y);
                 this.cameraRig.snapTo(spawn.x, spawn.y);
@@ -924,6 +1036,11 @@ export class PlayScene extends Phaser.Scene {
         died: boolean,
         heavy: boolean
     ): void {
+        // Log enemy archetype into Archivist-Unit 04 Bestiary on first encounter!
+        if (!this.saveData.discoveredEnemies.includes(enemy.archetype)) {
+            this.saveData.discoveredEnemies.push(enemy.archetype);
+        }
+
         this.spawnImpactVfx(enemy.x, enemy.y - 8, heavy ? 0x9ef0e6 : 0xfff4d6);
         this.spawnFloatingNumber(
             enemy.x + 16,
@@ -948,7 +1065,16 @@ export class PlayScene extends Phaser.Scene {
             // Sparky happy celebratory spin-hop when an encounter clears!
             const remainingInEncounter = this.enemies.filter((e) => e.isAlive() && e.encounterId === enemy.encounterId);
             if (remainingInEncounter.length === 0) {
-                this.player.celebrateSparky();
+                if (this.player.isSparkyAwakened()) {
+                    this.player.celebrateSparky();
+                }
+                if (!this.saveData.defeatedEncounters.includes(enemy.encounterId)) {
+                    this.saveData.defeatedEncounters.push(enemy.encounterId);
+                }
+                // Clearing the Overgrown Plaza skirmish unlocks the Split-Shaft Loom Relic!
+                if (enemy.encounterId === 'plaza_skirmish' && !this.saveData.relics.includes('split_shaft')) {
+                    this.grantRelic('split_shaft', 'Overgrown Plaza Cleared! RELIC: Split-Shaft Loom');
+                }
             }
         }
     }
@@ -956,21 +1082,34 @@ export class PlayScene extends Phaser.Scene {
     private breakDestructible(d: LoadedZone['destructibles'][number]): void {
         if (d.broken) return;
         d.broken = true;
-        d.sprite.setFrame(d.def.brokenFrame);
+        if (d.def.kind === 'barricade') {
+            d.sprite.setTexture(V3_ASSET_KEYS.PROPS, d.def.brokenFrame);
+        } else {
+            d.sprite.setFrame(d.def.brokenFrame);
+        }
         d.sprite.setDepth(3);
         if (d.colliderBody) {
             this.loadedZone.solidGroup.remove(d.colliderBody, true, true);
             d.colliderBody = undefined;
         }
+        if (d.def.setsFlagOnBreak) {
+            this.saveData.flags[d.def.setsFlagOnBreak] = true;
+            this.persistSave();
+            this.syncHudImmediate();
+        }
 
-        AudioSystem.playFromScene(this, d.def.kind === 'canister' ? 'sfx_trap_glass' : 'sfx_build', { x: d.x, y: d.y });
+        AudioSystem.playFromScene(
+            this,
+            d.def.kind === 'canister' ? 'sfx_trap_glass' : d.def.kind === 'barricade' ? 'sfx_trap_vine' : 'sfx_build',
+            { x: d.x, y: d.y }
+        );
         spawnBurstParticles(
             this,
             d.x,
             d.y,
-            d.def.kind === 'canister' ? 'particle_thread' : 'particle_dust',
-            7,
-            { tint: d.def.kind === 'canister' ? 0x9ef0e6 : 0x8c6340 }
+            d.def.kind === 'canister' ? 'particle_thread' : d.def.kind === 'barricade' ? 'particle_blight' : 'particle_dust',
+            d.def.kind === 'barricade' ? 10 : 7,
+            { tint: d.def.kind === 'canister' ? 0x9ef0e6 : d.def.kind === 'barricade' ? 0x9d4edd : 0x8c6340 }
         );
         this.player.fsm.gainThreadEnergy(GameConfig.v3.destructibles.smashEnergyGain);
         this.spawnPickup('threads', d.def.threadsDrop, d.x, d.y);
@@ -1236,6 +1375,7 @@ export class PlayScene extends Phaser.Scene {
     }
 
     private updateAutonomousSparky(aliveEnemies: readonly EnemyV3[], timeMs: number): void {
+        if (!this.player.isSparkyAwakened?.()) return;
         // Hold visual dart position briefly right after an auto-stun zap
         if (timeMs < this.sparkyStunVisualHoldUntilMs) return;
 
@@ -1297,7 +1437,7 @@ export class PlayScene extends Phaser.Scene {
         let best: LoadedInteractable | null = null;
         let bestDist = hitRadiusPx;
         for (const inter of this.loadedZone.interactables) {
-            if (inter.used && (inter.def.kind === 'relic_chest' || inter.def.kind === 'shortcut_lever')) {
+            if (inter.used && (inter.def.kind === 'relic_chest' || inter.def.kind === 'shortcut_lever' || inter.def.kind === 'sparky_cradle')) {
                 continue;
             }
             const dist = this.distanceToInteractableHitbox(inter, wx, wy);
@@ -1393,7 +1533,7 @@ export class PlayScene extends Phaser.Scene {
         let bestDist: number = GameConfig.v3.interact.radiusPx;
 
         for (const inter of this.loadedZone.interactables) {
-            if (inter.used && (inter.def.kind === 'relic_chest' || inter.def.kind === 'shortcut_lever')) {
+            if (inter.used && (inter.def.kind === 'relic_chest' || inter.def.kind === 'shortcut_lever' || inter.def.kind === 'sparky_cradle')) {
                 continue;
             }
             const dist = Math.hypot(inter.x - this.player.x, inter.y - this.player.y);
@@ -1412,9 +1552,15 @@ export class PlayScene extends Phaser.Scene {
             return;
         }
         const isTouch = this.inputController?.isTouchEnabled?.() ?? false;
+        const isSealed = Boolean(
+            activeTarget.def.requiresFlag && !this.saveData.flags[activeTarget.def.requiresFlag]
+        );
+        const promptBase = isSealed
+            ? `${activeTarget.def.promptLabel} (Sealed)`
+            : activeTarget.def.promptLabel;
         const label = isTouch
-            ? `TAP · ${activeTarget.def.promptLabel}`
-            : `CLICK / [E] ${activeTarget.def.promptLabel}`;
+            ? `TAP · ${promptBase}`
+            : `CLICK / [E] ${promptBase}`;
         this.interactPromptText.setFontSize?.(isTouch ? '12px' : '10px');
         this.interactPromptText.setText(label);
 
@@ -1439,8 +1585,75 @@ export class PlayScene extends Phaser.Scene {
             return;
         }
 
+        if (def.kind === 'sparky_cradle' && !inter.used) {
+            this.awakenSparky(inter);
+            return;
+        }
+
+        if (def.kind === 'workbench') {
+            this.isStationOpen = true;
+            this.inputController?.flushActionLatches();
+            this.syncHudImmediate();
+            this.game.events.emit(Events.V3_OPEN_STATION, 'workbench' as V3StationMode);
+            return;
+        }
+
+        if (def.kind === 'loom_altar') {
+            this.isStationOpen = true;
+            this.inputController?.flushActionLatches();
+            this.syncHudImmediate();
+            this.game.events.emit(Events.V3_OPEN_STATION, 'altar' as V3StationMode);
+            return;
+        }
+
+        if (def.kind === 'npc_archivist') {
+            this.saveData.flags.met_archivist = true;
+            this.unlockCodexEntry('old_engineers');
+            this.unlockCodexEntry('echo_mind');
+            this.isDialogueOpen = true;
+            this.inputController?.flushActionLatches();
+            this.persistSave();
+            this.syncHudImmediate();
+            this.game.events.emit(Events.V3_DIALOGUE_OPEN, {
+                speaker: def.dialogueSpeaker ?? 'ARCHIVIST-UNIT 04',
+                pages: def.dialoguePages ?? [],
+                portraitFrame: def.portraitFrame ?? 0,
+                onCloseOpenStation: 'bestiary' as V3StationMode
+            });
+            return;
+        }
+
+        if (def.kind === 'npc_loom_keeper') {
+            this.saveData.flags.met_loom_keeper = true;
+            if (!this.saveData.relics.includes('sparky_overclock')) {
+                this.grantRelic('sparky_overclock', 'Loom-Keeper Gift! RELIC: Sparky Overclock Cell');
+            }
+            this.isDialogueOpen = true;
+            this.inputController?.flushActionLatches();
+            this.persistSave();
+            this.syncHudImmediate();
+            this.game.events.emit(Events.V3_DIALOGUE_OPEN, {
+                speaker: def.dialogueSpeaker ?? 'LOOM-KEEPER AUTOMATON',
+                pages: def.dialoguePages ?? [],
+                portraitFrame: def.portraitFrame ?? 1,
+                onCloseOpenStation: 'journal' as V3StationMode
+            });
+            return;
+        }
+
+        if (def.kind === 'zone_portal' && def.targetZoneId) {
+            if (def.requiresFlag && !this.saveData.flags[def.requiresFlag]) {
+                AudioSystem.playFromScene(this, 'sfx_ui_back');
+                this.game.events.emit(Events.V3_TOAST, def.lockedToast ?? 'This threshold remains sealed.');
+                return;
+            }
+            this.transitionToZone(def.targetZoneId, def.targetCol, def.targetRow);
+            return;
+        }
+
         if (def.kind === 'lore_terminal') {
             this.saveData.flags['lore_terminal_read'] = true;
+            this.unlockCodexEntry('old_engineers');
             this.isDialogueOpen = true;
             this.inputController?.flushActionLatches();
             this.game.events.emit(Events.V3_DIALOGUE_OPEN, {
@@ -1458,19 +1671,19 @@ export class PlayScene extends Phaser.Scene {
             if (!this.saveData.openedChests.includes(def.id)) {
                 this.saveData.openedChests.push(def.id);
             }
-            if (def.relicId && !this.saveData.relics.includes(def.relicId)) {
-                this.saveData.relics.push(def.relicId);
-            }
             if (def.threadsReward) {
                 this.saveData.threads += def.threadsReward;
             }
             AudioSystem.playFromScene(this, 'sfx_pickup_pure');
             spawnBurstParticles(this, inter.x, inter.y - 4, 'particle_thread', 8, { tint: 0xf2d9a2 });
-            this.player.celebrateSparky();
-            this.game.events.emit(Events.V3_RELIC_ACQUIRED, { relicId: def.relicId, name: def.relicName });
-            this.game.events.emit(Events.V3_TOAST, `RELIC FOUND: ${def.relicName} (+6 HP & +10E Full-Draw)`);
-            this.persistSave();
-            this.syncHudImmediate();
+            if (this.player.isSparkyAwakened()) this.player.celebrateSparky();
+            if (def.relicId) {
+                const rDef = getRelicById(def.relicId);
+                this.grantRelic(def.relicId, `RELIC FOUND: ${def.relicName ?? rDef?.name ?? def.relicId}`);
+            } else {
+                this.persistSave();
+                this.syncHudImmediate();
+            }
             return;
         }
 
@@ -1520,23 +1733,200 @@ export class PlayScene extends Phaser.Scene {
 
     private restAtHeartStone(): void {
         const spawn = tileToWorldCenter(
-            HOLLOW_COURTYARD_ZONE.spawnTile.col,
-            HOLLOW_COURTYARD_ZONE.spawnTile.row,
-            HOLLOW_COURTYARD_ZONE.tileSize
+            this.currentZone.spawnTile.col,
+            this.currentZone.spawnTile.row,
+            this.currentZone.tileSize
         );
         this.player.fsm.restAtShrine();
         this.saveData.spawnX = spawn.x;
         this.saveData.spawnY = spawn.y;
 
-        // Refresh enemies cleanly so the player can practice or replay the courtyard loop anytime
+        const firstHavenAttune =
+            this.currentZone.id === 'hollow_haven' && !this.saveData.flags['haven_heartstone_attuned'];
+        if (this.currentZone.id === 'hollow_haven') {
+            this.saveData.flags['haven_heartstone_attuned'] = true;
+            this.unlockCodexEntry('heart_stone');
+        }
+
+        // Refresh enemies cleanly in combat zones (Hollow Haven has 0 enemies)
         this.spawnAllZoneEnemies();
 
         AudioSystem.playFromScene(this, 'sfx_pickup_pure');
         spawnBurstParticles(this, this.player.x, this.player.y - 8, 'particle_thread', 8, { tint: 0x9ef0e6 });
         this.game.events.emit(Events.V3_SHRINE_RESTED);
-        this.game.events.emit(Events.V3_TOAST, 'Heart-Stone Attuned — Scarf Mended, Spools Refilled & Voyage Saved.');
+        this.game.events.emit(
+            Events.V3_TOAST,
+            firstHavenAttune
+                ? 'Heart-Stone Attuned! North Sanctuary Gate to Hollow Courtyard Unsealed!'
+                : 'Heart-Stone Attuned — Scarf Mended, Spools Refilled & Voyage Saved.'
+        );
         this.persistSave();
         this.syncHudImmediate();
+    }
+
+    private awakenSparky(inter: LoadedInteractable): void {
+        if (inter.used) return;
+        inter.used = true;
+        inter.sprite.setVisible(false);
+        inter.glow?.destroy();
+        this.saveData.flags.sparky_awakened = true;
+        this.player.setSparkyAwakened(true, inter.x, inter.y - 6);
+        this.player.celebrateSparky();
+        spawnBurstParticles(this, inter.x, inter.y - 6, 'particle_thread', 10, { tint: 0x9ef0e6 });
+        this.game.events.emit(Events.V3_TOAST, 'Sparky Reconnected! Auto-Stun & Auto-Loot online.');
+        this.persistSave();
+        this.syncHudImmediate();
+    }
+
+    private triggerStaticDashBurst(nowMs: number): void {
+        if (nowMs < this.staticDashCooldownUntilMs) return;
+        this.staticDashCooldownUntilMs = nowMs + GameConfig.v3.relics.staticDashCooldownMs;
+
+        const r = GameConfig.v3.relics.staticDashRadiusPx;
+        const dmg = GameConfig.v3.relics.staticDashDamage;
+        const stunMs = GameConfig.v3.relics.staticDashStunMs;
+
+        const ring = this.add.circle(this.player.x, this.player.y - 6, 12, 0xffd166, 0.22)
+            .setStrokeStyle(2.2, 0x9ef0e6, 0.95)
+            .setDepth(this.player.depth + 6);
+        this.tweens.add({
+            targets: ring,
+            radius: r,
+            alpha: 0,
+            duration: 210,
+            ease: 'Quad.easeOut',
+            onComplete: () => ring.destroy()
+        });
+
+        let hitAny = false;
+        for (const enemy of this.enemies) {
+            if (!enemy.isAlive()) continue;
+            if (Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y) <= r) {
+                hitAny = true;
+                const res = enemy.takeHit({
+                    damage: dmg,
+                    postureDamage: 16,
+                    knockbackSpeed: 100,
+                    fromX: this.player.x,
+                    fromY: this.player.y,
+                    director: this.director
+                });
+                if (!res.died) {
+                    enemy.applyStunOrStagger(stunMs, this.director);
+                }
+                this.onEnemyDamagedVisuals(enemy, res.appliedDamage, res.staggered, res.died, true);
+            }
+        }
+        if (hitAny) {
+            AudioSystem.playFromScene(this, 'sfx_sparky_zap', { volume: 0.72, rate: 1.15 });
+        }
+    }
+
+    private grantRelic(relicId: string, toastMessage: string): void {
+        if (!this.saveData.relics.includes(relicId)) {
+            this.saveData.relics.push(relicId);
+        }
+        if (
+            !this.saveData.equippedRelics.includes(relicId) &&
+            this.saveData.equippedRelics.length < GameConfig.v3.relics.maxEquipped
+        ) {
+            this.saveData.equippedRelics.push(relicId);
+        }
+        this.applyDerivedMetaStatsToPlayer();
+        const def = getRelicById(relicId);
+        this.game.events.emit(Events.V3_RELIC_ACQUIRED, { relicId, name: def?.name ?? relicId });
+        this.game.events.emit(Events.V3_TOAST, toastMessage);
+        this.persistSave();
+        this.syncHudImmediate();
+    }
+
+    private unlockCodexEntry(codexId: string): void {
+        if (!this.saveData.unlockedCodex.includes(codexId)) {
+            this.saveData.unlockedCodex.push(codexId);
+        }
+    }
+
+    private applyDerivedMetaStatsToPlayer(): void {
+        this.derivedStats = computeDerivedPlayerStats(this.saveData.upgrades, this.saveData.equippedRelics);
+        this.player?.fsm?.applyMetaStats(this.derivedStats);
+    }
+
+    private handlePurchaseUpgrade(track: V3UpgradeTrack): void {
+        if (!canPurchaseUpgrade(this.saveData.threads, this.saveData.upgrades, track)) {
+            AudioSystem.playFromScene(this, 'sfx_ui_back');
+            return;
+        }
+        const cost = getNextUpgradeCost(track, this.saveData.upgrades[track]);
+        if (cost === null) return;
+
+        this.saveData.threads = Math.max(0, this.saveData.threads - cost);
+        this.saveData.upgrades[track] += 1;
+        this.applyDerivedMetaStatsToPlayer();
+        AudioSystem.playFromScene(this, 'sfx_repair');
+        AudioSystem.playFromScene(this, 'sfx_pickup_pure');
+        this.game.events.emit(Events.V3_TOAST, `Workbench Upgrade Forged! (${track.replace('Level', '').toUpperCase()} Lv ${this.saveData.upgrades[track]})`);
+        this.persistSave();
+        this.syncHudImmediate();
+    }
+
+    private handleToggleRelic(relicId: string): void {
+        if (!this.saveData.relics.includes(relicId)) return;
+        const idx = this.saveData.equippedRelics.indexOf(relicId);
+        if (idx >= 0) {
+            this.saveData.equippedRelics.splice(idx, 1);
+            AudioSystem.playFromScene(this, 'sfx_ui_back');
+        } else {
+            if (this.saveData.equippedRelics.length >= GameConfig.v3.relics.maxEquipped) {
+                this.saveData.equippedRelics.shift();
+            }
+            this.saveData.equippedRelics.push(relicId);
+            AudioSystem.playFromScene(this, 'sfx_ui_select');
+        }
+        this.applyDerivedMetaStatsToPlayer();
+        this.persistSave();
+        this.syncHudImmediate();
+    }
+
+    private transitionToZone(targetZoneId: string, targetCol?: number, targetRow?: number): void {
+        if (this.isTransitioningZone) return;
+        this.isTransitioningZone = true;
+        this.inputController?.flushActionLatches();
+
+        const targetZone = getZoneById(targetZoneId);
+        const col = targetCol ?? targetZone.spawnTile.col;
+        const row = targetRow ?? targetZone.spawnTile.row;
+        const pos = tileToWorldCenter(col, row, targetZone.tileSize);
+
+        this.saveData.zoneId = targetZone.id;
+        this.saveData.spawnX = pos.x;
+        this.saveData.spawnY = pos.y;
+        if (targetZone.id === 'hollow_haven') {
+            this.saveData.flags.reached_hollow_haven = true;
+            this.unlockCodexEntry('heart_stone');
+        }
+        this.persistSave();
+
+        AudioSystem.playFromScene(this, 'sfx_door_membrane');
+        this.game.events.emit(Events.V3_ZONE_TRANSITION, { zoneId: targetZone.id });
+
+        if (this.cameras?.main?.fadeOut) {
+            this.cameras.main.fadeOut(220, 11, 10, 16);
+            this.time.delayedCall(230, () => {
+                this.scene.restart({
+                    slotIndex: this.slotIndex,
+                    targetZoneId: targetZone.id,
+                    targetCol: col,
+                    targetRow: row
+                });
+            });
+        } else {
+            this.scene.restart({
+                slotIndex: this.slotIndex,
+                targetZoneId: targetZone.id,
+                targetCol: col,
+                targetRow: row
+            });
+        }
     }
 
     // ─── Spawning, Persistence & Lifecycle ────────────────────────────────
@@ -1548,8 +1938,8 @@ export class PlayScene extends Phaser.Scene {
         this.enemies = [];
         this.director.reset();
 
-        const ts = HOLLOW_COURTYARD_ZONE.tileSize;
-        for (const def of HOLLOW_COURTYARD_ZONE.enemies) {
+        const ts = this.currentZone.tileSize;
+        for (const def of this.currentZone.enemies) {
             const pos = tileToWorldCenter(def.col, def.row, ts);
             const waypoints = (def.patrolWaypoints ?? []).map((wp) => tileToWorldCenter(wp.col, wp.row, ts));
             const enemy = new EnemyV3(this, def.id, def.encounterId, def.archetype, pos.x, pos.y, waypoints);
@@ -1559,13 +1949,11 @@ export class PlayScene extends Phaser.Scene {
     }
 
     private getActiveObjective(): string {
-        if (this.saveData.flags['courtyard_cleared']) {
-            return 'Hollow Courtyard Cleared — Overgrown Avenue Unlocked';
-        }
-        if (this.saveData.flags['cloister_gate_open']) {
-            return 'Cloister Shortcut Opened → Approach the North Avenue Archway';
-        }
-        return 'Explore the Hollow Courtyard → Open the Cloister Gate';
+        return computeActiveObjective(
+            this.currentZone?.id ?? this.saveData.zoneId,
+            this.saveData.flags,
+            this.saveData.relics
+        );
     }
 
     private syncHudImmediate(): void {
@@ -1582,6 +1970,11 @@ export class PlayScene extends Phaser.Scene {
             sparkyCooldown01: this.player.fsm.getSparkyCooldown01(),
             threads: this.saveData.threads,
             relics: [...this.saveData.relics],
+            equippedRelics: [...(this.saveData.equippedRelics ?? [])],
+            upgrades: { ...(this.saveData.upgrades ?? { bowLevel: 0, spoolLevel: 0, cloakLevel: 0 }) },
+            flags: { ...this.saveData.flags },
+            discoveredEnemies: [...(this.saveData.discoveredEnemies ?? [])],
+            unlockedCodex: [...(this.saveData.unlockedCodex ?? ['unravelling'])],
             objective: this.getActiveObjective(),
             nearInteractable: this.nearestInteractable !== null
         };
@@ -1631,6 +2024,8 @@ export class PlayScene extends Phaser.Scene {
                 },
                 threads: this.saveData.threads,
                 relics: [...this.saveData.relics],
+                equippedRelics: [...this.saveData.equippedRelics],
+                upgrades: { ...this.saveData.upgrades },
                 flags: { ...this.saveData.flags },
                 enemiesAlive: this.enemies.filter((e) => e.isAlive()).map((e) => ({
                     id: e.enemyId,
@@ -1643,9 +2038,17 @@ export class PlayScene extends Phaser.Scene {
                 activeMeleeTokens: this.director.getActiveTokenCount()
             }),
             teleportTo: (col: number, row: number) => {
-                const pos = tileToWorldCenter(col, row, HOLLOW_COURTYARD_ZONE.tileSize);
+                const pos = tileToWorldCenter(col, row, this.currentZone.tileSize);
                 this.player.setPosition(pos.x, pos.y);
                 this.cameraRig.snapTo(pos.x, pos.y);
+            },
+            goToZone: (zoneId: string, col?: number, row?: number) => {
+                this.transitionToZone(zoneId, col, row);
+            },
+            grantThreads: (amount: number) => {
+                this.saveData.threads += Math.max(0, Math.floor(amount));
+                this.persistSave();
+                this.syncHudImmediate();
             },
             openCloisterGate: () => {
                 this.loadedZone.openGate('cloister_gate');

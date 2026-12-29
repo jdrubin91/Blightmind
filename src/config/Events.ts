@@ -76,5 +76,11 @@ export const Events = Object.freeze({
     V3_TOUCH_OVERLAY_SYNC: 'v3_touch_overlay_sync',
     V3_HUD_SELECT_ARROW: 'v3_hud_select_arrow',
     V3_HUD_TRIGGER_HEAL: 'v3_hud_trigger_heal',
-    V3_HUD_TRIGGER_DASH: 'v3_hud_trigger_dash'
+    V3_HUD_TRIGGER_DASH: 'v3_hud_trigger_dash',
+    V3_OPEN_STATION: 'v3_open_station',
+    V3_CLOSE_STATION: 'v3_close_station',
+    V3_PURCHASE_UPGRADE: 'v3_purchase_upgrade',
+    V3_TOGGLE_RELIC: 'v3_toggle_relic',
+    V3_OPEN_CODEX: 'v3_open_codex',
+    V3_ZONE_TRANSITION: 'v3_zone_transition'
 });

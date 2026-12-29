@@ -1,0 +1,10 @@
+{
+  "frameWidth": 48,
+  "frameHeight": 48,
+  "columns": 2,
+  "rows": 1,
+  "frames": {
+    "archivist": 0,
+    "loom_keeper": 1
+  }
+}

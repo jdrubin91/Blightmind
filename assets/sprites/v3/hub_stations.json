@@ -1,0 +1,12 @@
+{
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "columns": 4,
+  "rows": 1,
+  "frames": {
+    "workbench": 0,
+    "loom_altar": 1,
+    "portal_marker": 2,
+    "vine_barricade": 3
+  }
+}

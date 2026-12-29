@@ -438,6 +438,26 @@ export const GameConfig = Object.freeze({
         destructibles: Object.freeze({
             smashEnergyGain: 15
         }),
+        upgrades: Object.freeze({
+            bowCosts: Object.freeze([30, 60, 100] as const),
+            bowDamageBonusPerLevel: 0.15,
+            spoolCosts: Object.freeze([40, 80] as const),
+            spoolBonusPerLevel: 1,
+            cloakCosts: Object.freeze([35, 75] as const),
+            cloakHpBonusPerLevel: 20,
+            cloakLv2BonusDashPip: 1
+        }),
+        relics: Object.freeze({
+            maxEquipped: 2,
+            staticDashDamage: 12,
+            staticDashRadiusPx: 62,
+            staticDashStunMs: 450,
+            staticDashCooldownMs: 1200,
+            splitShaftDamageMul: 0.45,
+            splitShaftSpreadDeg: 10,
+            sparkyOverclockCooldownMul: 0.65,
+            sparkyOverclockRadiusBonusPx: 30
+        }),
         healSpool: Object.freeze({
             maxCharges: 3,
             healAmount: 45,

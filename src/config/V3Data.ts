@@ -1,0 +1,325 @@
+import { GameConfig } from './GameConfig';
+import { V3EnemyArchetype } from '../world/ZoneTypes';
+
+export type V3RelicId = 'static_dash' | 'thread_siphon' | 'split_shaft' | 'sparky_overclock';
+export type V3UpgradeTrack = 'bowLevel' | 'spoolLevel' | 'cloakLevel';
+export type V3StationMode = 'workbench' | 'altar' | 'journal' | 'bestiary';
+
+export interface V3UpgradeState {
+    bowLevel: number;
+    spoolLevel: number;
+    cloakLevel: number;
+}
+
+export interface V3RelicDefinition {
+    id: V3RelicId;
+    name: string;
+    shortTag: string;
+    description: string;
+    hint: string;
+    accentHex: string;
+}
+
+export interface V3UpgradeTrackDefinition {
+    id: V3UpgradeTrack;
+    name: string;
+    maxLevel: number;
+    costs: readonly number[];
+    describeLevel: (level: number) => string;
+    describeNext: (level: number) => string;
+}
+
+export interface V3BestiaryEntry {
+    id: V3EnemyArchetype;
+    name: string;
+    classification: string;
+    lore: string;
+    tactics: string;
+}
+
+export interface V3CodexEntry {
+    id: string;
+    title: string;
+    source: string;
+    body: string;
+}
+
+export interface V3QuestChapterView {
+    id: string;
+    title: string;
+    completed: boolean;
+    steps: Array<{ label: string; done: boolean }>;
+}
+
+export interface V3DerivedPlayerStats {
+    maxHp: number;
+    maxSpoolCharges: number;
+    maxDashCharges: number;
+    bowDamageMultiplier: number;
+    sparkyCooldownMs: number;
+    sparkyRadiusPx: number;
+    hasStaticDash: boolean;
+    hasThreadSiphon: boolean;
+    hasSplitShaft: boolean;
+    hasSparkyOverclock: boolean;
+}
+
+export const V3_RELICS: readonly V3RelicDefinition[] = Object.freeze([
+    {
+        id: 'static_dash',
+        name: 'Static Dash Coil',
+        shortTag: 'STATIC DASH',
+        description: 'Rolling discharges an Old Engineer shock-spark (12 dmg + brief stagger) at roll launch & recovery.',
+        hint: 'Hidden inside the Hollow Haven Northeast Alcove chest.',
+        accentHex: '#ffd166'
+    },
+    {
+        id: 'thread_siphon',
+        name: 'Thread Siphon',
+        shortTag: 'THREAD SIPHON',
+        description: 'Full-draw White-Root hits mend +6 Scarf HP and siphon +10 bonus Thread Energy.',
+        hint: 'Guarded by the Ash-Brute in the Collapsed Cloister of Hollow Courtyard.',
+        accentHex: '#9ef0e6'
+    },
+    {
+        id: 'split_shaft',
+        name: 'Split-Shaft Loom',
+        shortTag: 'SPLIT-SHAFT',
+        description: 'Every full-draw release weaves 2 flanking micro-needle shafts (45% dmg each, ±10° spread).',
+        hint: 'Earned by clearing the Overgrown Plaza skirmish in Hollow Courtyard.',
+        accentHex: '#5fe39b'
+    },
+    {
+        id: 'sparky_overclock',
+        name: 'Sparky Overclock Cell',
+        shortTag: 'OVERCLOCK',
+        description: 'Reduces Sparky Auto-Stun cooldown by 35% (5.0s → 3.25s) and widens Arc-Pulse radius by +30px.',
+        hint: 'Entrusted by the Loom-Keeper Automaton inside Hollow Haven.',
+        accentHex: '#f2d9a2'
+    }
+]);
+
+export const V3_UPGRADE_TRACKS: readonly V3UpgradeTrackDefinition[] = Object.freeze([
+    {
+        id: 'bowLevel',
+        name: 'White-Root Bow Tension',
+        maxLevel: GameConfig.v3.upgrades.bowCosts.length,
+        costs: GameConfig.v3.upgrades.bowCosts,
+        describeLevel: (lv) => `+${Math.round(lv * GameConfig.v3.upgrades.bowDamageBonusPerLevel * 100)}% Bow Damage`,
+        describeNext: (lv) => `Next: +${Math.round((lv + 1) * GameConfig.v3.upgrades.bowDamageBonusPerLevel * 100)}% Bow Damage`
+    },
+    {
+        id: 'spoolLevel',
+        name: 'Mending Spool Bandolier',
+        maxLevel: GameConfig.v3.upgrades.spoolCosts.length,
+        costs: GameConfig.v3.upgrades.spoolCosts,
+        describeLevel: (lv) => `${GameConfig.v3.healSpool.maxCharges + lv * GameConfig.v3.upgrades.spoolBonusPerLevel} Max Spools`,
+        describeNext: (lv) => `Next: ${GameConfig.v3.healSpool.maxCharges + (lv + 1) * GameConfig.v3.upgrades.spoolBonusPerLevel} Max Spools`
+    },
+    {
+        id: 'cloakLevel',
+        name: 'Woven Crimson Cloak',
+        maxLevel: GameConfig.v3.upgrades.cloakCosts.length,
+        costs: GameConfig.v3.upgrades.cloakCosts,
+        describeLevel: (lv) =>
+            `${GameConfig.v3.player.maxHealth + lv * GameConfig.v3.upgrades.cloakHpBonusPerLevel} Max HP` +
+            (lv >= 2 ? ' · 3 Roll Pips' : ' · 2 Roll Pips'),
+        describeNext: (lv) =>
+            lv === 0
+                ? `Next: ${GameConfig.v3.player.maxHealth + GameConfig.v3.upgrades.cloakHpBonusPerLevel} Max HP`
+                : `Next: ${GameConfig.v3.player.maxHealth + 2 * GameConfig.v3.upgrades.cloakHpBonusPerLevel} Max HP + 1 Roll Pip`
+    }
+]);
+
+export const V3_BESTIARY_ENTRIES: readonly V3BestiaryEntry[] = Object.freeze([
+    {
+        id: 'soot_lunger',
+        name: 'Soot-Lunger',
+        classification: 'Echo-Mind Striker',
+        lore: 'Ash-knitted silhouettes left behind by The Unravelling. They hunt in coordinated flanking pairs, never crowding a single lane.',
+        tactics: 'Watch for the amber crouch & danger lane (450ms). Roll sideways for a Perfect Roll (+20E), or let Sparky interrupt their lunge.'
+    },
+    {
+        id: 'spore_lobber',
+        name: 'Spore-Lobber',
+        classification: 'Blight Mortar',
+        lore: 'Swollen spore-carriers rooted to the Blight Arteries. They arc volatile ash pods over rusted car cover to flush Weavers out.',
+        tactics: 'Step out of the pulsing amber target ring before impact, then punish their recovery with a piercing full-draw White-Root shot.'
+    },
+    {
+        id: 'ash_brute',
+        name: 'Ash-Brute',
+        classification: 'Signal-Alpha Enforcer',
+        lore: 'Dense husks fused with rusted Old Engineer rebar. They guard vital thresholds and shatter stone with seismic ground slams.',
+        tactics: 'Full-draw White-Root arrows and Shock-Bolts break its posture, opening a 1.25× stagger window. Roll clear of the crimson shockwave.'
+    }
+]);
+
+export const V3_CODEX_ENTRIES: readonly V3CodexEntry[] = Object.freeze([
+    {
+        id: 'unravelling',
+        title: 'The Unravelling',
+        source: 'Archivist-Unit 04 · Fragment 01',
+        body: 'The cities did not fall to fire. They dissolved into ash and grey silence as the Loom fractured, leaving concrete avenues entangled in Blight Arteries.'
+    },
+    {
+        id: 'heart_stone',
+        title: 'The Heart-Stone',
+        source: 'Hollow Haven Core Log',
+        body: 'An Old Engineer resonance anchor woven with living White-Root. So long as a Weaver attunes its pulse, Hollow Haven stays sheltered from the Echo-Mind.'
+    },
+    {
+        id: 'old_engineers',
+        title: 'The Old Engineers',
+        source: 'Relay #04 Archive',
+        body: 'Builders of the brass terminals, Sparky automatons, and Loom-Altars. Their salvaged coils still channel Thread Energy through Weaver arrows.'
+    },
+    {
+        id: 'echo_mind',
+        title: 'The Echo-Mind',
+        source: 'Archivist-Unit 04 · Warning',
+        body: 'The collective memory of the Blight. Every Soot-Walker and Strain Heart shares its steady rhythm—yet severed nodes stay dark once purified.'
+    }
+]);
+
+export function getRelicById(id: string): V3RelicDefinition | undefined {
+    return V3_RELICS.find((r) => r.id === id);
+}
+
+export function getUpgradeTrack(track: V3UpgradeTrack): V3UpgradeTrackDefinition {
+    return V3_UPGRADE_TRACKS.find((t) => t.id === track) ?? V3_UPGRADE_TRACKS[0];
+}
+
+export function getNextUpgradeCost(track: V3UpgradeTrack, currentLevel: number): number | null {
+    const def = getUpgradeTrack(track);
+    const lv = Math.max(0, Math.floor(currentLevel));
+    if (lv >= def.maxLevel) return null;
+    return def.costs[lv] ?? null;
+}
+
+export function canPurchaseUpgrade(threads: number, upgrades: V3UpgradeState, track: V3UpgradeTrack): boolean {
+    const cost = getNextUpgradeCost(track, upgrades[track]);
+    return cost !== null && threads >= cost;
+}
+
+export function sanitizeUpgrades(raw?: Partial<V3UpgradeState> | null): V3UpgradeState {
+    const clamp = (val: unknown, max: number): number => {
+        if (typeof val !== 'number' || !Number.isFinite(val)) return 0;
+        return Math.max(0, Math.min(max, Math.floor(val)));
+    };
+    return {
+        bowLevel: clamp(raw?.bowLevel, GameConfig.v3.upgrades.bowCosts.length),
+        spoolLevel: clamp(raw?.spoolLevel, GameConfig.v3.upgrades.spoolCosts.length),
+        cloakLevel: clamp(raw?.cloakLevel, GameConfig.v3.upgrades.cloakCosts.length)
+    };
+}
+
+export function computeDerivedPlayerStats(
+    upgrades: V3UpgradeState,
+    equippedRelics: readonly string[]
+): V3DerivedPlayerStats {
+    const safe = sanitizeUpgrades(upgrades);
+    const eq = new Set(equippedRelics);
+    const hasSparkyOverclock = eq.has('sparky_overclock');
+    return {
+        maxHp: GameConfig.v3.player.maxHealth + safe.cloakLevel * GameConfig.v3.upgrades.cloakHpBonusPerLevel,
+        maxSpoolCharges: GameConfig.v3.healSpool.maxCharges + safe.spoolLevel * GameConfig.v3.upgrades.spoolBonusPerLevel,
+        maxDashCharges:
+            GameConfig.v3.player.maxDashCharges +
+            (safe.cloakLevel >= 2 ? GameConfig.v3.upgrades.cloakLv2BonusDashPip : 0),
+        bowDamageMultiplier: 1 + safe.bowLevel * GameConfig.v3.upgrades.bowDamageBonusPerLevel,
+        sparkyCooldownMs: Math.round(
+            GameConfig.v3.sparky.arcPulseCooldownMs *
+                (hasSparkyOverclock ? GameConfig.v3.relics.sparkyOverclockCooldownMul : 1)
+        ),
+        sparkyRadiusPx:
+            GameConfig.v3.sparky.arcPulseRadiusPx +
+            (hasSparkyOverclock ? GameConfig.v3.relics.sparkyOverclockRadiusBonusPx : 0),
+        hasStaticDash: eq.has('static_dash'),
+        hasThreadSiphon: eq.has('thread_siphon'),
+        hasSplitShaft: eq.has('split_shaft'),
+        hasSparkyOverclock
+    };
+}
+
+export function evaluateQuestChapters(
+    flags: Readonly<Record<string, boolean>>,
+    relics: readonly string[]
+): V3QuestChapterView[] {
+    const c1Steps = [
+        { label: 'Shatter the Blight Vine Barricade with your Bow', done: Boolean(flags.approach_barricade_broken || flags.reached_hollow_haven) },
+        { label: 'Reconnect Sparky at the Dormant Cradle', done: Boolean(flags.sparky_awakened) },
+        { label: 'Pass through the Sanctuary Gate to Hollow Haven', done: Boolean(flags.reached_hollow_haven) }
+    ];
+    const c2Steps = [
+        { label: 'Attune the Heart-Stone in Hollow Haven', done: Boolean(flags.haven_heartstone_attuned) },
+        { label: 'Speak with Archivist-Unit 04 & Loom-Keeper', done: Boolean(flags.met_archivist && flags.met_loom_keeper) }
+    ];
+    const c3Steps = [
+        { label: 'Pull the Cloister Lever to open the Shortcut Gate', done: Boolean(flags.cloister_gate_open) },
+        { label: 'Recover the Thread Siphon Relic from the Cloister', done: relics.includes('thread_siphon') },
+        { label: 'Unseal the North Avenue Archway', done: Boolean(flags.courtyard_cleared) }
+    ];
+
+    return [
+        {
+            id: 'ch1_awaken',
+            title: 'I. Awaken & Escape the Ruins',
+            completed: c1Steps.every((s) => s.done),
+            steps: c1Steps
+        },
+        {
+            id: 'ch2_sanctuary',
+            title: 'II. Sanctuary of the Heart-Stone',
+            completed: c2Steps.every((s) => s.done),
+            steps: c2Steps
+        },
+        {
+            id: 'ch3_courtyard',
+            title: 'III. Reclaim the Hollow Courtyard',
+            completed: c3Steps.every((s) => s.done),
+            steps: c3Steps
+        }
+    ];
+}
+
+export function computeActiveObjective(
+    zoneId: string,
+    flags: Readonly<Record<string, boolean>>,
+    relics: readonly string[]
+): string {
+    if (zoneId === 'awakening_approach') {
+        if (!flags.approach_barricade_broken) {
+            return 'Drag to Shoot → Shatter the Blight Barricade';
+        }
+        if (!flags.sparky_awakened) {
+            return 'Awaken Sparky at the Dormant Cradle';
+        }
+        return 'Clear the Causeway → Enter Hollow Haven';
+    }
+
+    if (zoneId === 'hollow_haven') {
+        if (!flags.haven_heartstone_attuned) {
+            return 'Attune the Heart-Stone in Hollow Haven';
+        }
+        if (!flags.met_loom_keeper) {
+            return 'Speak with Loom-Keeper or Enter the North Gate';
+        }
+        if (!flags.courtyard_cleared) {
+            return 'Step through the North Gate → Hollow Courtyard';
+        }
+        return 'Hollow Courtyard Cleared — Craft Upgrades & Relics';
+    }
+
+    // Hollow Courtyard
+    if (flags.courtyard_cleared) {
+        return 'Hollow Courtyard Cleared — Overgrown Avenue Awaits';
+    }
+    if (flags.cloister_gate_open) {
+        return 'Cloister Shortcut Open → Inspect the North Avenue Archway';
+    }
+    if (relics.includes('thread_siphon')) {
+        return 'Relic Found → Pull the Cloister Lever to Link Hollow Haven';
+    }
+    return 'Explore the Hollow Courtyard → Open the Cloister Gate';
+}

@@ -1,11 +1,12 @@
 import Phaser from 'phaser';
-import { V3_ASSET_KEYS } from '../config/V3Assets';
+import { hasValidV3Texture, V3_ASSET_KEYS } from '../config/V3Assets';
 import {
     buildCollisionGrid,
     buildMergedWallRects,
     tileToWorldCenter
 } from './CollisionUtil';
 import {
+    V3_HUB_STATION_FRAME,
     V3_PROP_FRAME,
     V3_TILE,
     ZoneDefinition,
@@ -70,6 +71,7 @@ export interface ZoneLoadOptions {
     openGateIds?: ReadonlySet<string>;
     openedChestIds?: ReadonlySet<string>;
     pulledLeverIds?: ReadonlySet<string>;
+    flags?: Readonly<Record<string, boolean>>;
 }
 
 /**
@@ -87,17 +89,23 @@ export class ZoneLoader {
         const openGateIds = new Set<string>(options.openGateIds ?? []);
         const openedChestIds = options.openedChestIds ?? new Set<string>();
         const pulledLeverIds = options.pulledLeverIds ?? new Set<string>();
+        const flags = options.flags ?? {};
         const ts = zone.tileSize;
         const widthPx = zone.widthTiles * ts;
         const heightPx = zone.heightTiles * ts;
 
         const collisionGrid = buildCollisionGrid(zone, openGateIds);
 
-        // 1. Render static multi-layer tilemaps (ground -> decals -> walls -> gates -> details)
+        // 1. Render static multi-layer tilemaps (prefer 1px extruded tileset to eliminate subpixel camera seams!)
+        const useExtrudedTileset = hasValidV3Texture(scene, V3_ASSET_KEYS.TILES_AVENUE_EXTRUDED);
+        const tilesetKey = useExtrudedTileset ? V3_ASSET_KEYS.TILES_AVENUE_EXTRUDED : V3_ASSET_KEYS.TILES_AVENUE;
+        const tileMargin = useExtrudedTileset ? 1 : 0;
+        const tileSpacing = useExtrudedTileset ? 2 : 0;
+
         const createTileLayer = (data: number[][], depth: number): Phaser.Tilemaps.TilemapLayer | null => {
             if (!scene.make || typeof scene.make.tilemap !== 'function') return null;
             const map = scene.make.tilemap({ data, tileWidth: ts, tileHeight: ts });
-            const tileset = map.addTilesetImage(V3_ASSET_KEYS.TILES_AVENUE, V3_ASSET_KEYS.TILES_AVENUE, ts, ts, 0, 0);
+            const tileset = map.addTilesetImage(tilesetKey, tilesetKey, ts, ts, tileMargin, tileSpacing);
             if (!tileset) return null;
             const layer = map.createLayer(0, tileset, 0, 0);
             layer?.setDepth(depth);
@@ -221,24 +229,42 @@ export class ZoneLoader {
             }
         }
 
-        // 5. Destructible Crates & Teal Canisters
+        // 5. Destructible Crates, Teal Canisters & Blight Vine Barricades
         const destructibles: LoadedDestructible[] = [];
         for (const d of zone.destructibles) {
             const pos = tileToWorldCenter(d.col, d.row, ts);
-            const sprite = scene.add.sprite(pos.x, pos.y, V3_ASSET_KEYS.PROPS, d.intactFrame);
-            sprite.setDepth(pos.y);
-            const body = addStaticColliderRect(pos.x - 10, pos.y - 8, 20, 18);
+            const alreadyBroken = Boolean(d.setsFlagOnBreak && flags[d.setsFlagOnBreak]);
+            const isBarricade = d.kind === 'barricade';
+            const texKey = !alreadyBroken && isBarricade && hasValidV3Texture(scene, V3_ASSET_KEYS.HUB_STATIONS)
+                ? V3_ASSET_KEYS.HUB_STATIONS
+                : V3_ASSET_KEYS.PROPS;
+            const frame = alreadyBroken
+                ? d.brokenFrame
+                : isBarricade
+                    ? V3_HUB_STATION_FRAME.BARRICADE
+                    : d.intactFrame;
+
+            const sprite = scene.add.sprite(pos.x, pos.y, texKey, frame);
+            sprite.setDepth(alreadyBroken ? 3 : pos.y + (isBarricade ? 4 : 0));
+
+            let body: Phaser.GameObjects.Zone | undefined;
+            if (!alreadyBroken) {
+                body = isBarricade
+                    ? addStaticColliderRect(d.col * ts, d.row * ts, ts, ts)
+                    : addStaticColliderRect(pos.x - 10, pos.y - 8, 20, 18);
+            }
+
             destructibles.push({
                 def: d,
                 sprite,
                 colliderBody: body,
-                broken: false,
+                broken: alreadyBroken,
                 x: pos.x,
                 y: pos.y
             });
         }
 
-        // 6. Interactables (Heart-Stone Shrine, Lore Terminal, Relic Chest, Shortcut Lever, Avenue Archway)
+        // 6. Interactables (Shrines, NPCs, Hub Stations, Portals, Relic Chests, Levers, Sparky Cradle)
         const interactables: LoadedInteractable[] = [];
         for (const inter of zone.interactables) {
             const pos = tileToWorldCenter(inter.col, inter.row, ts);
@@ -264,6 +290,101 @@ export class ZoneLoader {
                     repeat: -1,
                     ease: 'Sine.easeInOut'
                 });
+            } else if (inter.kind === 'npc_archivist') {
+                const texKey = hasValidV3Texture(scene, V3_ASSET_KEYS.ARCHIVIST_NPC)
+                    ? V3_ASSET_KEYS.ARCHIVIST_NPC
+                    : V3_ASSET_KEYS.PROPS;
+                sprite = scene.add.sprite(pos.x, pos.y - 2, texKey, texKey === V3_ASSET_KEYS.ARCHIVIST_NPC ? 0 : V3_PROP_FRAME.TERMINAL_IDLE);
+                sprite.setDepth(pos.y + 4);
+                if (texKey === V3_ASSET_KEYS.ARCHIVIST_NPC && scene.anims?.exists?.('v3_archivist_idle')) {
+                    sprite.play('v3_archivist_idle');
+                }
+                addStaticColliderRect(pos.x - 10, pos.y - 6, 20, 14);
+                glow = scene.add.circle(pos.x, pos.y, 26, 0x9ef0e6, 0.12);
+                glow.setDepth(4);
+            } else if (inter.kind === 'npc_loom_keeper') {
+                const texKey = hasValidV3Texture(scene, V3_ASSET_KEYS.LOOM_KEEPER_NPC)
+                    ? V3_ASSET_KEYS.LOOM_KEEPER_NPC
+                    : V3_ASSET_KEYS.PROPS;
+                sprite = scene.add.sprite(pos.x, pos.y - 2, texKey, texKey === V3_ASSET_KEYS.LOOM_KEEPER_NPC ? 0 : V3_PROP_FRAME.TERMINAL_IDLE);
+                sprite.setDepth(pos.y + 4);
+                if (texKey === V3_ASSET_KEYS.LOOM_KEEPER_NPC && scene.anims?.exists?.('v3_loom_keeper_idle')) {
+                    sprite.play('v3_loom_keeper_idle');
+                }
+                addStaticColliderRect(pos.x - 10, pos.y - 6, 20, 14);
+                glow = scene.add.circle(pos.x, pos.y, 26, 0xf2d9a2, 0.13);
+                glow.setDepth(4);
+            } else if (inter.kind === 'workbench') {
+                const texKey = hasValidV3Texture(scene, V3_ASSET_KEYS.HUB_STATIONS)
+                    ? V3_ASSET_KEYS.HUB_STATIONS
+                    : V3_ASSET_KEYS.PROPS;
+                sprite = scene.add.sprite(
+                    pos.x,
+                    pos.y,
+                    texKey,
+                    texKey === V3_ASSET_KEYS.HUB_STATIONS ? V3_HUB_STATION_FRAME.WORKBENCH : V3_PROP_FRAME.TERMINAL_IDLE
+                );
+                sprite.setDepth(pos.y + 3);
+                addStaticColliderRect(pos.x - 12, pos.y - 7, 24, 15);
+                glow = scene.add.circle(pos.x, pos.y, 28, 0xffd166, 0.14);
+                glow.setDepth(4);
+            } else if (inter.kind === 'loom_altar') {
+                const texKey = hasValidV3Texture(scene, V3_ASSET_KEYS.HUB_STATIONS)
+                    ? V3_ASSET_KEYS.HUB_STATIONS
+                    : V3_ASSET_KEYS.PROPS;
+                sprite = scene.add.sprite(
+                    pos.x,
+                    pos.y,
+                    texKey,
+                    texKey === V3_ASSET_KEYS.HUB_STATIONS ? V3_HUB_STATION_FRAME.LOOM_ALTAR : V3_PROP_FRAME.SAPLING_GLOW
+                );
+                sprite.setDepth(pos.y + 3);
+                addStaticColliderRect(pos.x - 12, pos.y - 7, 24, 15);
+                glow = scene.add.circle(pos.x, pos.y, 28, 0xc83748, 0.14);
+                glow.setDepth(4);
+            } else if (inter.kind === 'zone_portal') {
+                const texKey = hasValidV3Texture(scene, V3_ASSET_KEYS.HUB_STATIONS)
+                    ? V3_ASSET_KEYS.HUB_STATIONS
+                    : V3_ASSET_KEYS.PROPS;
+                sprite = scene.add.sprite(
+                    pos.x,
+                    pos.y,
+                    texKey,
+                    texKey === V3_ASSET_KEYS.HUB_STATIONS ? V3_HUB_STATION_FRAME.PORTAL_PLINTH : V3_PROP_FRAME.SAPLING_GLOW
+                );
+                sprite.setDepth(pos.y + 2);
+                glow = scene.add.circle(pos.x, pos.y - 2, 32, 0x9ef0e6, 0.18);
+                glow.setDepth(4);
+                glow.setBlendMode?.(Phaser.BlendModes.ADD);
+                scene.tweens?.add?.({
+                    targets: glow,
+                    alpha: { from: 0.11, to: 0.25 },
+                    scale: { from: 0.92, to: 1.1 },
+                    duration: 1500,
+                    yoyo: true,
+                    repeat: -1,
+                    ease: 'Sine.easeInOut'
+                });
+            } else if (inter.kind === 'sparky_cradle') {
+                used = Boolean(flags.sparky_awakened);
+                const sparkyKey = scene.textures?.exists?.('sparky') ? 'sparky' : V3_ASSET_KEYS.PROPS;
+                sprite = scene.add.sprite(pos.x, pos.y, sparkyKey, sparkyKey === 'sparky' ? 0 : V3_PROP_FRAME.CANISTER_INTACT);
+                sprite.setDepth(pos.y + 3);
+                if (used) {
+                    sprite.setVisible(false);
+                } else {
+                    sprite.setTint(0x9ef0e6);
+                    glow = scene.add.circle(pos.x, pos.y, 26, 0x9ef0e6, 0.2);
+                    glow.setDepth(4);
+                    scene.tweens?.add?.({
+                        targets: glow,
+                        alpha: { from: 0.1, to: 0.28 },
+                        scale: { from: 0.9, to: 1.14 },
+                        duration: 950,
+                        yoyo: true,
+                        repeat: -1
+                    });
+                }
             } else if (inter.kind === 'lore_terminal') {
                 sprite = scene.add.sprite(pos.x, pos.y, V3_ASSET_KEYS.PROPS, V3_PROP_FRAME.TERMINAL_IDLE);
                 sprite.setDepth(pos.y + 2);

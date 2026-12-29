@@ -123,7 +123,7 @@ export class TitleScene extends Phaser.Scene {
         );
 
         // Footer version / tip
-        this.add.text(width / 2, height * 0.92, 'Single-player Action-Adventure • V3.0 Hollow Courtyard', {
+        this.add.text(width / 2, height * 0.92, 'Single-player Action-Adventure • V3.0 Hollow Haven', {
             fontFamily: GameConfig.ui.fontFamily,
             fontSize: compact ? '16px' : '13px',
             color: '#5a4f66'

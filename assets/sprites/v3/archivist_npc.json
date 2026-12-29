@@ -1,0 +1,14 @@
+{
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "columns": 4,
+  "rows": 1,
+  "anims": {
+    "idle": {
+      "start": 0,
+      "end": 3,
+      "frameRate": 4,
+      "repeat": -1
+    }
+  }
+}

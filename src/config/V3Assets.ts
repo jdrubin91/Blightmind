@@ -3,6 +3,7 @@ import type { AssetEntry } from './AssetManifest';
 
 export const V3_ASSET_KEYS = Object.freeze({
     TILES_AVENUE: 'v3_tiles_avenue',
+    TILES_AVENUE_EXTRUDED: 'v3_tiles_avenue_extruded',
     PROPS: 'v3_props',
     PROP_CAR: 'v3_prop_car',
     SLASH_ARC: 'v3_slash_arc',
@@ -17,7 +18,12 @@ export const V3_ASSET_KEYS = Object.freeze({
     WEAVER_ROLL: 'v3_weaver_roll',
     SOOT_LUNGER_COMBAT: 'v3_soot_lunger_combat',
     ASH_BRUTE_COMBAT: 'v3_ash_brute_combat',
-    ENEMY_DISSOLVE: 'v3_enemy_dissolve'
+    ENEMY_DISSOLVE: 'v3_enemy_dissolve',
+    // V3-ART-08 Sanctuary Hub NPCs, Portraits & Stations
+    ARCHIVIST_NPC: 'v3_archivist_npc',
+    LOOM_KEEPER_NPC: 'v3_loom_keeper_npc',
+    HUB_PORTRAITS: 'v3_hub_portraits',
+    HUB_STATIONS: 'v3_hub_stations'
 });
 
 /**
@@ -800,6 +806,81 @@ export function ensureV3FallbackTextures(scene: Phaser.Scene): void {
             }
         });
     }
+
+    // 8. V3-ART-08 Sanctuary NPCs, Portraits & Hub Stations (procedural fallbacks when headless)
+    if (!hasValidTexture(scene, V3_ASSET_KEYS.ARCHIVIST_NPC)) {
+        createCanvasSpritesheet(scene, V3_ASSET_KEYS.ARCHIVIST_NPC, 128, 32, 32, 32, (ctx) => {
+            for (let f = 0; f < 4; f++) {
+                const ox = f * 32;
+                const bob = f % 2 === 1 ? -1 : 0;
+                ctx.fillStyle = '#3a3444';
+                ctx.fillRect(ox + 9, 10 + bob, 14, 18);
+                ctx.fillStyle = '#b6894a';
+                ctx.fillRect(ox + 10, 8 + bob, 12, 4);
+                ctx.fillStyle = '#9ef0e6';
+                ctx.fillRect(ox + 13, 14 + bob, 6, 4);
+            }
+        });
+    }
+
+    if (!hasValidTexture(scene, V3_ASSET_KEYS.LOOM_KEEPER_NPC)) {
+        createCanvasSpritesheet(scene, V3_ASSET_KEYS.LOOM_KEEPER_NPC, 128, 32, 32, 32, (ctx) => {
+            for (let f = 0; f < 4; f++) {
+                const ox = f * 32;
+                const bob = f % 2 === 1 ? -1 : 0;
+                ctx.fillStyle = '#4e333c';
+                ctx.fillRect(ox + 8, 9 + bob, 16, 19);
+                ctx.fillStyle = '#f2d9a2';
+                ctx.fillRect(ox + 11, 13 + bob, 10, 4);
+                ctx.fillStyle = '#c83748';
+                ctx.fillRect(ox + 10, 19 + bob, 12, 6);
+            }
+        });
+    }
+
+    if (!hasValidTexture(scene, V3_ASSET_KEYS.HUB_PORTRAITS)) {
+        createCanvasSpritesheet(scene, V3_ASSET_KEYS.HUB_PORTRAITS, 96, 48, 48, 48, (ctx) => {
+            // Frame 0: Archivist-Unit 04
+            ctx.fillStyle = '#181425';
+            ctx.fillRect(0, 0, 48, 48);
+            ctx.fillStyle = '#b6894a';
+            ctx.fillRect(10, 8, 28, 32);
+            ctx.fillStyle = '#9ef0e6';
+            ctx.fillRect(16, 18, 16, 8);
+            // Frame 1: Loom-Keeper Automaton
+            ctx.fillStyle = '#181425';
+            ctx.fillRect(48, 0, 48, 48);
+            ctx.fillStyle = '#c83748';
+            ctx.fillRect(58, 10, 28, 30);
+            ctx.fillStyle = '#f2d9a2';
+            ctx.fillRect(64, 18, 16, 8);
+        });
+    }
+
+    if (!hasValidTexture(scene, V3_ASSET_KEYS.HUB_STATIONS)) {
+        createCanvasSpritesheet(scene, V3_ASSET_KEYS.HUB_STATIONS, 128, 32, 32, 32, (ctx) => {
+            // 0: Workbench
+            ctx.fillStyle = '#6e4c30';
+            ctx.fillRect(4, 10, 24, 16);
+            ctx.fillStyle = '#b6894a';
+            ctx.fillRect(4, 8, 24, 4);
+            // 1: Loom-Altar
+            ctx.fillStyle = '#3a3444';
+            ctx.fillRect(36, 8, 24, 18);
+            ctx.fillStyle = '#9ef0e6';
+            ctx.fillRect(42, 12, 12, 6);
+            // 2: Zone Portal Plinth
+            ctx.fillStyle = '#474252';
+            ctx.fillRect(70, 6, 20, 22);
+            ctx.fillStyle = '#9ef0e6';
+            ctx.fillRect(75, 10, 10, 14);
+            // 3: Blight Vine Barricade
+            ctx.fillStyle = '#3b2447';
+            ctx.fillRect(98, 4, 28, 24);
+            ctx.fillStyle = '#7e3a96';
+            ctx.fillRect(102, 8, 20, 16);
+        });
+    }
 }
 
 function oyOffset(v: number): number {
@@ -831,4 +912,8 @@ export function registerV3Animations(scene: Phaser.Scene): void {
     ensureAnim('v3_weaver_run_east', V3_ASSET_KEYS.WEAVER_RUN, 8, 15, 13, -1);
     ensureAnim('v3_weaver_run_north', V3_ASSET_KEYS.WEAVER_RUN, 16, 23, 13, -1);
     ensureAnim('v3_enemy_dissolve_play', V3_ASSET_KEYS.ENEMY_DISSOLVE, 0, 5, 16, 0);
+
+    // V3-ART-08 Sanctuary NPC Idle Loops
+    ensureAnim('v3_archivist_idle', V3_ASSET_KEYS.ARCHIVIST_NPC, 0, 3, 4, -1);
+    ensureAnim('v3_loom_keeper_idle', V3_ASSET_KEYS.LOOM_KEEPER_NPC, 0, 3, 4, -1);
 }

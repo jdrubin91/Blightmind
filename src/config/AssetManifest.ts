@@ -503,6 +503,40 @@ function buildAssetManifest(): AssetEntry[] {
             path: 'assets/sprites/v3/weaver_roll.png',
             frameWidth: 64,
             frameHeight: 64
+        },
+        // V3-ART-08 Sanctuary Hub NPCs, Portraits, Stations & 1px Extruded Tileset
+        {
+            key: 'v3_tiles_avenue_extruded',
+            type: 'image',
+            path: 'assets/sprites/v3/world_tileset_avenue_extruded.png'
+        },
+        {
+            key: 'v3_archivist_npc',
+            type: 'spritesheet',
+            path: 'assets/sprites/v3/archivist_npc.png',
+            frameWidth: 32,
+            frameHeight: 32
+        },
+        {
+            key: 'v3_loom_keeper_npc',
+            type: 'spritesheet',
+            path: 'assets/sprites/v3/loom_keeper_npc.png',
+            frameWidth: 32,
+            frameHeight: 32
+        },
+        {
+            key: 'v3_hub_portraits',
+            type: 'spritesheet',
+            path: 'assets/sprites/v3/hub_portraits.png',
+            frameWidth: 48,
+            frameHeight: 48
+        },
+        {
+            key: 'v3_hub_stations',
+            type: 'spritesheet',
+            path: 'assets/sprites/v3/hub_stations.png',
+            frameWidth: 32,
+            frameHeight: 32
         }
     ];
 
@@ -567,8 +601,9 @@ export const V3_BOOT_ASSET_KEYS: ReadonlySet<string> = new Set<string>([
     'ui_title_bg',
     'ui_logo',
     'ui_icons',
-    // All 15 V3 Hollow Courtyard & High-Craft Character/Enemy Sheets
+    // All V3 Hollow Courtyard, Sanctuary Hub & High-Craft Character/Enemy Sheets
     'v3_tiles_avenue',
+    'v3_tiles_avenue_extruded',
     'v3_props',
     'v3_prop_car',
     'v3_slash_arc',
@@ -583,6 +618,10 @@ export const V3_BOOT_ASSET_KEYS: ReadonlySet<string> = new Set<string>([
     'v3_soot_lunger_combat',
     'v3_ash_brute_combat',
     'v3_enemy_dissolve',
+    'v3_archivist_npc',
+    'v3_loom_keeper_npc',
+    'v3_hub_portraits',
+    'v3_hub_stations',
     // Shared V3 Gameplay Sprites & Lightweight FX
     'heart_stone',
     'heart_stone_glow',

@@ -174,15 +174,39 @@ export class PlayerStateMachine {
     private dashIframesUntilMs = 0;
     private perfectDashAwardedForCurrentDash = false;
     private sparkyCooldownRemainingMs = 0;
+    public bowDamageMultiplier = 1;
+    public sparkyCooldownMs: number = GameConfig.v3.sparky.arcPulseCooldownMs;
 
     private readonly buffer = new InputBuffer<BufferedAction>(GameConfig.v3.player.inputBufferMs);
+
+    public applyMetaStats(stats: {
+        maxHp: number;
+        maxSpoolCharges: number;
+        maxDashCharges: number;
+        bowDamageMultiplier: number;
+        sparkyCooldownMs: number;
+    }): void {
+        const hpGain = Math.max(0, stats.maxHp - this.maxHp);
+        const spoolGain = Math.max(0, stats.maxSpoolCharges - this.maxSpoolCharges);
+        const dashGain = Math.max(0, stats.maxDashCharges - this.maxDashCharges);
+
+        this.maxHp = stats.maxHp;
+        this.hp = Math.min(this.maxHp, this.hp + hpGain);
+        this.maxSpoolCharges = stats.maxSpoolCharges;
+        this.spoolCharges = Math.min(this.maxSpoolCharges, this.spoolCharges + spoolGain);
+        this.maxDashCharges = stats.maxDashCharges;
+        this.dashCharges = Math.min(this.maxDashCharges, this.dashCharges + dashGain);
+        this.bowDamageMultiplier = stats.bowDamageMultiplier;
+        this.sparkyCooldownMs = stats.sparkyCooldownMs;
+        this.sparkyCooldownRemainingMs = Math.min(this.sparkyCooldownRemainingMs, this.sparkyCooldownMs);
+    }
 
     public getSparkyCooldownRemainingMs(): number {
         return Math.max(0, this.sparkyCooldownRemainingMs);
     }
 
     public getSparkyCooldown01(): number {
-        const total = GameConfig.v3.sparky.arcPulseCooldownMs;
+        const total = this.sparkyCooldownMs;
         if (total <= 0) return 0;
         return Math.max(0, Math.min(1, this.sparkyCooldownRemainingMs / total));
     }
@@ -259,7 +283,7 @@ export class PlayerStateMachine {
 
     public consumeSparkyAutoPulse(): boolean {
         if (!this.isSparkyReady()) return false;
-        this.sparkyCooldownRemainingMs = GameConfig.v3.sparky.arcPulseCooldownMs;
+        this.sparkyCooldownRemainingMs = this.sparkyCooldownMs;
         return true;
     }
 
@@ -391,7 +415,7 @@ export class PlayerStateMachine {
                 fellBackToWhiteRoot: false,
                 charged: isFullDraw,
                 charge01,
-                damage: isFullDraw ? cfg.fullDamage : cfg.snapDamage,
+                damage: Math.round((isFullDraw ? cfg.fullDamage : cfg.snapDamage) * this.bowDamageMultiplier),
                 speed: cfg.speed,
                 knockback: cfg.knockback,
                 postureDamage: cfg.postureDamage,
@@ -409,7 +433,7 @@ export class PlayerStateMachine {
                 fellBackToWhiteRoot: false,
                 charged: isFullDraw,
                 charge01,
-                damage: isFullDraw ? cfg.fullDamage : cfg.snapDamage,
+                damage: Math.round((isFullDraw ? cfg.fullDamage : cfg.snapDamage) * this.bowDamageMultiplier),
                 speed: cfg.speed,
                 knockback: cfg.knockback,
                 postureDamage: cfg.postureDamage,
@@ -422,9 +446,10 @@ export class PlayerStateMachine {
         // White-Root (infinite primary bow arrow)
         const wr = GameConfig.v3.bow.whiteRoot;
         const snapT = chargeMs <= GameConfig.v3.bow.snapThresholdMs ? 0 : charge01;
-        const dmg = isFullDraw
+        const baseDmg = isFullDraw
             ? wr.fullDamage
             : Math.round(wr.snapDamage + (wr.fullDamage - wr.snapDamage) * snapT * 0.55);
+        const dmg = Math.round(baseDmg * this.bowDamageMultiplier);
 
         return {
             arrowType: 'white_root',
@@ -510,7 +535,7 @@ export class PlayerStateMachine {
 
         // Sparky Arc-Pulse triggers independently of Weaver's body state
         if (this.sparkyCooldownRemainingMs <= 0 && this.buffer.consume('sparkySkill', nowMs)) {
-            this.sparkyCooldownRemainingMs = GameConfig.v3.sparky.arcPulseCooldownMs;
+            this.sparkyCooldownRemainingMs = this.sparkyCooldownMs;
             output.triggeredSparkyPulse = true;
         }
 
