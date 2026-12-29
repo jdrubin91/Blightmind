@@ -2,62 +2,62 @@
   "schema_version": 1,
   "project_id": "blightmind",
   "project_name": "Blightmind",
-  "updated_at": "2026-12-28T01:51:07+00:00",
-  "headline": "CEO Interactive Playtest Polish (V3-M1B..E) + Mobile Preload Fix + D26 Autonomous Studio Mandate: shipped bow-first Slingshot Drag-Bow, 14-node wind scarf, 6f blinking idle, rebuilt grounded 6-frame shoulder-tuck combat roll (V3-ART-07b, 18/18 qa_sheet.py PASS), fixed desktop/mobile tap interactions & pure flick-only mobile roll (e6663fb), fixed 98% mobile preload freeze via fast V3 manifest + background SFX streaming + stall watchdog (a5f0ccc), passed V3 Blind Real-Input Chrome QA (PASS 5/5/5/4/4/5, 0 P0/P1/P2 bugs), and locked D26 (autonomous Art Director sign-off on V3-ART-01..07b + continuous internal V3-M1 \u2192 V3-M6 progression -> V3-M1 DONE, V3-M2 IN PROGRESS)",
-  "overall_progress_pct": 25,
+  "updated_at": "2026-12-29T05:07:40+00:00",
+  "headline": "ISO Rollover (2026-W53 @ 40% = 40u) \u2014 V3-M2.1 + V3-M2.2 (V3-ART-08 NPCs/Portraits/Stations/Extruded Tiles + 2-Min Playable Cold Open + Hollow Haven Sanctuary Hub + Workbench + Loom-Altar Relics + Journal/Bestiary + Live Chrome PASS 5/5/5/5/5/5): built & signed off V3-ART-08 (archivist_npc, loom_keeper_npc, hub_portraits 48\u00d748, hub_stations, world_tileset_avenue_extruded 1px extruded tileset 14/14 qa_sheet.py 0 errors [APPROVED \u2014 Art Director D26]), shipped awakening_approach (2-min Cold Open w/ Vine Barricade, Auto-Sparky Cradle & Causeway combat) -> hollow_haven Sanctuary Hub <-> hollow_courtyard, wired 4 Relics (static_dash, thread_siphon, split_shaft, sparky_overclock), 3 Workbench upgrades, 4-tab MetaModalOverlay (Workbench, Loom-Altar, Journal, Bestiary/Codex), backwards-compatible SaveManagerV3 hydration, & fixed live-caught P1 header overlap + (Sealed) prompt, passing Blind Real-Input Chrome QA 5/5/5/5/5/5 (0 errors, 0 tile seams)",
+  "overall_progress_pct": 36,
   "overall_progress_source": "explicit",
   "completion_estimate": {
     "estimated_date": "2027-01-10",
     "earliest_date": "2027-01-08",
-    "latest_date": "2027-01-14",
+    "latest_date": "2027-01-13",
     "remaining_weeks": 1.9,
-    "remaining_units": 146.2,
-    "units_per_week": 75.0,
-    "calibration_units_per_10pct": 18.75,
+    "remaining_units": 75.0,
+    "units_per_week": 40.0,
+    "calibration_units_per_10pct": 10.0,
     "target_label": "Roadmap Completion",
     "source": "auto",
     "pinned_date": false,
     "is_paused": false,
-    "basis": "78% remaining (~146.2 u est.) at 75 u/wk (40% budget)"
+    "basis": "75% remaining (~75 u est.) at 40 u/wk (40% budget)"
   },
   "autopilot": {
     "status": "active",
     "weekly_budget_pct": 40,
-    "iso_week": "2026-W52",
-    "units_spent_week": 75.0,
-    "units_cap_week": 75.0,
+    "iso_week": "2026-W53",
+    "units_spent_week": 8.0,
+    "units_cap_week": 40.0,
     "target_branch": "main"
   },
   "build_health": {
     "passing": true,
-    "summary": "PASS (51 files, 365 tests) + npm run build + qa_sheet.py (18/18) + V3 Real-Input Chrome PASS",
-    "tests_passed": 365,
-    "tests_total": 365
+    "summary": "PASS (52 files, 371 tests) + npm run build + qa_sheet.py (14/14) + Chrome PASS",
+    "tests_passed": 371,
+    "tests_total": 371
   },
   "attention_count": 0,
   "open_inbox_count": 0,
   "awaiting_art_count": 0,
   "latest_commit": {
-    "sha": "a5f0ccc",
-    "date": "2026-12-27",
-    "relative_time": "7 hours ago",
-    "subject": "fix(preload): prevent 98% mobile boot freeze via fast V3 manifest, background SFX streaming & stall watchdog",
+    "sha": "9525e80",
+    "date": "2026-12-28",
+    "relative_time": "10 seconds ago",
+    "subject": "feat(auto): ship V3-M2.1 & V3-M2.2 Cold Open, Hollow Haven Hub, V3-ART-08 & Meta UI",
     "author": "Jonathan D. Rubin"
   },
   "next_queue": [
     {
-      "title": "V3-M2.1 \u2014 Hollow Haven Sanctuary Hub, Playable 2-Min Cold Open & V3-ART-08 NPC/HUD Art Pack: build playable awakening sequence flowing cleanly into Hollow Haven Hub + V3-ART-08 pixel NPCs & 48\u00d748 portraits (*Archivist-Unit 04*, *Loom-Keeper Automaton*), woven Scarf HP segments, and brass prompt art (internally inspected & signed off by art-ux-director per D26).",
-      "units": "4 units",
-      "owner": "art-ux-director + lead-engineer"
-    },
-    {
-      "title": "V3-M2.2 \u2014 Workbench Upgrades, Loom-Altar Relics, Quest Journal & Bestiary/Codex: wire Heart-Stone Shrine rest/refill/save, gear upgrades, equippable Relics, live Quest whisper + Journal, Bestiary/Codex entries, and verify via Blind Real-Input Chrome QA.",
+      "title": "V3-M2.3 \u2014 3-Slot Save Select (blightmind_v3_slot_1..3), Reactive Audio Stems & V3-M2 Studio Exit Gate: build Title 3-slot Save UI (previewing zone, playtime, Relics, Threads, delete/continue), add reactive Exploration/Combat/Sanctuary WebAudio stems + Hub upgrade/forge DSP cues, run full V3-M2 Exit Gate Chrome QA, and unlock V3-M3.",
       "units": "4 units",
       "owner": "lead-engineer + qa-playtest-lead"
     },
     {
-      "title": "V3-M2.3 \u2014 3-Slot Save Select (blightmind_v3_slot_1..3), Reactive Audio Stems & V3-M2 Studio Exit Gate: Title 3-slot Save UI, reactive Exploration/Combat audio crossfades + new DSP cues, full desktop + mobile touch verification, and V3-M2 internal sign-off to unlock V3-M3.",
-      "units": "3 units",
+      "title": "V3-M3.1 \u2014 Zone 1 (Overgrown Avenue) Multi-Screen World & Heart-Beacon Outpost: build interconnected boulevard zone extending north from hollow_courtyard with cover lanes, secret Relic chests, lore terminals, unlockable Hub shortcut, and Zone 1 Heart-Beacon checkpoint.",
+      "units": "4 units",
+      "owner": "art-ux-director + lead-engineer"
+    },
+    {
+      "title": "V3-M3.2 \u2014 Subway Sump Blight Artery Dungeon #1 & Bow/Sparky Circuit Puzzles: build handcrafted 6\u20138 room Underground Sump dungeon leading toward Boss #1 (*The Sunken Conductor*).",
+      "units": "4 units",
       "owner": "lead-engineer + qa-playtest-lead"
     }
   ],
@@ -68,29 +68,29 @@
       "kind": "image"
     },
     {
-      "label": "v3_m1d_roll_contact_3x.png",
-      "path": "assets/style/proofs/v3_m1d/v3_m1d_roll_contact_3x.png",
+      "label": "v3_m2_hub_contact_3x.png",
+      "path": "assets/style/proofs/v3_m2/v3_m2_hub_contact_3x.png",
       "kind": "image"
     },
     {
-      "label": "v3_m1d_roll_preview.gif",
-      "path": "assets/style/proofs/v3_m1d/v3_m1d_roll_preview.gif",
+      "label": "v3_m2_hub_preview.gif",
+      "path": "assets/style/proofs/v3_m2/v3_m2_hub_preview.gif",
       "kind": "gif"
     },
     {
-      "label": "weaver_roll.png",
-      "path": "assets/sprites/v3/weaver_roll.png",
+      "label": "archivist_npc.png",
+      "path": "assets/sprites/v3/archivist_npc.png",
       "kind": "image"
     },
     {
-      "label": "v3_m1c_weaver_idle_collar_3x.png",
-      "path": "assets/style/proofs/v3_m1c/v3_m1c_weaver_idle_collar_3x.png",
+      "label": "loom_keeper_npc.png",
+      "path": "assets/sprites/v3/loom_keeper_npc.png",
       "kind": "image"
     },
     {
-      "label": "v3_m1c_idle_preview.gif",
-      "path": "assets/style/proofs/v3_m1c/v3_m1c_idle_preview.gif",
-      "kind": "gif"
+      "label": "hub_portraits.png",
+      "path": "assets/sprites/v3/hub_portraits.png",
+      "kind": "image"
     }
   ]
 }
