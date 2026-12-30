@@ -16,6 +16,7 @@ import { V3_HUD_CLICK_REGISTRY_KEY } from '../core/V3InputController';
 import { AudioSystem } from '../systems/AudioSystem';
 
 export interface MetaModalStateSnapshot {
+    zoneId?: string;
     threads: number;
     upgrades: V3UpgradeState;
     relics: string[];
@@ -402,28 +403,28 @@ export class MetaModalOverlay {
         const header = this.scene.add.text(
             x,
             y,
-            'WEAVER VOYAGE JOURNAL — Sanctuary & Courtyard milestones.',
-            { fontFamily: GameConfig.ui.fontFamily, fontSize: '14px', color: '#cfc5b4', wordWrap: { width: w - 150 } }
+            'WEAVER VOYAGE JOURNAL — Sanctuary, Courtyard & Avenue milestones.',
+            { fontFamily: GameConfig.ui.fontFamily, fontSize: '13px', color: '#cfc5b4', wordWrap: { width: w - 150 } }
         );
         this.contentContainer.add(header);
 
         const chapters = evaluateQuestChapters(this.snapshot.flags, this.snapshot.relics);
-        let curY = y + 32;
+        let curY = y + 26;
         for (const ch of chapters) {
-            const boxH = 38 + ch.steps.length * 26;
+            const boxH = 30 + ch.steps.length * 19;
             const bg = this.scene.add.graphics();
             bg.fillStyle(0x161221, 0.93);
-            bg.fillRoundedRect(x, curY, w, boxH, 7);
-            bg.lineStyle(1.4, ch.completed ? 0x5fe39b : GameConfig.ui.brassLight, 0.9);
-            bg.strokeRoundedRect(x, curY, w, boxH, 7);
+            bg.fillRoundedRect(x, curY, w, boxH, 6);
+            bg.lineStyle(1.3, ch.completed ? 0x5fe39b : GameConfig.ui.brassLight, 0.9);
+            bg.strokeRoundedRect(x, curY, w, boxH, 6);
 
             const title = this.scene.add.text(
-                x + 16,
-                curY + 12,
+                x + 14,
+                curY + 8,
                 ch.completed ? `${ch.title}   [COMPLETE]` : ch.title,
                 {
                     fontFamily: GameConfig.ui.fontFamily,
-                    fontSize: '16px',
+                    fontSize: '14px',
                     fontStyle: 'bold',
                     color: ch.completed ? '#5fe39b' : '#f2d9a2'
                 }
@@ -433,19 +434,42 @@ export class MetaModalOverlay {
             for (let s = 0; s < ch.steps.length; s++) {
                 const st = ch.steps[s];
                 const line = this.scene.add.text(
-                    x + 28,
-                    curY + 38 + s * 24,
+                    x + 26,
+                    curY + 28 + s * 19,
                     `${st.done ? '✓' : '○'}  ${st.label}`,
                     {
                         fontFamily: GameConfig.ui.fontFamily,
-                        fontSize: '13px',
+                        fontSize: '12px',
                         color: st.done ? '#9ef0e6' : '#e2d7c5'
                     }
                 );
                 this.contentContainer.add(line);
             }
 
-            curY += boxH + 12;
+            curY += boxH + 7;
+        }
+
+        // Fast Travel Beacon button once Boulevard Heart-Beacon is lit!
+        if (this.snapshot.flags.avenue_beacon_lit) {
+            const inAvenue = this.snapshot.zoneId === 'overgrown_avenue';
+            const warpLabel = inAvenue
+                ? '[ FAST TRAVEL → HOLLOW HAVEN ]'
+                : '[ FAST TRAVEL → AVENUE HEART-BEACON ]';
+            const warpBtn = this.scene.add.text(x + w * 0.5, curY + 14, warpLabel, {
+                fontFamily: GameConfig.ui.fontFamily,
+                fontSize: '13px',
+                fontStyle: 'bold',
+                color: '#0b0a10',
+                backgroundColor: '#9ef0e6',
+                padding: { x: 16, y: 6 }
+            }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+            warpBtn.on('pointerdown', () => this.markHudClick());
+            warpBtn.on('pointerup', () => {
+                this.markHudClick();
+                this.close();
+                this.scene.game?.events?.emit(Events.V3_FAST_TRAVEL_REQUEST);
+            });
+            this.contentContainer.add(warpBtn);
         }
     }
 
@@ -506,12 +530,12 @@ export class MetaModalOverlay {
             ly += cardH + 10;
         }
 
-        // Right column: Codex lore entries
+        // Right column: Codex lore entries (compact 74px cards so all 5 fit cleanly!)
         const rx = x + colW + 16;
-        let ry = y + 28;
+        let ry = y + 26;
         for (const entry of V3_CODEX_ENTRIES) {
             const unlocked = this.snapshot.unlockedCodex.includes(entry.id);
-            const cardH = 90;
+            const cardH = 74;
             const bg = this.scene.add.graphics();
             bg.fillStyle(0x161221, 0.94);
             bg.fillRoundedRect(rx, ry, colW, cardH, 6);
@@ -520,31 +544,31 @@ export class MetaModalOverlay {
 
             const title = this.scene.add.text(
                 rx + 12,
-                ry + 9,
+                ry + 7,
                 unlocked ? `${entry.title}` : '??? · Encrypted Log',
                 {
                     fontFamily: GameConfig.ui.fontFamily,
-                    fontSize: '13px',
+                    fontSize: '12px',
                     fontStyle: 'bold',
                     color: unlocked ? '#9ef0e6' : '#736b80'
                 }
             );
             const body = this.scene.add.text(
                 rx + 12,
-                ry + 28,
+                ry + 24,
                 unlocked
                     ? entry.body
                     : 'Speak with Sanctuary automatons or read Old Engineer terminals to decrypt.',
                 {
                     fontFamily: GameConfig.ui.fontFamily,
-                    fontSize: '11px',
+                    fontSize: '10px',
                     color: unlocked ? '#d8cfc0' : '#7d758a',
                     wordWrap: { width: colW - 24 },
                     lineSpacing: 2
                 }
             );
             this.contentContainer.add([bg, title, body]);
-            ry += cardH + 8;
+            ry += cardH + 6;
         }
     }
 

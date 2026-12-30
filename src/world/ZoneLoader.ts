@@ -6,6 +6,7 @@ import {
     tileToWorldCenter
 } from './CollisionUtil';
 import {
+    V3_AVENUE_PROP_FRAME,
     V3_HUB_STATION_FRAME,
     V3_PROP_FRAME,
     V3_TILE,
@@ -181,13 +182,15 @@ export class ZoneLoader {
             addStaticColliderRect(car.col * ts + 4, car.row * ts + 4, ts * 2 - 8, ts - 6);
         }
 
-        // 4. Decorative & Atmospheric Props (lamps, saplings, planters, benches, reactive swaying grass)
+        // 4. Decorative & Atmospheric Props (lamps, saplings, planters, benches, avenue cover, reactive swaying grass)
         const swayingGrass: SwayingGrassProp[] = [];
         const lanternHalos: Array<{ halo: Phaser.GameObjects.Arc; x: number; y: number }> = [];
         for (const prop of zone.props) {
             const pos = tileToWorldCenter(prop.col, prop.row, ts);
-            const sprite = scene.add.sprite(pos.x, pos.y, V3_ASSET_KEYS.PROPS, prop.frame);
-            const isGrass = prop.frame === V3_PROP_FRAME.GRASS_TUFT_1 || prop.frame === V3_PROP_FRAME.GRASS_TUFT_2;
+            const useAvenueSheet = prop.sheet === 'avenue_props' && hasValidV3Texture(scene, V3_ASSET_KEYS.AVENUE_PROPS);
+            const sheetKey = useAvenueSheet ? V3_ASSET_KEYS.AVENUE_PROPS : V3_ASSET_KEYS.PROPS;
+            const sprite = scene.add.sprite(pos.x, pos.y, sheetKey, prop.frame);
+            const isGrass = !useAvenueSheet && (prop.frame === V3_PROP_FRAME.GRASS_TUFT_1 || prop.frame === V3_PROP_FRAME.GRASS_TUFT_2);
             sprite.setDepth(isGrass ? 3 : pos.y + (prop.depthOffset ?? 4));
 
             if (isGrass) {
@@ -205,11 +208,17 @@ export class ZoneLoader {
             }
 
             if (prop.solid) {
-                addStaticColliderRect(pos.x - 10, pos.y - 6, 20, 14);
+                if (useAvenueSheet && prop.frame === V3_AVENUE_PROP_FRAME.BUS_KIOSK) {
+                    addStaticColliderRect(pos.x - 14, pos.y - 9, 28, 18);
+                } else if (useAvenueSheet && prop.frame === V3_AVENUE_PROP_FRAME.JERSEY_BARRIER) {
+                    addStaticColliderRect(pos.x - 13, pos.y - 6, 26, 14);
+                } else {
+                    addStaticColliderRect(pos.x - 10, pos.y - 6, 20, 14);
+                }
             }
 
             if (prop.glowColor !== undefined && prop.glowRadius) {
-                const isLantern = prop.frame === V3_PROP_FRAME.LAMP_POST_LIT;
+                const isLantern = !useAvenueSheet && prop.frame === V3_PROP_FRAME.LAMP_POST_LIT;
                 const halo = scene.add.circle(pos.x, pos.y - 4, prop.glowRadius, prop.glowColor, isLantern ? 0.19 : 0.13);
                 halo.setDepth(4);
                 halo.setBlendMode?.(Phaser.BlendModes.ADD);
@@ -385,6 +394,50 @@ export class ZoneLoader {
                         repeat: -1
                     });
                 }
+            } else if (inter.kind === 'heart_beacon') {
+                const isLit = Boolean(flags[inter.flagKey ?? 'avenue_beacon_lit']);
+                const hasBeaconTex = scene.textures?.exists?.('beacon');
+                const texKey = hasBeaconTex ? 'beacon' : V3_ASSET_KEYS.PROPS;
+                const startFrame = hasBeaconTex ? (isLit ? 0 : 4) : V3_PROP_FRAME.SAPLING_GLOW;
+                sprite = scene.add.sprite(pos.x, pos.y + 6, texKey, startFrame);
+                sprite.setOrigin(0.5, 0.78);
+                sprite.setDepth(pos.y + 5);
+                if (hasBeaconTex && isLit && scene.anims?.exists?.('beacon_lit')) {
+                    sprite.play('beacon_lit');
+                }
+                addStaticColliderRect(pos.x - 10, pos.y - 6, 20, 16);
+                glow = scene.add.circle(pos.x, pos.y - 4, isLit ? 54 : 26, isLit ? 0x9ef0e6 : 0xf2d9a2, isLit ? 0.2 : 0.1);
+                glow.setDepth(4);
+                glow.setBlendMode?.(Phaser.BlendModes.ADD);
+                scene.tweens?.add?.({
+                    targets: glow,
+                    alpha: { from: isLit ? 0.14 : 0.06, to: isLit ? 0.26 : 0.14 },
+                    scale: { from: 0.94, to: 1.08 },
+                    duration: 1650,
+                    yoyo: true,
+                    repeat: -1,
+                    ease: 'Sine.easeInOut'
+                });
+            } else if (inter.kind === 'subway_entrance') {
+                const hasSubwayTex = hasValidV3Texture(scene, V3_ASSET_KEYS.SUBWAY_ENTRANCE);
+                const texKey = hasSubwayTex ? V3_ASSET_KEYS.SUBWAY_ENTRANCE : V3_ASSET_KEYS.PROPS;
+                sprite = scene.add.sprite(pos.x, pos.y, texKey, hasSubwayTex ? 0 : V3_PROP_FRAME.TERMINAL_IDLE);
+                sprite.setDepth(pos.y + 2);
+                if (hasSubwayTex && scene.anims?.exists?.('v3_subway_entrance_pulse')) {
+                    sprite.play('v3_subway_entrance_pulse');
+                }
+                glow = scene.add.circle(pos.x, pos.y + 4, 42, 0x9d4edd, 0.18);
+                glow.setDepth(4);
+                glow.setBlendMode?.(Phaser.BlendModes.ADD);
+                scene.tweens?.add?.({
+                    targets: glow,
+                    alpha: { from: 0.12, to: 0.24 },
+                    scale: { from: 0.94, to: 1.08 },
+                    duration: 1400,
+                    yoyo: true,
+                    repeat: -1,
+                    ease: 'Sine.easeInOut'
+                });
             } else if (inter.kind === 'lore_terminal') {
                 sprite = scene.add.sprite(pos.x, pos.y, V3_ASSET_KEYS.PROPS, V3_PROP_FRAME.TERMINAL_IDLE);
                 sprite.setDepth(pos.y + 2);

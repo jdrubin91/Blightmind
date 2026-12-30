@@ -12,6 +12,7 @@ import { loadGameSettings, saveGameSettings } from '../core/GameSettings';
 import { AudioSystem } from '../systems/AudioSystem';
 
 export interface V3HudSyncPayload {
+    zoneId?: string;
     hp: number;
     maxHp: number;
     threadEnergy: number;
@@ -82,6 +83,7 @@ export class V3HudScene extends Phaser.Scene {
     private metaModal!: MetaModalOverlay;
     private pauseContainer!: Phaser.GameObjects.Container;
     private shakeToggleText!: Phaser.GameObjects.Text;
+    private fastTravelBtn!: Phaser.GameObjects.Text;
     private isPaused = false;
     private isDialogueOpen = false;
     private isStationOpen = false;
@@ -405,6 +407,7 @@ export class V3HudScene extends Phaser.Scene {
         this.bindGameEvent(Events.V3_PAUSE_TOGGLED, (paused?: boolean) => {
             const next = typeof paused === 'boolean' ? paused : !this.isPaused;
             this.isPaused = next;
+            this.syncFastTravelButton();
             this.pauseContainer.setVisible(next);
         });
         this.bindGameEvent(Events.V3_TOUCH_OVERLAY_SYNC, (snapshot: V3TouchOverlaySnapshot) => {
@@ -643,8 +646,8 @@ export class V3HudScene extends Phaser.Scene {
     private buildPauseModal(w: number, h: number): void {
         const cx = Math.round(w * 0.5);
         const cy = Math.round(h * 0.5);
-        const boxW = 370;
-        const boxH = 382;
+        const boxW = 380;
+        const boxH = 426;
 
         const scrim = this.add.rectangle(cx, cy, w, h, 0x050408, 0.72);
         const panel = this.add.graphics();
@@ -653,7 +656,7 @@ export class V3HudScene extends Phaser.Scene {
         panel.lineStyle(2, GameConfig.ui.brassLight, 1);
         panel.strokeRoundedRect(cx - boxW / 2, cy - boxH / 2, boxW, boxH, 8);
 
-        const title = this.add.text(cx, cy - 154, 'VOYAGE PAUSED', {
+        const title = this.add.text(cx, cy - 176, 'VOYAGE PAUSED', {
             fontFamily: GameConfig.ui.fontFamily,
             fontSize: '22px',
             color: '#f2d9a2'
@@ -678,24 +681,29 @@ export class V3HudScene extends Phaser.Scene {
             return btn;
         };
 
-        const resumeBtn = makeBtn(cy - 102, 'RESUME', () => {
+        const resumeBtn = makeBtn(cy - 126, 'RESUME', () => {
             this.game.events.emit(Events.V3_PAUSE_TOGGLED, false);
         });
-        const journalBtn = makeBtn(cy - 56, 'QUEST JOURNAL [J]', () => {
+        const journalBtn = makeBtn(cy - 80, 'QUEST JOURNAL [J]', () => {
             this.game.events.emit(Events.V3_PAUSE_TOGGLED, false);
             this.game.events.emit(Events.V3_OPEN_STATION, 'journal' as V3StationMode);
         });
-        const bestiaryBtn = makeBtn(cy - 10, 'BESTIARY & CODEX [B]', () => {
+        const bestiaryBtn = makeBtn(cy - 34, 'BESTIARY & CODEX [B]', () => {
             this.game.events.emit(Events.V3_PAUSE_TOGGLED, false);
             this.game.events.emit(Events.V3_OPEN_STATION, 'bestiary' as V3StationMode);
         });
-        const shrineBtn = makeBtn(cy + 36, 'REST AT HEART-STONE', () => {
+        const shrineBtn = makeBtn(cy + 12, 'REST AT HEART-STONE', () => {
             this.game.events.emit(Events.V3_REST_AT_SHRINE_REQUEST);
             this.game.events.emit(Events.V3_PAUSE_TOGGLED, false);
         });
+        this.fastTravelBtn = makeBtn(cy + 58, 'FAST TRAVEL → AVENUE BEACON', () => {
+            this.game.events.emit(Events.V3_PAUSE_TOGGLED, false);
+            this.game.events.emit(Events.V3_FAST_TRAVEL_REQUEST);
+        });
+        this.fastTravelBtn.setColor('#9ef0e6');
 
         const settings = loadGameSettings(this.registry);
-        this.shakeToggleText = makeBtn(cy + 82, `SCREEN SHAKE: ${settings.screenShake ? 'ON' : 'OFF'}`, () => {
+        this.shakeToggleText = makeBtn(cy + 104, `SCREEN SHAKE: ${settings.screenShake ? 'ON' : 'OFF'}`, () => {
             const cur = loadGameSettings(this.registry);
             const next = { ...cur, screenShake: !cur.screenShake };
             saveGameSettings(next, this.registry);
@@ -703,7 +711,7 @@ export class V3HudScene extends Phaser.Scene {
             this.shakeToggleText.setText(`SCREEN SHAKE: ${next.screenShake ? 'ON' : 'OFF'}`);
         });
 
-        const titleBtn = makeBtn(cy + 132, 'SAVE & RETURN TO TITLE', () => {
+        const titleBtn = makeBtn(cy + 154, 'SAVE & RETURN TO TITLE', () => {
             this.game.events.emit(Events.V3_RETURN_TITLE);
         });
 
@@ -715,10 +723,22 @@ export class V3HudScene extends Phaser.Scene {
             journalBtn,
             bestiaryBtn,
             shrineBtn,
+            this.fastTravelBtn,
             this.shakeToggleText,
             titleBtn
         ]);
         this.pauseContainer.setDepth(2500).setVisible(false);
+        this.syncFastTravelButton();
+    }
+
+    private syncFastTravelButton(): void {
+        if (!this.fastTravelBtn) return;
+        const lit = Boolean(this.lastState.flags?.avenue_beacon_lit);
+        this.fastTravelBtn.setVisible(lit);
+        if (lit) {
+            const inAvenue = this.lastState.zoneId === 'overgrown_avenue';
+            this.fastTravelBtn.setText(inAvenue ? 'FAST TRAVEL → HOLLOW HAVEN' : 'FAST TRAVEL → AVENUE BEACON');
+        }
     }
 
     private redrawTouchOverlay(snapshot: V3TouchOverlaySnapshot): void {
@@ -780,6 +800,7 @@ export class V3HudScene extends Phaser.Scene {
 
     private toMetaSnapshot(s: V3HudSyncPayload): MetaModalStateSnapshot {
         return {
+            zoneId: s.zoneId,
             threads: s.threads,
             upgrades: s.upgrades ?? { bowLevel: 0, spoolLevel: 0, cloakLevel: 0 },
             relics: s.relics ?? [],

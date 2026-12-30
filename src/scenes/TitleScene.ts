@@ -6,7 +6,24 @@ import { GameConfig } from '../config/GameConfig';
 import { isCompactPortraitViewport } from '../core/TouchInput';
 import { ChargeReticle } from '../ui/ChargeReticle';
 import { AudioSystem } from '../systems/AudioSystem';
-import { SaveManagerV3 } from '../state/SaveManagerV3';
+import { SaveManagerV3, SaveSlotIndex } from '../state/SaveManagerV3';
+import { getZoneById } from '../world/ZoneRegistry';
+
+export function formatVoyagePlayTime(ms: number): string {
+    const totalSec = Math.max(0, Math.floor((Number.isFinite(ms) ? ms : 0) / 1000));
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function formatZoneDisplayName(zoneId: string): string {
+    if (!zoneId) return 'Unknown Ruins';
+    const zone = getZoneById(zoneId);
+    const raw = zone.id === zoneId ? zone.name : zoneId.replace(/_/g, ' ');
+    return raw
+        .toLowerCase()
+        .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
 
 /**
  * TitleScene
@@ -14,11 +31,16 @@ import { SaveManagerV3 } from '../state/SaveManagerV3';
  * Atmospheric title and main menu:
  * - Continue existing voyage
  * - New Voyage (with brass overwrite confirmation modal when a save exists)
+ * - 3-Slot Save Select modal (blightmind_v3_slot_0..2)
  * - Controls guide modal
  */
 export class TitleScene extends Phaser.Scene {
     private controlsContainer?: Phaser.GameObjects.Container;
     private confirmContainer?: Phaser.GameObjects.Container;
+    private saveSlotsContainer?: Phaser.GameObjects.Container;
+    private saveSlotsModalObjects: Array<{ destroy?: () => any }> = [];
+    private saveSlotsModalOpen: boolean = false;
+    private pendingEraseSlot: SaveSlotIndex | null = null;
     private confirmModalObjects: Array<{ setVisible?: (v: boolean) => any }> = [];
     private confirmModalOpen: boolean = false;
     private keyEnterHandler?: () => void;
@@ -33,10 +55,15 @@ export class TitleScene extends Phaser.Scene {
         this.confirmModalOpen = false;
         this.confirmModalObjects = [];
         this.confirmContainer = undefined;
+        this.saveSlotsModalOpen = false;
+        this.saveSlotsModalObjects = [];
+        this.saveSlotsContainer = undefined;
+        this.pendingEraseSlot = null;
         this.controlsContainer = undefined;
 
         const audio = AudioSystem.getInstance(this);
         audio.setMusicSlot('title');
+        audio.setCombatIntensity(0);
         audio.setDeepPulseProximity(0);
 
         const width = this.cameras.main.width;
@@ -92,8 +119,8 @@ export class TitleScene extends Phaser.Scene {
         }).setOrigin(0.5);
 
         // Menu buttons
-        const menuY = height * 0.52;
-        const spacing = compact ? 66 : 52;
+        const menuY = height * 0.48;
+        const spacing = compact ? 58 : 48;
 
         this.createButton(
             width / 2,
@@ -116,6 +143,15 @@ export class TitleScene extends Phaser.Scene {
         this.createButton(
             width / 2,
             menuY + spacing * 2,
+            'VOYAGE SLOTS [1 / 2 / 3]',
+            true,
+            () => this.showSaveSlotsModal(),
+            compact
+        );
+
+        this.createButton(
+            width / 2,
+            menuY + spacing * 3,
             'CONTROLS & HOW TO SURVIVE',
             true,
             () => this.showControlsModal(),
@@ -131,7 +167,7 @@ export class TitleScene extends Phaser.Scene {
 
         // Keyboard navigation
         this.keyEnterHandler = () => {
-            if (this.confirmModalOpen) {
+            if (this.confirmModalOpen || this.saveSlotsModalOpen) {
                 return;
             }
             if (this.controlsContainer?.visible) {
@@ -145,6 +181,8 @@ export class TitleScene extends Phaser.Scene {
         this.keyEscHandler = () => {
             if (this.confirmModalOpen) {
                 this.cancelNewVoyage();
+            } else if (this.saveSlotsModalOpen) {
+                this.hideSaveSlotsModal();
             } else if (this.controlsContainer?.visible) {
                 this.controlsContainer.setVisible(false);
             }
@@ -314,24 +352,253 @@ export class TitleScene extends Phaser.Scene {
         this.confirmModalObjects.forEach(o => o.setVisible?.(false));
     }
 
-    private startVoyage(isNewVoyage: boolean): void {
+    private startVoyage(isNewVoyage: boolean, slotOverride?: SaveSlotIndex): void {
         const hostManager: HostManager = this.registry.get('hostManager');
         const worldState: WorldState = this.registry.get('worldState');
+        const targetSlot: SaveSlotIndex =
+            slotOverride !== undefined
+                ? slotOverride
+                : isNewVoyage
+                    ? 0
+                    : SaveManagerV3.getActiveSlot();
 
         if (isNewVoyage) {
-            console.log('[TitleScene] Resetting voyage for a new journey...');
+            console.log(`[TitleScene] Resetting voyage in slot ${targetSlot + 1} for a new journey...`);
             hostManager?.clearSave();
             TrapInventory.resetAll();
             const mapGrid = this.cache?.json?.get('map_grid');
             worldState?.resetForNewVoyage(mapGrid);
             hostManager?.saveState();
-            SaveManagerV3.resetSlotForNewVoyage(0);
+            SaveManagerV3.resetSlotForNewVoyage(targetSlot);
+        } else {
+            SaveManagerV3.setActiveSlot(targetSlot);
         }
 
-        const activeSlot = isNewVoyage ? 0 : SaveManagerV3.getActiveSlot();
-        console.log('[TitleScene] Starting PlayScene (V3.0 Courtyard) and launching V3HudScene...');
-        this.scene.start('PlayScene', { slotIndex: activeSlot, isNewVoyage });
+        console.log(`[TitleScene] Starting PlayScene (Slot ${targetSlot + 1}) and launching V3HudScene...`);
+        this.scene.start('PlayScene', { slotIndex: targetSlot, isNewVoyage });
         this.scene.launch('V3HudScene');
+    }
+
+    public isSaveSlotsModalOpen(): boolean {
+        return this.saveSlotsModalOpen;
+    }
+
+    public selectSaveSlot(slotIndex: SaveSlotIndex, isNewVoyage: boolean): void {
+        AudioSystem.playFromScene(this, 'sfx_ui_select');
+        this.hideSaveSlotsModal();
+        this.startVoyage(isNewVoyage, slotIndex);
+    }
+
+    public eraseSaveSlot(slotIndex: SaveSlotIndex): void {
+        SaveManagerV3.deleteSlot(slotIndex);
+        this.pendingEraseSlot = null;
+        AudioSystem.playFromScene(this, 'sfx_ui_back');
+        if (this.saveSlotsModalOpen) {
+            this.showSaveSlotsModal();
+        }
+    }
+
+    public hideSaveSlotsModal(): void {
+        this.saveSlotsModalOpen = false;
+        this.pendingEraseSlot = null;
+        this.saveSlotsContainer?.destroy?.();
+        this.saveSlotsContainer = undefined;
+        for (const obj of this.saveSlotsModalObjects) {
+            obj?.destroy?.();
+        }
+        this.saveSlotsModalObjects = [];
+    }
+
+    public showSaveSlotsModal(): void {
+        // Rebuild cleanly so live slot updates & inline erase confirm always stay crisp
+        this.saveSlotsContainer?.destroy?.();
+        this.saveSlotsContainer = undefined;
+        for (const obj of this.saveSlotsModalObjects) {
+            obj?.destroy?.();
+        }
+        this.saveSlotsModalObjects = [];
+        this.saveSlotsModalOpen = true;
+
+        const width = this.cameras?.main?.width ?? 1280;
+        const height = this.cameras?.main?.height ?? 720;
+        const compact = isCompactPortraitViewport();
+        const cx = width * 0.5;
+        const cy = height * 0.5;
+        const boxW = Math.min(compact ? 740 : 680, width - 48);
+        const boxH = Math.min(compact ? 520 : 454, height - 64);
+        const bx = Math.round(cx - boxW * 0.5);
+        const by = Math.round(cy - boxH * 0.5);
+
+        const items: any[] = [];
+
+        const overlay = this.add.graphics?.();
+        if (overlay) {
+            overlay.fillStyle(0x050408, 0.84);
+            overlay.fillRect(0, 0, width, height);
+            overlay.setDepth?.(45);
+            items.push(overlay);
+        }
+
+        const panel = this.add.graphics?.();
+        if (panel) {
+            panel.fillStyle(GameConfig.ui.darkGlass, 0.98);
+            panel.fillRoundedRect?.(bx, by, boxW, boxH, 10);
+            panel.lineStyle?.(2, GameConfig.ui.brassLight, 1);
+            panel.strokeRoundedRect?.(bx, by, boxW, boxH, 10);
+            panel.lineStyle?.(1, GameConfig.ui.brassDark, 0.85);
+            panel.strokeRoundedRect?.(bx + 5, by + 5, boxW - 10, boxH - 10, 7);
+            panel.setDepth?.(46);
+            items.push(panel);
+        }
+
+        const title = this.add.text(cx, by + 30, 'VOYAGE SAVE SLOTS', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: compact ? '26px' : '22px',
+            color: '#f2d9a2',
+            fontStyle: 'bold'
+        }).setOrigin(0.5).setDepth?.(47);
+        items.push(title);
+
+        const slots = SaveManagerV3.listSlots();
+        const activeSlot = SaveManagerV3.getActiveSlot();
+        const cardH = compact ? 114 : 98;
+        const cardGap = 12;
+        const cardW = boxW - 44;
+        const cardX = bx + 22;
+
+        for (let i = 0; i < slots.length; i++) {
+            const slot = slots[i];
+            const cardY = by + 64 + i * (cardH + cardGap);
+            const isActive = slot.slotIndex === activeSlot;
+            const confirmingErase = this.pendingEraseSlot === slot.slotIndex;
+
+            const cardBg = this.add.graphics?.();
+            if (cardBg) {
+                cardBg.fillStyle(isActive ? 0x221c33 : 0x151120, 0.95);
+                cardBg.fillRoundedRect?.(cardX, cardY, cardW, cardH, 7);
+                cardBg.lineStyle?.(isActive ? 2 : 1.2, isActive ? 0x9ef0e6 : GameConfig.ui.brassDark, 0.95);
+                cardBg.strokeRoundedRect?.(cardX, cardY, cardW, cardH, 7);
+                cardBg.setDepth?.(47);
+                items.push(cardBg);
+            }
+
+            const slotHeading = `SLOT ${slot.slotIndex + 1}${isActive ? '  ·  ACTIVE' : ''}`;
+            const headTxt = this.add.text(cardX + 16, cardY + 14, slotHeading, {
+                fontFamily: GameConfig.ui.fontFamily,
+                fontSize: compact ? '18px' : '15px',
+                fontStyle: 'bold',
+                color: isActive ? '#9ef0e6' : '#f2d9a2'
+            }).setDepth?.(48);
+            items.push(headTxt);
+
+            const detailLine = slot.exists
+                ? `${formatZoneDisplayName(slot.zoneId)}  ·  ${formatVoyagePlayTime(slot.playTimeMs)}`
+                : 'EMPTY THREAD — Ready for New Voyage';
+            const detailTxt = this.add.text(cardX + 16, cardY + (compact ? 42 : 38), detailLine, {
+                fontFamily: GameConfig.ui.fontFamily,
+                fontSize: compact ? '16px' : '14px',
+                color: slot.exists ? '#e2d7c5' : '#8b8299'
+            }).setDepth?.(48);
+            items.push(detailTxt);
+
+            if (slot.exists) {
+                const statsLine = `Relics: ${slot.relicCount}   ·   Threads: ${slot.threads}`;
+                const statsTxt = this.add.text(cardX + 16, cardY + (compact ? 70 : 62), statsLine, {
+                    fontFamily: GameConfig.ui.fontFamily,
+                    fontSize: compact ? '14px' : '12px',
+                    color: '#bfb5a4'
+                }).setDepth?.(48);
+                items.push(statsTxt);
+
+                if (confirmingErase) {
+                    const confirmEraseBtn = this.add.text(cardX + cardW - 122, cardY + cardH * 0.5, '[ CONFIRM ERASE ]', {
+                        fontFamily: GameConfig.ui.fontFamily,
+                        fontSize: compact ? '14px' : '13px',
+                        fontStyle: 'bold',
+                        color: '#ffd38a',
+                        backgroundColor: '#5c2128',
+                        padding: { x: 10, y: 7 }
+                    }).setOrigin(1, 0.5).setDepth?.(48);
+                    confirmEraseBtn.setInteractive?.({ useHandCursor: true });
+                    confirmEraseBtn.on?.('pointerup', () => this.eraseSaveSlot(slot.slotIndex));
+                    items.push(confirmEraseBtn);
+
+                    const cancelEraseBtn = this.add.text(cardX + cardW - 16, cardY + cardH * 0.5, '[ CANCEL ]', {
+                        fontFamily: GameConfig.ui.fontFamily,
+                        fontSize: compact ? '14px' : '13px',
+                        color: '#d0c8b0',
+                        backgroundColor: '#231d33',
+                        padding: { x: 10, y: 7 }
+                    }).setOrigin(1, 0.5).setDepth?.(48);
+                    cancelEraseBtn.setInteractive?.({ useHandCursor: true });
+                    cancelEraseBtn.on?.('pointerup', () => {
+                        this.pendingEraseSlot = null;
+                        AudioSystem.playFromScene(this, 'sfx_ui_back');
+                        this.showSaveSlotsModal();
+                    });
+                    items.push(cancelEraseBtn);
+                } else {
+                    const playBtn = this.add.text(cardX + cardW - 114, cardY + cardH * 0.5, '[ PLAY ]', {
+                        fontFamily: GameConfig.ui.fontFamily,
+                        fontSize: compact ? '16px' : '14px',
+                        fontStyle: 'bold',
+                        color: '#0b0a10',
+                        backgroundColor: '#9ef0e6',
+                        padding: { x: 14, y: 8 }
+                    }).setOrigin(1, 0.5).setDepth?.(48);
+                    playBtn.setInteractive?.({ useHandCursor: true });
+                    playBtn.on?.('pointerup', () => this.selectSaveSlot(slot.slotIndex, false));
+                    items.push(playBtn);
+
+                    const eraseBtn = this.add.text(cardX + cardW - 16, cardY + cardH * 0.5, '[ ERASE ]', {
+                        fontFamily: GameConfig.ui.fontFamily,
+                        fontSize: compact ? '15px' : '13px',
+                        color: '#e5989b',
+                        backgroundColor: '#2b1b24',
+                        padding: { x: 10, y: 8 }
+                    }).setOrigin(1, 0.5).setDepth?.(48);
+                    eraseBtn.setInteractive?.({ useHandCursor: true });
+                    eraseBtn.on?.('pointerup', () => {
+                        this.pendingEraseSlot = slot.slotIndex;
+                        AudioSystem.playFromScene(this, 'sfx_ui_move');
+                        this.showSaveSlotsModal();
+                    });
+                    items.push(eraseBtn);
+                }
+            } else {
+                const startBtn = this.add.text(cardX + cardW - 16, cardY + cardH * 0.5, '[ START IN SLOT ]', {
+                    fontFamily: GameConfig.ui.fontFamily,
+                    fontSize: compact ? '16px' : '14px',
+                    fontStyle: 'bold',
+                    color: '#f2d9a2',
+                    backgroundColor: '#2a223d',
+                    padding: { x: 14, y: 8 }
+                }).setOrigin(1, 0.5).setDepth?.(48);
+                startBtn.setInteractive?.({ useHandCursor: true });
+                startBtn.on?.('pointerup', () => this.selectSaveSlot(slot.slotIndex, true));
+                items.push(startBtn);
+            }
+        }
+
+        const closeBtn = this.add.text(cx, by + boxH - 28, '[ CLOSE (ESC) ]', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: compact ? '18px' : '15px',
+            color: '#e2d7c5',
+            backgroundColor: '#2e2547',
+            padding: { x: 18, y: 7 }
+        }).setOrigin(0.5).setDepth?.(48);
+        closeBtn.setInteractive?.({ useHandCursor: true });
+        closeBtn.on?.('pointerup', () => {
+            AudioSystem.playFromScene(this, 'sfx_ui_back');
+            this.hideSaveSlotsModal();
+        });
+        items.push(closeBtn);
+
+        this.saveSlotsModalObjects = items.filter(Boolean);
+        if (typeof this.add.container === 'function') {
+            this.saveSlotsContainer = this.add.container(0, 0, this.saveSlotsModalObjects as any[]);
+            this.saveSlotsContainer.setDepth?.(45);
+        }
     }
 
     private showControlsModal(): void {

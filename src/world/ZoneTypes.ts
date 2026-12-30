@@ -11,7 +11,9 @@ export type V3InteractableKind =
     | 'workbench'
     | 'loom_altar'
     | 'zone_portal'
-    | 'sparky_cradle';
+    | 'sparky_cradle'
+    | 'heart_beacon'
+    | 'subway_entrance';
 
 export interface ZoneGateDefinition {
     id: string;
@@ -25,6 +27,7 @@ export interface ZonePropDefinition {
     frame: number;
     col: number;
     row: number;
+    sheet?: 'props' | 'avenue_props';
     solid?: boolean;
     glowColor?: number;
     glowRadius?: number;
@@ -71,6 +74,7 @@ export interface ZoneInteractableDefinition {
     targetRow?: number;
     requiresFlag?: string;
     lockedToast?: string;
+    flagKey?: string;
 }
 
 export interface ZoneEnemySpawnDefinition {
@@ -185,4 +189,11 @@ export const V3_HUB_STATION_FRAME = Object.freeze({
 export const V3_PORTRAIT_FRAME = Object.freeze({
     ARCHIVIST: 0,
     LOOM_KEEPER: 1
+});
+
+export const V3_AVENUE_PROP_FRAME = Object.freeze({
+    JERSEY_BARRIER: 0,
+    BUS_KIOSK: 1,
+    CONDUIT_PYLON: 2,
+    STREET_SIGNPOST: 3
 });

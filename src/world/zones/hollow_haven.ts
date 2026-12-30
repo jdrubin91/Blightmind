@@ -257,6 +257,18 @@ export function buildHollowHavenZone(): ZoneDefinition {
                 targetZoneId: 'awakening_approach',
                 targetCol: 24,
                 targetRow: 9
+            },
+            {
+                id: 'haven_east_avenue_shortcut',
+                kind: 'zone_portal',
+                col: 25,
+                row: 11,
+                promptLabel: 'Fast-Link to Overgrown Avenue',
+                targetZoneId: 'overgrown_avenue',
+                targetCol: 4,
+                targetRow: 27,
+                requiresFlag: 'avenue_shortcut_open',
+                lockedToast: 'Pull the Avenue Shortcut Lever in Overgrown Avenue to unseal this link.'
             }
         ],
         enemies: [],

@@ -17,7 +17,9 @@ import {
 } from '../../config/V3Data';
 import { V3_BOOT_ASSET_KEYS } from '../../config/AssetManifest';
 import { PlayerStateMachine } from '../../combat/PlayerStateMachine';
-import { migrateV3Save, SaveManagerV3 } from '../../state/SaveManagerV3';
+import { createDefaultV3Save, migrateV3Save, SaveManagerV3 } from '../../state/SaveManagerV3';
+import { AudioSystem } from '../../systems/AudioSystem';
+import { formatVoyagePlayTime, formatZoneDisplayName, TitleScene } from '../../scenes/TitleScene';
 import { GameConfig } from '../../config/GameConfig';
 
 describe('V3-M2 Cold Open, Hollow Haven Sanctuary Hub, Relics & Workbench Progression', () => {
@@ -84,7 +86,7 @@ describe('V3-M2 Cold Open, Hollow Haven Sanctuary Hub, Relics & Workbench Progre
     it('computes Workbench upgrade scaling, 4 Relics, and applies them directly onto PlayerStateMachine', () => {
         expect(V3_RELICS.map((r) => r.id)).toEqual(['static_dash', 'thread_siphon', 'split_shaft', 'sparky_overclock']);
         expect(V3_BESTIARY_ENTRIES.length).toBe(3);
-        expect(V3_CODEX_ENTRIES.length).toBe(4);
+        expect(V3_CODEX_ENTRIES.length).toBe(5);
 
         const baseUpgrades = { bowLevel: 0, spoolLevel: 0, cloakLevel: 0 };
         expect(getNextUpgradeCost('bowLevel', 0)).toBe(30);
@@ -170,10 +172,15 @@ describe('V3-M2 Cold Open, Hollow Haven Sanctuary Hub, Relics & Workbench Progre
                 met_archivist: true,
                 met_loom_keeper: true,
                 cloister_gate_open: true,
-                courtyard_cleared: true
+                courtyard_cleared: true,
+                entered_overgrown_avenue: true,
+                avenue_beacon_lit: true,
+                avenue_shortcut_open: true,
+                subway_sump_discovered: true
             },
             ['thread_siphon']
         );
+        expect(chapters.length).toBe(4);
         expect(chapters.every((c) => c.completed)).toBe(true);
 
         // Fresh New Voyage starts in Awakening Approach Cold Open
@@ -197,5 +204,155 @@ describe('V3-M2 Cold Open, Hollow Haven Sanctuary Hub, Relics & Workbench Progre
         expect(legacy.upgrades).toEqual({ bowLevel: 0, spoolLevel: 0, cloakLevel: 0 });
         expect(legacy.discoveredEnemies).toEqual([]);
         expect(legacy.unlockedCodex).toEqual(['unravelling']);
+    });
+
+    it('V3-M2.3: supports sanctuary music mood, reactive combatIntensity01, and Forge/Relic/Quest/Barricade DSP cues', () => {
+        const createdOscs: any[] = [];
+        const mockParam = () => ({
+            value: 0,
+            setValueAtTime: vi.fn(),
+            linearRampToValueAtTime: vi.fn(),
+            exponentialRampToValueAtTime: vi.fn(),
+            setTargetAtTime: vi.fn()
+        });
+        const mockCtx: any = {
+            state: 'running',
+            currentTime: 1.0,
+            sampleRate: 22050,
+            destination: {},
+            resume: vi.fn(),
+            createGain: vi.fn(() => ({ gain: mockParam(), connect: vi.fn(), disconnect: vi.fn() })),
+            createBiquadFilter: vi.fn(() => ({ type: 'lowpass', frequency: mockParam(), connect: vi.fn(), disconnect: vi.fn() })),
+            createOscillator: vi.fn(() => {
+                const osc = { type: 'sine', frequency: mockParam(), connect: vi.fn(), disconnect: vi.fn(), start: vi.fn(), stop: vi.fn() };
+                createdOscs.push(osc);
+                return osc;
+            }),
+            createBuffer: vi.fn(() => ({ getChannelData: () => new Float32Array(256) })),
+            createBufferSource: vi.fn(() => ({ buffer: null, loop: false, connect: vi.fn(), disconnect: vi.fn(), start: vi.fn(), stop: vi.fn() }))
+        };
+
+        const audio = new AudioSystem({
+            audioContextFactory: () => mockCtx,
+            settings: { masterVolume: 1, sfxVolume: 1, ambienceVolume: 1 }
+        });
+        audio.unlock();
+
+        audio.setMusicSlot('sanctuary');
+        expect(audio.getMusicSlot()).toBe('sanctuary');
+
+        audio.setCombatIntensity(0.85);
+        expect(audio.getCombatIntensity()).toBeCloseTo(0.85, 3);
+        audio.setCombatIntensity(5);
+        expect(audio.getCombatIntensity()).toBe(1);
+        audio.setCombatIntensity(-2);
+        expect(audio.getCombatIntensity()).toBe(0);
+
+        // Trigger procedural motif tick & verify all 4 new DSP SFX synthesize cleanly with zero .wav files
+        audio.setCombatIntensity(0.75);
+        audio.update(10000, 16);
+        audio.update(30000, 16);
+
+        const beforeOscs = createdOscs.length;
+        expect(audio.playSfx('sfx_forge', { bypassCooldown: true })).toBe(true);
+        expect(audio.playSfx('sfx_relic', { bypassCooldown: true })).toBe(true);
+        expect(audio.playSfx('sfx_quest_complete', { bypassCooldown: true })).toBe(true);
+        expect(audio.playSfx('sfx_barricade_break', { bypassCooldown: true })).toBe(true);
+        // Each of the 4 cues spawns a primary + harmonic voice (8 oscillators total)
+        expect(createdOscs.length - beforeOscs).toBe(8);
+
+        audio.destroy();
+    });
+
+    it('V3-M2.3: TitleScene 3-Slot Save Select modal lists slots 1..3, switches active slot, and erases cleanly without touching others', () => {
+        expect(formatVoyagePlayTime(125000)).toBe('02:05');
+        expect(formatZoneDisplayName('hollow_haven')).toBe('Hollow Haven');
+        expect(formatZoneDisplayName('awakening_approach')).toBe('Awakening Approach');
+
+        // Populate Slot 1 (index 0) and Slot 3 (index 2), leaving Slot 2 (index 1) empty
+        const slot0 = createDefaultV3Save(0, Date.now(), 'hollow_haven');
+        slot0.threads = 95;
+        slot0.relics = ['static_dash'];
+        slot0.playTimeMs = 185000;
+        SaveManagerV3.saveSlot(0, slot0);
+
+        const slot2 = createDefaultV3Save(2, Date.now(), 'hollow_courtyard');
+        slot2.threads = 42;
+        slot2.playTimeMs = 65000;
+        SaveManagerV3.saveSlot(2, slot2);
+
+        const renderedTexts: string[] = [];
+        const kbHandlers = new Map<string, Function>();
+        const title = new TitleScene() as any;
+        title.cameras = { main: { width: 1280, height: 720 } };
+        title.registry = { get: vi.fn(() => undefined), set: vi.fn() };
+        title.cache = { json: { get: vi.fn(() => null) } };
+        title.scene = { start: vi.fn(), launch: vi.fn() };
+        title.textures = { exists: vi.fn(() => false) };
+        title.events = { on: vi.fn() };
+        title.input = {
+            keyboard: {
+                on: vi.fn((ev: string, fn: Function) => kbHandlers.set(ev, fn)),
+                off: vi.fn()
+            }
+        };
+        title.add = {
+            graphics: vi.fn(() => ({
+                fillStyle: vi.fn().mockReturnThis(),
+                fillRect: vi.fn().mockReturnThis(),
+                fillRoundedRect: vi.fn().mockReturnThis(),
+                lineStyle: vi.fn().mockReturnThis(),
+                strokeRoundedRect: vi.fn().mockReturnThis(),
+                setDepth: vi.fn().mockReturnThis(),
+                destroy: vi.fn()
+            })),
+            container: vi.fn(() => ({
+                setDepth: vi.fn().mockReturnThis(),
+                destroy: vi.fn()
+            })),
+            text: vi.fn((_x: number, _y: number, txt: string) => {
+                renderedTexts.push(txt);
+                const obj: any = {
+                    text: txt,
+                    setOrigin: vi.fn(),
+                    setStroke: vi.fn(),
+                    setDepth: vi.fn(),
+                    setInteractive: vi.fn(),
+                    setColor: vi.fn(),
+                    setBackgroundColor: vi.fn(),
+                    on: vi.fn(),
+                    destroy: vi.fn()
+                };
+                for (const k of Object.keys(obj)) {
+                    if (typeof obj[k] === 'function' && k !== 'destroy') obj[k].mockReturnValue(obj);
+                }
+                return obj;
+            })
+        };
+
+        title.create();
+        expect(renderedTexts).toContain('VOYAGE SLOTS [1 / 2 / 3]');
+
+        title.showSaveSlotsModal();
+        expect(title.isSaveSlotsModalOpen()).toBe(true);
+        expect(renderedTexts.some((t) => t.includes('SLOT 1'))).toBe(true);
+        expect(renderedTexts.some((t) => t.includes('SLOT 2'))).toBe(true);
+        expect(renderedTexts.some((t) => t.includes('SLOT 3'))).toBe(true);
+        expect(renderedTexts.some((t) => t.includes('Hollow Haven') && t.includes('03:05'))).toBe(true);
+        expect(renderedTexts.some((t) => t.includes('EMPTY THREAD'))).toBe(true);
+
+        // Erase slot 2 (SLOT 3) -> leaves slot 0 (SLOT 1) intact!
+        title.eraseSaveSlot(2);
+        expect(SaveManagerV3.hasSlot(2)).toBe(false);
+        expect(SaveManagerV3.hasSlot(0)).toBe(true);
+
+        // ESC closes save slots modal cleanly
+        kbHandlers.get('keydown-ESC')?.();
+        expect(title.isSaveSlotsModalOpen()).toBe(false);
+
+        // Selecting Slot 1 starts PlayScene in slot 0 and persists active slot
+        title.selectSaveSlot(0, false);
+        expect(SaveManagerV3.getActiveSlot()).toBe(0);
+        expect(title.scene.start).toHaveBeenCalledWith('PlayScene', { slotIndex: 0, isNewVoyage: false });
     });
 });

@@ -4,7 +4,7 @@ import { Events } from '../config/Events';
 import { SfxKey } from '../config/AssetManifest';
 import { GameSettingsData, loadGameSettings } from '../core/GameSettings';
 
-export type ProceduralMusicMood = 'title' | 'overworld' | 'dungeon' | 'boss' | 'victory';
+export type ProceduralMusicMood = 'title' | 'sanctuary' | 'overworld' | 'dungeon' | 'boss' | 'victory';
 
 export interface CustomMusicSlot {
     key: string;
@@ -48,6 +48,7 @@ const REGISTRY_KEY = 'audioSystem';
 
 const MOTIF_FREQUENCIES: Record<ProceduralMusicMood, readonly number[]> = {
     title: [293.66, 329.63, 349.23, 440.0, 523.25],
+    sanctuary: [329.63, 369.99, 440.0, 493.88, 659.25],
     overworld: [293.66, 329.63, 349.23, 440.0, 523.25],
     dungeon: [277.18, 311.13, 329.63, 415.3, 493.88],
     boss: [146.83, 155.56, 220.0, 233.08, 293.66],
@@ -56,6 +57,7 @@ const MOTIF_FREQUENCIES: Record<ProceduralMusicMood, readonly number[]> = {
 
 const DRONE_ROOT_HZ: Record<ProceduralMusicMood, number> = {
     title: 73.42,
+    sanctuary: 82.41,
     overworld: 73.42,
     dungeon: 69.3,
     boss: 55.0,
@@ -95,7 +97,12 @@ const FALLBACK_DSP_TONES: Record<string, { freq: number; endFreq: number; dur: n
     sfx_vessel_break: { freq: 240, endFreq: 56, dur: 0.34, type: 'triangle', lpf: 920 },
     sfx_ui_move: { freq: 620, endFreq: 420, dur: 0.04, type: 'sine', lpf: 1400 },
     sfx_ui_select: { freq: 540, endFreq: 880, dur: 0.08, type: 'sine', lpf: 1600 },
-    sfx_ui_back: { freq: 410, endFreq: 230, dur: 0.08, type: 'sine', lpf: 1100 }
+    sfx_ui_back: { freq: 410, endFreq: 230, dur: 0.08, type: 'sine', lpf: 1100 },
+    // V3-M2.3 Procedural DSP Cues (zero extra .wav preload requests!)
+    sfx_forge: { freq: 523.25, endFreq: 783.99, dur: 0.24, type: 'triangle', lpf: 2400 },
+    sfx_relic: { freq: 440, endFreq: 659.25, dur: 0.42, type: 'sine', lpf: 2600 },
+    sfx_quest_complete: { freq: 493.88, endFreq: 739.99, dur: 0.34, type: 'sine', lpf: 2800 },
+    sfx_barricade_break: { freq: 155, endFreq: 46, dur: 0.28, type: 'triangle', lpf: 780 }
 };
 
 function clamp01(val: number): number {
@@ -192,6 +199,7 @@ export class AudioSystem {
     private currentMusicSlot: MusicSlot = 'overworld';
 
     private deepPulseProximity01: number = 0;
+    private combatIntensity01: number = 0;
     private deepPulseAccumulatorMs: number = 0;
     private deepPulseBeatCount: number = 0;
     private nextMotifAtMs: number = 0;
@@ -748,12 +756,61 @@ export class AudioSystem {
 
             osc.start(t0);
             osc.stop(t0 + dur + 0.01);
+
+            // Harmonic second voice for rich V3-M2.3 procedural DSP cues (Forge, Relic, Quest, Barricade)
+            if (key === 'sfx_forge' || key === 'sfx_relic' || key === 'sfx_quest_complete' || key === 'sfx_barricade_break') {
+                const osc2 = ctx.createOscillator();
+                const env2 = ctx.createGain();
+                const delay = key === 'sfx_forge' ? 0.08 : key === 'sfx_quest_complete' ? 0.11 : 0.04;
+                const f2Start = key === 'sfx_barricade_break' ? 680 : spec.freq * 1.5;
+                const f2End = key === 'sfx_barricade_break' ? 190 : spec.endFreq * 1.5;
+                const d2 = key === 'sfx_barricade_break' ? 0.14 : dur * 0.9;
+
+                osc2.type = key === 'sfx_barricade_break' ? 'triangle' : 'sine';
+                osc2.frequency.setValueAtTime(f2Start * rate, t0 + delay);
+                osc2.frequency.exponentialRampToValueAtTime(Math.max(40, f2End * rate), t0 + delay + d2);
+
+                env2.gain.setValueAtTime(0.0001, t0 + delay);
+                env2.gain.linearRampToValueAtTime(clamp01(localGain * 0.32), t0 + delay + 0.012);
+                env2.gain.exponentialRampToValueAtTime(0.0001, t0 + delay + d2);
+
+                const filter2 = ctx.createBiquadFilter();
+                filter2.type = 'lowpass';
+                filter2.frequency.setValueAtTime(spec.lpf, t0 + delay);
+
+                osc2.connect(filter2);
+                filter2.connect(env2);
+                env2.connect(this.sfxGainNode);
+                osc2.start(t0 + delay);
+                osc2.stop(t0 + delay + d2 + 0.01);
+            }
         } catch {
             // Safe no-op in mocked environments
         }
     }
 
-    // ─── Deep-Pulse (60 bpm) & Procedural Ambience ────────────────────────────
+    // ─── Deep-Pulse (60 bpm), Reactive Combat Intensity & Procedural Ambience ───
+
+    public setCombatIntensity(intensity01: number): void {
+        const next = clamp01(intensity01);
+        this.combatIntensity01 = next;
+
+        const ctx = this.audioContext;
+        if (!ctx) return;
+        const now = ctx.currentTime ?? 0;
+        const targetCutoff = 280 + next * 340; // 280 Hz calm exploration -> 620 Hz active combat
+        const targetDroneGain = 0.07 + next * 0.045;
+        try {
+            this.droneFilter?.frequency?.setTargetAtTime?.(targetCutoff, now, 0.35);
+            this.droneLevelGain?.gain?.setTargetAtTime?.(targetDroneGain, now, 0.35);
+        } catch {
+            // Headless-safe no-op
+        }
+    }
+
+    public getCombatIntensity(): number {
+        return this.combatIntensity01;
+    }
 
     public setDeepPulseProximity(proximity01: number): void {
         this.deepPulseProximity01 = clamp01(proximity01);
@@ -853,15 +910,18 @@ export class AudioSystem {
             this.deepPulseAccumulatorMs = 0;
         }
 
-        // 2. Sparse procedural minor/suspended synth motifs
+        // 2. Sparse procedural minor/suspended synth motifs (cadence tightens smoothly during combat!)
         const { effectiveAmbience } = this.getBusVolumes();
         if (effectiveAmbience > 0.01 && typeof this.currentMusicSlot === 'string') {
+            const combatSpeedMul = 1 - this.combatIntensity01 * 0.45;
+            const minInt = Math.round(GameConfig.audio.ambienceMotifMinIntervalMs * combatSpeedMul);
+            const maxInt = Math.round(GameConfig.audio.ambienceMotifMaxIntervalMs * combatSpeedMul);
             if (this.nextMotifAtMs === 0) {
-                this.nextMotifAtMs = timeMs + GameConfig.audio.ambienceMotifMinIntervalMs;
+                this.nextMotifAtMs = timeMs + minInt;
             } else if (timeMs >= this.nextMotifAtMs) {
                 this.triggerAmbientMotif(effectiveAmbience, this.currentMusicSlot);
-                const span = GameConfig.audio.ambienceMotifMaxIntervalMs - GameConfig.audio.ambienceMotifMinIntervalMs;
-                this.nextMotifAtMs = timeMs + GameConfig.audio.ambienceMotifMinIntervalMs + Math.random() * span;
+                const span = Math.max(250, maxInt - minInt);
+                this.nextMotifAtMs = timeMs + minInt + Math.random() * span;
             }
         }
     }
@@ -921,9 +981,11 @@ export class AudioSystem {
 
             const notes = [scale[idxA], scale[idxB]];
             const t0 = ctx.currentTime;
+            const noteGap = this.combatIntensity01 >= 0.45 ? 0.36 : 0.55;
+            const filterHz = mood === 'sanctuary' ? 1150 : 920 + this.combatIntensity01 * 480;
 
             notes.forEach((freq, i) => {
-                const start = t0 + i * 0.55;
+                const start = t0 + i * noteGap;
                 const osc = ctx.createOscillator();
                 const filter = ctx.createBiquadFilter();
                 const env = ctx.createGain();
@@ -932,10 +994,10 @@ export class AudioSystem {
                 osc.frequency.setValueAtTime(freq, start);
 
                 filter.type = 'lowpass';
-                filter.frequency.setValueAtTime(920, start);
+                filter.frequency.setValueAtTime(filterHz, start);
 
                 env.gain.setValueAtTime(0.0001, start);
-                env.gain.linearRampToValueAtTime(clamp01(effectiveAmbience * 0.08), start + 0.09);
+                env.gain.linearRampToValueAtTime(clamp01(effectiveAmbience * (0.08 + this.combatIntensity01 * 0.03)), start + 0.08);
                 env.gain.exponentialRampToValueAtTime(0.0001, start + 1.85);
 
                 osc.connect(filter);
@@ -945,6 +1007,22 @@ export class AudioSystem {
                 osc.start(start);
                 osc.stop(start + 1.9);
             });
+
+            // Subtle combat low-octave pulse when actively engaged with threats (>= 0.45 intensity)
+            if (this.combatIntensity01 >= 0.45 && mood !== 'sanctuary') {
+                const pulseOsc = ctx.createOscillator();
+                const pulseEnv = ctx.createGain();
+                const pulseHz = (DRONE_ROOT_HZ[mood] ?? 73.42) * 2;
+                pulseOsc.type = 'triangle';
+                pulseOsc.frequency.setValueAtTime(pulseHz, t0);
+                pulseEnv.gain.setValueAtTime(0.0001, t0);
+                pulseEnv.gain.linearRampToValueAtTime(clamp01(effectiveAmbience * 0.055 * this.combatIntensity01), t0 + 0.04);
+                pulseEnv.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.52);
+                pulseOsc.connect(pulseEnv);
+                pulseEnv.connect(this.ambienceGainNode!);
+                pulseOsc.start(t0);
+                pulseOsc.stop(t0 + 0.55);
+            }
         } catch {
             // Headless-safe no-op
         }
@@ -1013,6 +1091,7 @@ export class AudioSystem {
         this.activeScene = null;
         this.lastPlayedMs.clear();
         this.deepPulseProximity01 = 0;
+        this.combatIntensity01 = 0;
         this.deepPulseAccumulatorMs = 0;
     }
 }

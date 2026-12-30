@@ -1,13 +1,13 @@
 # Blightmind Studio Roadmap — V3.0 "Real Game" Reboot
 
 > **Source of Truth**: Full reboot post-mortem & architecture live in [V3_REBOOT_PLAN.md](file:///Users/jrubin/Repositories/Blightmind/docs/company/V3_REBOOT_PLAN.md). Quality & anti-cheat gates live in [QA_RUBRIC.md](file:///Users/jrubin/Repositories/Blightmind/docs/company/QA_RUBRIC.md).
-> **Status (`2026-12-28`)**: **ACTIVE — `V3-M1` DONE (`100%`) → `V3-M2` IN PROGRESS (`75%`)** (Full studio execution autonomy active under `D25` + `D26`: `art-ux-director` owns internal visual/audio sign-off; `game-director` + `qa-playtest-lead` advance `V3-M1 → V3-M6` continuously toward a finished, high-craft playable product).
+> **Status (`2026-12-29`)**: **ACTIVE — `V3-M1` DONE (`100%`) · `V3-M2` DONE (`100%`) → `V3-M3` IN PROGRESS (`33%`)** (Full studio execution autonomy active under `D25` + `D26`: `art-ux-director` owns internal visual/audio sign-off; `game-director` + `qa-playtest-lead` advance `V3-M1 → V3-M6` continuously toward a finished, high-craft playable product).
 
 ---
 
 ## V2.0 Salvaged Foundation (Engine, Palette, Art & Audio Assets Kept)
 
-- **Kept & Reused**: TypeScript + Phaser 3 + Vite 5 + Vitest 4 (`371` current tests) + GitHub Pages CI, Master Palette v2 (`64c`), approved sprites (`weaver_*`, `bow_overlay`, `sparky`, `heart_stone`, `beacon`, `tunnel_mouth`, `strain_heart`, `vessel`, `dungeon_tiles` `32×32`, `ui/*`, `Pixelify Sans`), `AudioSystem.ts` + 33 DSP SFX WAVs, and `GameFeel.ts`.
+- **Kept & Reused**: TypeScript + Phaser 3 + Vite 5 + Vitest 4 (`377` current tests) + GitHub Pages CI, Master Palette v2 (`64c`), approved sprites (`weaver_*`, `bow_overlay`, `sparky`, `heart_stone`, `beacon`, `tunnel_mouth`, `strain_heart`, `vessel`, `dungeon_tiles` `32×32`, `ui/*`, `Pixelify Sans`), `AudioSystem.ts` + 33 DSP SFX WAVs, and `GameFeel.ts`.
 - **Permanently Scrapped**: `map.png` stretched overworld, `100×100` grid cells, bright yellow/cyan debug squares, floating world text labels, uncollided legacy bushes, mindless seek-and-collide `Stalker` AI, dodge-stumble lock, and spreadsheet Watch/fortification timers.
 
 ---
@@ -28,19 +28,19 @@
 
 ### V3-M2: Hollow Haven Hub, Playable 2-Min Cold Open & Meta Systems
 - **Owner**: `lead-engineer` + `art-ux-director` | **Gate**: Internal Studio Gate (`art-ux-director` visual sign-off + `qa-playtest-lead` Blind Real-Input Chrome QA `PASS` + `game-director` progression)
-- **Status**: `IN PROGRESS` *(75% — `3/4` deliverables shipped & QA-passed **`5/5/5/5/5/5`** on `2026-12-28`; `V3-M2.3` 3-Slot Save UI & Reactive Audio queued next)*
+- **Status**: `DONE` *(100% — `4/4` deliverables complete & Exit Gate verified via Blind Real-Input Chrome QA **`PASS` `5/5/5/5/5/4`**, `53/53` files / `377/377` tests, `0` P0/P1 bugs on `2026-12-29`; `V3-M3` unlocked!)*
 - **Key Deliverables**:
   - [x] Playable 2-minute cold-open awakening sequence (`awakening_approach.ts` — Blight Vine Barricade, Auto-Sparky Cradle, Causeway Soot-Lungers, Sanctuary Gate, zero 8-box tutorial walls) flowing seamlessly into Hollow Haven Sanctuary (`2026-12-28`).
   - [x] **`V3-ART-08`**: `archivist_npc.png` & `loom_keeper_npc.png`, `48×48` dialogue portraits (`hub_portraits.png`), Hub station sprites (`hub_stations.png`: Workbench, Loom-Altar, Portal Plinth, Barricade), and `1px`-extruded seam-free `world_tileset_avenue_extruded.png` (`2026-12-28`, `qa_sheet.py` `14/14` PASS, **`[APPROVED — Art Director D26]`**).
   - [x] Hollow Haven Hub (`hollow_haven.ts`) & Meta Systems: Heart-Stone Shrine (attune/rest/save), Workbench upgrades (`bowLevel`/`spoolLevel`/`cloakLevel`), Loom-Altar Relic slots (`static_dash`, `thread_siphon`, `split_shaft`, `sparky_overclock`), Dialogue portraits + NPC triggers, Quest Journal (`J`), Bestiary/Lore Codex (`B`), & bidirectional Sanctuary ↔ Courtyard portals (`2026-12-28`, Chrome QA **`5/5/5/5/5/5`**).
-  - [ ] 3-Slot Save Select screen (`blightmind_v3_slot_1..3`), reactive Exploration/Combat audio stems & `V3-M2` Studio Exit Gate (`V3-M2.3`).
+  - [x] 3-Slot Save Select screen (`blightmind_v3_slot_0..2` on `TitleScene` w/ isolated Play & safe inline Erase confirm), reactive `'sanctuary'` / combat-intensity WebAudio stems + `4` Forge/Relic/Quest/Barricade DSP cues, & `V3-M2` Studio Exit Gate `PASS` (`2026-12-29`).
 
 ### V3-M3: Zone 1 (Overgrown Avenue) + Artery Dungeon #1 + Boss #1
 - **Owner**: `lead-engineer` + `art-ux-director` | **Gate**: Internal Studio Gate (`art-ux-director` visual sign-off + `qa-playtest-lead` Blind Real-Input Chrome QA `PASS` + `game-director` progression)
-- **Status**: `QUEUED`
+- **Status**: `IN PROGRESS` *(33% — `1/3` milestones complete: `V3-M3.1` Multi-Screen `Overgrown Avenue` + `Heart-Beacon` + Fast Travel + `Subway Sump` Descent + `V3-ART-09a` shipped & QA-passed `5/5/5/5/5/4` on `2026-12-29`)*
 - **Key Deliverables**:
-  - [ ] Multi-screen handcrafted **Overgrown Avenue** (cover, secret Relic chests, destructibles, lore terminals, unlockable Hub shortcut, Heart-Beacon checkpoint).
-  - [ ] Handcrafted 6–8 room **Subway Sump** Blight Artery dungeon (combat arenas, Bow + Sparky circuit puzzle, mid-dungeon shortcut).
+  - [x] Multi-screen handcrafted **Overgrown Avenue** (`overgrown_avenue.ts`, `56×34` tiles w/ `V3-ART-09a` Concrete Jersey Barriers, Shattered Bus-Stop Kiosk, White-Root Conduit Pylon, Boulevard Signpost & pulsing sunken `subway_entrance` stairwell `6/6` `qa_sheet.py` PASS `[APPROVED — Art Director D26]`), cover combat encounters, `Split-Shaft` Relic chest, Sanctuary shortcut lever/gate, **Heart-Beacon** forward outpost, one-click **Fast Travel**, & Quest Ch. IV (`2026-12-29`).
+  - [ ] Handcrafted 6–8 room **Subway Sump** Blight Artery dungeon (combat arenas, Bow + Sparky circuit puzzle, mid-dungeon shortcut, `V3-ART-09b` sunken metro tiles & HUD 3-digit Threads/[ESC] `[P2]` polish).
   - [ ] Bespoke multi-phase Boss #1 (**The Sunken Conductor**) + visible Hollow Haven visual bloom/evolution upon victory.
 
 ### V3-M4: Zone 2 (Sunken Rail Yard) + Artery #2 + Boss #2 + Illustrated World Map
@@ -70,8 +70,8 @@
 
 ---
 
-## Next Autopilot Safe-Lane Queue (`2026-W53` — `V3-M2.3` -> `V3-M3`)
+## Next Autopilot Safe-Lane Queue (`2026-W53` — `V3-M3.2` -> `V3-M3.3`)
 
-1. **[4 units | `lead-engineer` + `qa-playtest-lead`]** **`V3-M2.3` — 3-Slot Save Select (`blightmind_v3_slot_1..3`), Reactive Audio Stems & `V3-M2` Studio Exit Gate**: build Title 3-slot Save UI (previewing zone, playtime, Relics, Threads, delete/continue), add reactive Exploration/Combat/Sanctuary WebAudio stems + Hub upgrade/forge DSP cues, run full `V3-M2` Exit Gate Chrome QA, and unlock `V3-M3`.
-2. **[4 units | `art-ux-director` + `lead-engineer`]** **`V3-M3.1` — Zone 1 (`Overgrown Avenue`) Multi-Screen World & `Heart-Beacon` Outpost**: build interconnected boulevard zone extending north from `hollow_courtyard` with cover lanes, secret Relic chests, lore terminals, unlockable Hub shortcut, and Zone 1 Heart-Beacon checkpoint.
-3. **[4 units | `lead-engineer` + `qa-playtest-lead`]** **`V3-M3.2` — `Subway Sump` Blight Artery Dungeon #1 & Bow/Sparky Circuit Puzzles**: build handcrafted 6–8 room Underground Sump dungeon leading toward Boss #1 (*The Sunken Conductor*).
+1. **[4 units | `art-ux-director` + `lead-engineer`]** **`V3-ART-09b` + `V3-M3.2` — `Subway Sump` Blight Artery Dungeon #1 (`6–8` Handcrafted Rooms & Bow/Sparky Circuit Puzzles)**: build submerged tiled metro dungeon tileset/boss sprites (`V3-ART-09b`), interconnected underground dungeon zones (`subway_sump`) entered from `overgrown_avenue`, Sparky circuit gates, mid-dungeon shortcut, & `V3HudScene` 3-digit Threads/`[ESC]` `[P2]` spacing polish.
+2. **[4 units | `lead-engineer` + `qa-playtest-lead`]** **`V3-M3.3` — Boss #1 (*The Sunken Conductor*), Blooming Hollow Haven Evolution & `V3-M3` Studio Exit Gate**: multi-phase boss encounter inside Artery #1, severed-Artery visual bloom in Hollow Haven, and full Zone 1 -> Boss #1 Blind Real-Input Chrome QA (`PASS`).
+3. **[4 units | `art-ux-director` + `lead-engineer`]** **`V3-ART-09` + `V3-M4.1` — Zone 2 (`Sunken Rail Yard`) Biome, Enemies & World Map (`M`) Prep**: start Zone 2 flooded concrete rail viaduct biome after `V3-M3` clears QA.

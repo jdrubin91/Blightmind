@@ -121,6 +121,7 @@ export class PlayScene extends Phaser.Scene {
     private isTransitioningZone = false;
     private wasPlayerRolling = false;
     private staticDashCooldownUntilMs = 0;
+    private combatAudioIntensity = 0;
     private dialogueCloseGuardUntilMs = 0;
     private pauseToggleGuardUntilMs = 0;
     private respawnScheduled = false;
@@ -156,9 +157,14 @@ export class PlayScene extends Phaser.Scene {
             this.saveData.spawnY = pos.y;
             if (targetZone.id === 'hollow_haven') {
                 this.saveData.flags.reached_hollow_haven = true;
+            } else if (targetZone.id === 'overgrown_avenue') {
+                this.saveData.flags.entered_overgrown_avenue = true;
             }
         }
         this.currentZone = getZoneById(this.saveData.zoneId);
+        if (this.currentZone.id === 'overgrown_avenue') {
+            this.saveData.flags.entered_overgrown_avenue = true;
+        }
         this.derivedStats = computeDerivedPlayerStats(this.saveData.upgrades, this.saveData.equippedRelics);
     }
 
@@ -169,6 +175,7 @@ export class PlayScene extends Phaser.Scene {
         this.isTransitioningZone = false;
         this.wasPlayerRolling = false;
         this.staticDashCooldownUntilMs = 0;
+        this.combatAudioIntensity = 0;
         this.dialogueCloseGuardUntilMs = 0;
         this.pauseToggleGuardUntilMs = 0;
         this.respawnScheduled = false;
@@ -191,16 +198,20 @@ export class PlayScene extends Phaser.Scene {
         registerV3Animations(this);
 
         const audio = AudioSystem.getInstance(this);
-        audio.setMusicSlot(this.currentZone.musicSlot ?? 'overworld');
+        audio.setMusicSlot(this.currentZone.safeZone ? 'sanctuary' : (this.currentZone.musicSlot ?? 'overworld'));
+        audio.setCombatIntensity(0);
         audio.setDeepPulseProximity(0);
 
         this.cameras.main.setBackgroundColor('#0b0a10');
         this.cameras.main.fadeIn?.(220, 11, 10, 16);
 
-        // 1. Load active V3 zone (Awakening Approach, Hollow Haven Sanctuary, or Hollow Courtyard)
+        // 1. Load active V3 zone (Awakening Approach, Hollow Haven Sanctuary, Hollow Courtyard, or Overgrown Avenue)
         const openGateIds = new Set<string>();
         if (this.saveData.flags['cloister_gate_open']) {
             openGateIds.add('cloister_gate');
+        }
+        if (this.saveData.flags['avenue_shortcut_open']) {
+            openGateIds.add('avenue_haven_gate');
         }
 
         this.loadedZone = ZoneLoader.load(this, this.currentZone, {
@@ -274,6 +285,14 @@ export class PlayScene extends Phaser.Scene {
         this.bindGameEvent(Events.V3_REST_AT_SHRINE_REQUEST, () => {
             this.restAtHeartStone();
         });
+        this.bindGameEvent(Events.V3_FAST_TRAVEL_REQUEST, () => {
+            if (!this.saveData.flags['avenue_beacon_lit']) return;
+            if (this.currentZone.id === 'overgrown_avenue') {
+                this.transitionToZone('hollow_haven', 15, 13);
+            } else {
+                this.transitionToZone('overgrown_avenue', 16, 9);
+            }
+        });
         this.bindGameEvent(Events.V3_HUD_SELECT_ARROW, (idx: 0 | 1 | 2) => {
             this.hudRequestedArrowIndex = idx;
         });
@@ -339,7 +358,8 @@ export class PlayScene extends Phaser.Scene {
 
     public update(time: number, delta: number): void {
         const clampedDelta = Math.min(delta, 50);
-        AudioSystem.getInstance(this).update(clampedDelta);
+        const audio = AudioSystem.getInstance(this);
+        audio.update(time, clampedDelta);
 
         if (this.isDialogueOpen || this.isStationOpen || this.isTransitioningZone) {
             this.inputController.flushActionLatches();
@@ -507,8 +527,9 @@ export class PlayScene extends Phaser.Scene {
             });
         }
 
-        // 3b. Automatic Sparky Tactical Stun & Auto-Loot Swoop!
+        // 3b. Automatic Sparky Tactical Stun & Auto-Loot Swoop + Reactive Combat Audio Intensity!
         this.updateAutonomousSparky(aliveEnemies, time);
+        this.updateReactiveAudioIntensity(aliveEnemies, clampedDelta, audio);
 
         // 4. Step Projectiles, Spore Mortars, Hazards, Pickups & Wind-Synchronized Courtyard
         this.updateArrows(clampedDelta);
@@ -1100,7 +1121,7 @@ export class PlayScene extends Phaser.Scene {
 
         AudioSystem.playFromScene(
             this,
-            d.def.kind === 'canister' ? 'sfx_trap_glass' : d.def.kind === 'barricade' ? 'sfx_trap_vine' : 'sfx_build',
+            d.def.kind === 'canister' ? 'sfx_trap_glass' : d.def.kind === 'barricade' ? 'sfx_barricade_break' : 'sfx_build',
             { x: d.x, y: d.y }
         );
         spawnBurstParticles(
@@ -1687,6 +1708,33 @@ export class PlayScene extends Phaser.Scene {
             return;
         }
 
+        if (def.kind === 'heart_beacon') {
+            this.activateHeartBeacon(inter);
+            return;
+        }
+
+        if (def.kind === 'subway_entrance') {
+            const firstDiscovery = !this.saveData.flags['subway_sump_discovered'];
+            this.saveData.flags['subway_sump_discovered'] = true;
+            this.unlockCodexEntry('subway_sump_warning');
+            if (firstDiscovery) {
+                this.saveData.threads += 20;
+                AudioSystem.playFromScene(this, 'sfx_quest_complete');
+                this.game.events.emit(Events.V3_TOAST, 'ARTERY #1 DISCOVERED: The Subway Sump (+20 Threads)');
+            } else {
+                AudioSystem.playFromScene(this, 'sfx_door_membrane');
+            }
+            this.isDialogueOpen = true;
+            this.inputController?.flushActionLatches();
+            this.persistSave();
+            this.syncHudImmediate();
+            this.game.events.emit(Events.V3_DIALOGUE_OPEN, {
+                speaker: def.dialogueSpeaker ?? 'SUBWAY SUMP — ARTERY #1',
+                pages: def.dialoguePages ?? []
+            });
+            return;
+        }
+
         if (def.kind === 'shortcut_lever' && !inter.used) {
             inter.used = true;
             inter.sprite.setFrame(V3_PROP_FRAME.LEVER_ON);
@@ -1695,27 +1743,46 @@ export class PlayScene extends Phaser.Scene {
             }
             if (def.targetGateId) {
                 this.loadedZone.openGate(def.targetGateId);
-                this.saveData.flags['cloister_gate_open'] = true;
+                if (def.targetGateId === 'avenue_haven_gate') {
+                    this.saveData.flags['avenue_shortcut_open'] = true;
+                } else {
+                    this.saveData.flags['cloister_gate_open'] = true;
+                }
             }
             AudioSystem.playFromScene(this, 'sfx_door_membrane');
             triggerCameraShake(this, 180, 0.004);
-            this.player.celebrateSparky();
+            if (this.player.isSparkyAwakened()) this.player.celebrateSparky();
             this.game.events.emit(Events.V3_GATE_OPENED, { gateId: def.targetGateId });
-            this.game.events.emit(Events.V3_TOAST, 'CLOISTER SHORTCUT OPENED! Path back to Hollow Haven linked.');
+            this.game.events.emit(
+                Events.V3_TOAST,
+                def.targetGateId === 'avenue_haven_gate'
+                    ? 'AVENUE SHORTCUT OPENED! Fast-Link back to Hollow Haven unsealed.'
+                    : 'CLOISTER SHORTCUT OPENED! Path back to Hollow Haven linked.'
+            );
             this.persistSave();
             this.syncHudImmediate();
             return;
         }
 
         if (def.kind === 'zone_archway') {
-            if (!this.saveData.flags['cloister_gate_open']) {
+            const reqFlag = def.requiresFlag ?? 'cloister_gate_open';
+            if (!this.saveData.flags[reqFlag]) {
                 AudioSystem.playFromScene(this, 'sfx_ui_back');
-                this.game.events.emit(Events.V3_TOAST, 'The Avenue Ward holds — pull the Cloister Lever first.');
+                this.game.events.emit(Events.V3_TOAST, def.lockedToast ?? 'The Avenue Ward holds — pull the Cloister Lever first.');
                 return;
             }
 
             this.saveData.flags['courtyard_cleared'] = true;
-            AudioSystem.playFromScene(this, 'sfx_pickup_pure');
+            AudioSystem.playFromScene(this, 'sfx_quest_complete');
+            this.persistSave();
+            this.syncHudImmediate();
+
+            if (def.targetZoneId) {
+                this.game.events.emit(Events.V3_TOAST, 'OVERGROWN AVENUE UNLOCKED — Stepping onto the Boulevard!');
+                this.transitionToZone(def.targetZoneId, def.targetCol, def.targetRow);
+                return;
+            }
+
             this.game.events.emit(Events.V3_ZONE_BANNER, {
                 title: 'OVERGROWN AVENUE UNLOCKED',
                 subtitle: 'Hollow Courtyard Cleared'
@@ -1726,8 +1793,6 @@ export class PlayScene extends Phaser.Scene {
                 speaker: def.dialogueSpeaker ?? 'NORTH AVENUE ARCHWAY',
                 pages: def.dialoguePages ?? []
             });
-            this.persistSave();
-            this.syncHudImmediate();
         }
     }
 
@@ -1751,7 +1816,7 @@ export class PlayScene extends Phaser.Scene {
         // Refresh enemies cleanly in combat zones (Hollow Haven has 0 enemies)
         this.spawnAllZoneEnemies();
 
-        AudioSystem.playFromScene(this, 'sfx_pickup_pure');
+        AudioSystem.playFromScene(this, firstHavenAttune ? 'sfx_quest_complete' : 'sfx_pickup_pure');
         spawnBurstParticles(this, this.player.x, this.player.y - 8, 'particle_thread', 8, { tint: 0x9ef0e6 });
         this.game.events.emit(Events.V3_SHRINE_RESTED);
         this.game.events.emit(
@@ -1764,6 +1829,45 @@ export class PlayScene extends Phaser.Scene {
         this.syncHudImmediate();
     }
 
+    private activateHeartBeacon(inter: LoadedInteractable): void {
+        const flagKey = inter.def.flagKey ?? 'avenue_beacon_lit';
+        const firstIgnite = !this.saveData.flags[flagKey];
+        this.saveData.flags[flagKey] = true;
+
+        this.player.fsm.restAtShrine();
+        this.saveData.spawnX = inter.x;
+        this.saveData.spawnY = inter.y + this.currentZone.tileSize * 2;
+
+        if (firstIgnite) {
+            this.saveData.threads += 25;
+            if (this.textures?.exists?.('beacon') && this.anims?.exists?.('beacon_lit')) {
+                inter.sprite.play('beacon_lit');
+            }
+            if (inter.glow) {
+                inter.glow.setFillStyle(0x9ef0e6, 0.22);
+                inter.glow.setRadius(54);
+            }
+            AudioSystem.playFromScene(this, 'sfx_quest_complete');
+            triggerCameraShake(this, 140, 0.004);
+            if (this.player.isSparkyAwakened()) this.player.celebrateSparky();
+            this.game.events.emit(
+                Events.V3_TOAST,
+                'Heart-Beacon Ignited! (+25T) Fast Travel linked with Hollow Haven (Pause / Journal).'
+            );
+        } else {
+            AudioSystem.playFromScene(this, 'sfx_pickup_pure');
+            this.game.events.emit(
+                Events.V3_TOAST,
+                'Heart-Beacon Rested — Scarf Mended & Checkpoint Saved. Fast Travel ready in Pause / Journal.'
+            );
+        }
+
+        spawnBurstParticles(this, inter.x, inter.y - 10, 'particle_thread', 10, { tint: 0x9ef0e6 });
+        this.game.events.emit(Events.V3_SHRINE_RESTED);
+        this.persistSave();
+        this.syncHudImmediate();
+    }
+
     private awakenSparky(inter: LoadedInteractable): void {
         if (inter.used) return;
         inter.used = true;
@@ -1772,6 +1876,7 @@ export class PlayScene extends Phaser.Scene {
         this.saveData.flags.sparky_awakened = true;
         this.player.setSparkyAwakened(true, inter.x, inter.y - 6);
         this.player.celebrateSparky();
+        AudioSystem.playFromScene(this, 'sfx_quest_complete');
         spawnBurstParticles(this, inter.x, inter.y - 6, 'particle_thread', 10, { tint: 0x9ef0e6 });
         this.game.events.emit(Events.V3_TOAST, 'Sparky Reconnected! Auto-Stun & Auto-Loot online.');
         this.persistSave();
@@ -1833,6 +1938,7 @@ export class PlayScene extends Phaser.Scene {
             this.saveData.equippedRelics.push(relicId);
         }
         this.applyDerivedMetaStatsToPlayer();
+        AudioSystem.playFromScene(this, 'sfx_relic');
         const def = getRelicById(relicId);
         this.game.events.emit(Events.V3_RELIC_ACQUIRED, { relicId, name: def?.name ?? relicId });
         this.game.events.emit(Events.V3_TOAST, toastMessage);
@@ -1862,8 +1968,7 @@ export class PlayScene extends Phaser.Scene {
         this.saveData.threads = Math.max(0, this.saveData.threads - cost);
         this.saveData.upgrades[track] += 1;
         this.applyDerivedMetaStatsToPlayer();
-        AudioSystem.playFromScene(this, 'sfx_repair');
-        AudioSystem.playFromScene(this, 'sfx_pickup_pure');
+        AudioSystem.playFromScene(this, 'sfx_forge');
         this.game.events.emit(Events.V3_TOAST, `Workbench Upgrade Forged! (${track.replace('Level', '').toUpperCase()} Lv ${this.saveData.upgrades[track]})`);
         this.persistSave();
         this.syncHudImmediate();
@@ -1880,7 +1985,7 @@ export class PlayScene extends Phaser.Scene {
                 this.saveData.equippedRelics.shift();
             }
             this.saveData.equippedRelics.push(relicId);
-            AudioSystem.playFromScene(this, 'sfx_ui_select');
+            AudioSystem.playFromScene(this, 'sfx_relic');
         }
         this.applyDerivedMetaStatsToPlayer();
         this.persistSave();
@@ -1903,6 +2008,8 @@ export class PlayScene extends Phaser.Scene {
         if (targetZone.id === 'hollow_haven') {
             this.saveData.flags.reached_hollow_haven = true;
             this.unlockCodexEntry('heart_stone');
+        } else if (targetZone.id === 'overgrown_avenue') {
+            this.saveData.flags.entered_overgrown_avenue = true;
         }
         this.persistSave();
 
@@ -1927,6 +2034,29 @@ export class PlayScene extends Phaser.Scene {
                 targetRow: row
             });
         }
+    }
+
+    private updateReactiveAudioIntensity(aliveEnemies: readonly EnemyV3[], deltaMs: number, audio: AudioSystem): void {
+        let target = 0;
+        if (!this.currentZone?.safeZone && aliveEnemies.length > 0) {
+            for (const e of aliveEnemies) {
+                const activeThreat = e.aiState !== 'patrol';
+                const dist = Math.hypot(e.x - this.player.x, e.y - this.player.y);
+                if (activeThreat || dist <= 260) {
+                    target = 1;
+                    break;
+                }
+            }
+        }
+        const dt = deltaMs / 1000;
+        const rate = target > this.combatAudioIntensity ? 1.8 : 0.55;
+        const step = rate * dt;
+        if (Math.abs(target - this.combatAudioIntensity) <= step) {
+            this.combatAudioIntensity = target;
+        } else {
+            this.combatAudioIntensity += Math.sign(target - this.combatAudioIntensity) * step;
+        }
+        audio.setCombatIntensity(this.combatAudioIntensity);
     }
 
     // ─── Spawning, Persistence & Lifecycle ────────────────────────────────
@@ -1958,6 +2088,7 @@ export class PlayScene extends Phaser.Scene {
 
     private syncHudImmediate(): void {
         const payload: V3HudSyncPayload = {
+            zoneId: this.currentZone?.id ?? this.saveData.zoneId,
             hp: this.player.fsm.hp,
             maxHp: this.player.fsm.maxHp,
             threadEnergy: this.player.fsm.threadEnergy,

@@ -537,6 +537,21 @@ function buildAssetManifest(): AssetEntry[] {
             path: 'assets/sprites/v3/hub_stations.png',
             frameWidth: 32,
             frameHeight: 32
+        },
+        // V3-ART-09a Overgrown Avenue Props & Subway Sump Descent
+        {
+            key: 'v3_subway_entrance',
+            type: 'spritesheet',
+            path: 'assets/sprites/v3/subway_entrance.png',
+            frameWidth: 64,
+            frameHeight: 64
+        },
+        {
+            key: 'v3_avenue_props',
+            type: 'spritesheet',
+            path: 'assets/sprites/v3/avenue_props.png',
+            frameWidth: 32,
+            frameHeight: 32
         }
     ];
 
@@ -622,7 +637,10 @@ export const V3_BOOT_ASSET_KEYS: ReadonlySet<string> = new Set<string>([
     'v3_loom_keeper_npc',
     'v3_hub_portraits',
     'v3_hub_stations',
+    'v3_subway_entrance',
+    'v3_avenue_props',
     // Shared V3 Gameplay Sprites & Lightweight FX
+    'beacon',
     'heart_stone',
     'heart_stone_glow',
     'sparky',

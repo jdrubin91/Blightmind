@@ -385,11 +385,15 @@ function buildHollowCourtyard(): ZoneDefinition {
                 kind: 'zone_archway',
                 col: 31,
                 row: 4,
-                promptLabel: 'Inspect Avenue Archway',
+                promptLabel: 'Enter Overgrown Avenue',
+                requiresFlag: 'cloister_gate_open',
+                lockedToast: 'The Avenue Ward holds — pull the Cloister Lever first.',
+                targetZoneId: 'overgrown_avenue',
+                targetCol: 7,
+                targetRow: 30,
                 dialogueSpeaker: 'NORTH AVENUE ARCHWAY',
                 dialoguePages: [
-                    'The White-Root blooms pulse along the stone lintel. With the Cloister Shortcut unsealed, the way north toward the Overgrown Avenue stands open.',
-                    'HOLLOW COURTYARD CLEARED — You have mastered the V3.0 Weaver combat loop. Rest at the Heart-Stone anytime to reset encounters and test new routes.'
+                    'The White-Root blooms pulse along the stone lintel. With the Cloister Shortcut unsealed, the way north toward the Overgrown Avenue stands open.'
                 ]
             },
             {

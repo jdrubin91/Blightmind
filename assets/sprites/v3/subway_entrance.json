@@ -1,0 +1,14 @@
+{
+  "frameWidth": 64,
+  "frameHeight": 64,
+  "columns": 2,
+  "rows": 1,
+  "anims": {
+    "pulse": {
+      "start": 0,
+      "end": 1,
+      "frameRate": 2,
+      "repeat": -1
+    }
+  }
+}

@@ -23,7 +23,10 @@ export const V3_ASSET_KEYS = Object.freeze({
     ARCHIVIST_NPC: 'v3_archivist_npc',
     LOOM_KEEPER_NPC: 'v3_loom_keeper_npc',
     HUB_PORTRAITS: 'v3_hub_portraits',
-    HUB_STATIONS: 'v3_hub_stations'
+    HUB_STATIONS: 'v3_hub_stations',
+    // V3-ART-09a Overgrown Avenue Props & Subway Sump Descent
+    SUBWAY_ENTRANCE: 'v3_subway_entrance',
+    AVENUE_PROPS: 'v3_avenue_props'
 });
 
 /**
@@ -881,6 +884,48 @@ export function ensureV3FallbackTextures(scene: Phaser.Scene): void {
             ctx.fillRect(102, 8, 20, 16);
         });
     }
+
+    // 9. V3-ART-09a Overgrown Avenue Props & Subway Entrance (procedural fallbacks when headless)
+    if (!hasValidTexture(scene, V3_ASSET_KEYS.AVENUE_PROPS)) {
+        createCanvasSpritesheet(scene, V3_ASSET_KEYS.AVENUE_PROPS, 128, 32, 32, 32, (ctx) => {
+            // 0: Jersey Barrier
+            ctx.fillStyle = '#5a5461';
+            ctx.fillRect(3, 12, 26, 14);
+            ctx.fillStyle = '#756e7d';
+            ctx.fillRect(5, 10, 22, 4);
+            // 1: Shattered Bus-Stop Kiosk
+            ctx.fillStyle = '#3a4654';
+            ctx.fillRect(36, 6, 24, 22);
+            ctx.fillStyle = '#8ecae6';
+            ctx.fillRect(40, 10, 16, 10);
+            // 2: White-Root Conduit Pylon
+            ctx.fillStyle = '#474252';
+            ctx.fillRect(74, 4, 12, 24);
+            ctx.fillStyle = '#9ef0e6';
+            ctx.fillRect(77, 8, 6, 12);
+            // 3: Boulevard Signpost
+            ctx.fillStyle = '#4a4552';
+            ctx.fillRect(110, 6, 4, 22);
+            ctx.fillStyle = '#b6894a';
+            ctx.fillRect(100, 8, 22, 8);
+        });
+    }
+
+    if (!hasValidTexture(scene, V3_ASSET_KEYS.SUBWAY_ENTRANCE)) {
+        createCanvasSpritesheet(scene, V3_ASSET_KEYS.SUBWAY_ENTRANCE, 128, 64, 64, 64, (ctx) => {
+            for (let f = 0; f < 2; f++) {
+                const ox = f * 64;
+                ctx.fillStyle = '#2d2836';
+                ctx.fillRect(ox + 6, 10, 52, 46);
+                ctx.fillStyle = '#0e0b14';
+                ctx.fillRect(ox + 14, 22, 36, 30);
+                ctx.fillStyle = f === 1 ? '#9d4edd' : '#5e2f78';
+                ctx.fillRect(ox + 18, 28, 28, 16);
+                ctx.fillStyle = '#b6894a';
+                ctx.fillRect(ox + 10, 12, 44, 6);
+            }
+        });
+    }
 }
 
 function oyOffset(v: number): number {
@@ -916,4 +961,7 @@ export function registerV3Animations(scene: Phaser.Scene): void {
     // V3-ART-08 Sanctuary NPC Idle Loops
     ensureAnim('v3_archivist_idle', V3_ASSET_KEYS.ARCHIVIST_NPC, 0, 3, 4, -1);
     ensureAnim('v3_loom_keeper_idle', V3_ASSET_KEYS.LOOM_KEEPER_NPC, 0, 3, 4, -1);
+
+    // V3-ART-09a Subway Sump Entrance Spore-Breath Pulse
+    ensureAnim('v3_subway_entrance_pulse', V3_ASSET_KEYS.SUBWAY_ENTRANCE, 0, 1, 2.5, -1);
 }

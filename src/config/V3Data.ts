@@ -179,6 +179,12 @@ export const V3_CODEX_ENTRIES: readonly V3CodexEntry[] = Object.freeze([
         title: 'The Echo-Mind',
         source: 'Archivist-Unit 04 · Warning',
         body: 'The collective memory of the Blight. Every Soot-Walker and Strain Heart shares its steady rhythm—yet severed nodes stay dark once purified.'
+    },
+    {
+        id: 'subway_sump_warning',
+        title: 'Artery #1: The Subway Sump',
+        source: 'Overgrown Avenue Concourse Log',
+        body: 'Beneath the sunken metro stairs, a Blight Artery feeds the entire boulevard. Ignite the Heart-Beacon above before descending into its flooded tunnels.'
     }
 ]);
 
@@ -260,6 +266,12 @@ export function evaluateQuestChapters(
         { label: 'Recover the Thread Siphon Relic from the Cloister', done: relics.includes('thread_siphon') },
         { label: 'Unseal the North Avenue Archway', done: Boolean(flags.courtyard_cleared) }
     ];
+    const c4Steps = [
+        { label: 'Enter the Overgrown Avenue Boulevard', done: Boolean(flags.entered_overgrown_avenue) },
+        { label: 'Ignite the Boulevard Heart-Beacon Outpost', done: Boolean(flags.avenue_beacon_lit) },
+        { label: 'Unseal the Hollow Haven Shortcut Gate', done: Boolean(flags.avenue_shortcut_open) },
+        { label: 'Locate the Subway Sump Descent', done: Boolean(flags.subway_sump_discovered) }
+    ];
 
     return [
         {
@@ -279,6 +291,12 @@ export function evaluateQuestChapters(
             title: 'III. Reclaim the Hollow Courtyard',
             completed: c3Steps.every((s) => s.done),
             steps: c3Steps
+        },
+        {
+            id: 'ch4_avenue',
+            title: 'IV. Zone 1 — Overgrown Avenue',
+            completed: c4Steps.every((s) => s.done),
+            steps: c4Steps
         }
     ];
 }
@@ -308,15 +326,31 @@ export function computeActiveObjective(
         if (!flags.courtyard_cleared) {
             return 'Step through the North Gate → Hollow Courtyard';
         }
-        return 'Hollow Courtyard Cleared — Craft Upgrades & Relics';
+        if (!flags.subway_sump_discovered) {
+            return 'Advance into Overgrown Avenue → Ignite Heart-Beacon';
+        }
+        return 'Subway Sump Located — Prepare Upgrades & Relics';
+    }
+
+    if (zoneId === 'overgrown_avenue') {
+        if (!flags.avenue_beacon_lit) {
+            return 'Cross the Highway → Ignite the Boulevard Heart-Beacon';
+        }
+        if (!flags.avenue_shortcut_open) {
+            return 'Beacon Lit → Pull the Avenue Shortcut Lever';
+        }
+        if (!flags.subway_sump_discovered) {
+            return 'Advance to North Metro Concourse → Inspect Subway Sump';
+        }
+        return 'Overgrown Avenue Explored — Artery #1 Awaits Below';
     }
 
     // Hollow Courtyard
     if (flags.courtyard_cleared) {
-        return 'Hollow Courtyard Cleared — Overgrown Avenue Awaits';
+        return 'Step North through Avenue Archway → Overgrown Avenue';
     }
     if (flags.cloister_gate_open) {
-        return 'Cloister Shortcut Open → Inspect the North Avenue Archway';
+        return 'Cloister Shortcut Open → Advance to North Avenue Archway';
     }
     if (relics.includes('thread_siphon')) {
         return 'Relic Found → Pull the Cloister Lever to Link Hollow Haven';

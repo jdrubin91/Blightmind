@@ -2,11 +2,13 @@ import { ZoneDefinition } from './ZoneTypes';
 import { AWAKENING_APPROACH_ZONE } from './zones/awakening_approach';
 import { HOLLOW_HAVEN_ZONE } from './zones/hollow_haven';
 import { HOLLOW_COURTYARD_ZONE } from './zones/hollow_courtyard';
+import { OVERGROWN_AVENUE_ZONE } from './zones/overgrown_avenue';
 
 export const V3_ZONES: Readonly<Record<string, ZoneDefinition>> = Object.freeze({
     [AWAKENING_APPROACH_ZONE.id]: AWAKENING_APPROACH_ZONE,
     [HOLLOW_HAVEN_ZONE.id]: HOLLOW_HAVEN_ZONE,
-    [HOLLOW_COURTYARD_ZONE.id]: HOLLOW_COURTYARD_ZONE
+    [HOLLOW_COURTYARD_ZONE.id]: HOLLOW_COURTYARD_ZONE,
+    [OVERGROWN_AVENUE_ZONE.id]: OVERGROWN_AVENUE_ZONE
 });
 
 export function getZoneById(zoneId: string | undefined | null): ZoneDefinition {

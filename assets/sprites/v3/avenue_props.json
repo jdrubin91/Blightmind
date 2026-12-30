@@ -1,0 +1,12 @@
+{
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "columns": 4,
+  "rows": 1,
+  "frames": {
+    "jersey_barrier": 0,
+    "bus_kiosk": 1,
+    "conduit_pylon": 2,
+    "street_signpost": 3
+  }
+}
