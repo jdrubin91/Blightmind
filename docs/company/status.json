@@ -2,56 +2,51 @@
   "schema_version": 1,
   "project_id": "blightmind",
   "project_name": "Blightmind",
-  "updated_at": "2026-12-30T05:06:43+00:00",
-  "headline": "V3-M2 100% DONE (V3-M2.3) + V3-M3.1 Zone 1 (Overgrown Avenue Boulevard 56\u00d734, Heart-Beacon, Fast Travel, Subway Sump Descent & V3-ART-09a) + Chrome PASS (5/5/5/5/5/4): built responsive Title 3-Slot Save Select (VOYAGE SLOTS [1/2/3], isolated PLAY & inline ERASE confirm), reactive 'sanctuary' / combat intensity WebAudio stems + 4 DSP cues (sfx_forge, sfx_relic, sfx_quest_complete, sfx_barricade_break), built & signed off V3-ART-09a (subway_entrance pulsing metro stairwell + 4 avenue_props 6/6 qa_sheet.py PASS [APPROVED \u2014 Art Director D26]), shipped overgrown_avenue.ts (56\u00d734) w/ Jersey Barrier & Bus Kiosk cover, ignitable Heart-Beacon (+25T & checkpoint), 1-click Fast Travel in Pause/Journal, Sanctuary Shortcut Gate, Split-Shaft Vault (+35T), Ash-Brute metro guard & Quest Ch. IV, clearing V3-M2 Exit Gate & V3-M3.1 via Blind Real-Input Chrome QA 5/5/5/5/5/4 (0 P0/P1 bugs, 0 errors)",
-  "overall_progress_pct": 47,
+  "updated_at": "2026-12-31T04:57:58+00:00",
+  "headline": "V3-M3.2 (Subway Sump 7-Room Artery Dungeon #1, Dual-Trigger Capacitor Switch Puzzle, Relic #5 conduit_arc_coil, V3-ART-09b & HUD P2) + Chrome PASS (5/4/5/5/5/5): built & signed off V3-ART-09b (world_tileset_subway_extruded 272\u00d7136 1px-extruded tileset, subway_props 4/4 qa_sheet.py PASS, & sunken_conductor 384\u00d7192 18-frame boss sheet [APPROVED \u2014 Art Director D26]), shipped subway_sump.ts (48\u00d736, tileset-aware CollisionUtil, entered seamlessly from overgrown_avenue), Bow/Sparky dual-trigger Capacitor Switches extending Conduit Bridges & unsealing armored bulkheads, destructible Blight Cysts, Relic #5 conduit_arc_coil (Shock-Bolt chain + stun radius), mid-dungeon return shortcut, Drowned Terminal Heart-Beacon, Quest Ch. V, & fixed [P2] V3HudScene 3/4-digit Threads/[ESC] alignment, sump_exit_hatch ladder visibility, & toast/banner spacing, passing Blind Real-Input Chrome QA 5/4/5/5/5/5 (0 P0/P1 bugs, 0 errors)",
+  "overall_progress_pct": 53,
   "overall_progress_source": "explicit",
   "completion_estimate": {
-    "estimated_date": "2027-01-09",
+    "estimated_date": "2027-01-08",
     "earliest_date": "2027-01-07",
-    "latest_date": "2027-01-12",
-    "remaining_weeks": 1.6,
-    "remaining_units": 64.0,
+    "latest_date": "2027-01-10",
+    "remaining_weeks": 1.3,
+    "remaining_units": 53.0,
     "units_per_week": 40.0,
     "calibration_units_per_10pct": 10.0,
     "target_label": "Roadmap Completion",
     "source": "auto",
     "pinned_date": false,
     "is_paused": false,
-    "basis": "64% remaining (~64 u est.) at 40 u/wk (40% budget)"
+    "basis": "53% remaining (~53 u est.) at 40 u/wk (40% budget)"
   },
   "autopilot": {
     "status": "active",
     "weekly_budget_pct": 40,
     "iso_week": "2026-W53",
-    "units_spent_week": 16.0,
+    "units_spent_week": 24.0,
     "units_cap_week": 40.0,
     "target_branch": "main"
   },
   "build_health": {
     "passing": true,
-    "summary": "PASS (53 files, 377 tests) + npm run build + qa_sheet.py (6/6) + Chrome PASS",
-    "tests_passed": 377,
-    "tests_total": 377
+    "summary": "PASS (54 files, 385 tests) + npm run build + qa_sheet.py (4/4) + Chrome PASS",
+    "tests_passed": 385,
+    "tests_total": 385
   },
   "attention_count": 0,
   "open_inbox_count": 0,
   "awaiting_art_count": 0,
   "latest_commit": {
-    "sha": "5d6e9a0",
-    "date": "2026-12-29",
-    "relative_time": "7 seconds ago",
-    "subject": "feat(auto): complete V3-M2 (3-slot saves + reactive audio) & ship V3-M3.1 Overgrown Avenue + V3-ART-09a",
+    "sha": "e8a4020",
+    "date": "2026-12-30",
+    "relative_time": "19 seconds ago",
+    "subject": "feat(auto): ship V3-M3.2 Subway Sump dungeon, V3-ART-09b tiles/boss pack & HUD P2 fixes",
     "author": "Jonathan D. Rubin"
   },
   "next_queue": [
     {
-      "title": "V3-ART-09b + V3-M3.2 \u2014 Subway Sump Blight Artery Dungeon #1 (6\u20138 Handcrafted Rooms & Bow/Sparky Circuit Puzzles): build submerged tiled metro dungeon tileset/boss sprites (V3-ART-09b), interconnected underground dungeon zones (subway_sump) entered from overgrown_avenue, Sparky circuit gates, mid-dungeon shortcut, & V3HudScene 3-digit Threads/[ESC] [P2] spacing polish.",
-      "units": "4 units",
-      "owner": "art-ux-director + lead-engineer"
-    },
-    {
-      "title": "V3-M3.3 \u2014 Boss #1 (*The Sunken Conductor*), Blooming Hollow Haven Evolution & V3-M3 Studio Exit Gate: multi-phase boss encounter inside Artery #1, severed-Artery visual bloom in Hollow Haven, and full Zone 1 -> Boss #1 Blind Real-Input Chrome QA (PASS).",
+      "title": "V3-M3.3 \u2014 Boss #1 (*The Sunken Conductor*), Blooming Hollow Haven Evolution & V3-M3 Studio Exit Gate: multi-phase boss encounter inside Artery #1 (sunken_conductor sprite + Boss HP/Posture bar + stagger window), severed-Artery visual bloom in Hollow Haven, and full Zone 1 -> Boss #1 Blind Real-Input Chrome QA (PASS).",
       "units": "4 units",
       "owner": "lead-engineer + qa-playtest-lead"
     },
@@ -68,28 +63,28 @@
       "kind": "image"
     },
     {
-      "label": "v3_m3_avenue_contact_3x.png",
-      "path": "assets/style/proofs/v3_m3/v3_m3_avenue_contact_3x.png",
+      "label": "subway_contact_sheet.png",
+      "path": "assets/style/proofs/v3_m3b/subway_contact_sheet.png",
       "kind": "image"
     },
     {
-      "label": "v3_m3_avenue_preview.gif",
-      "path": "assets/style/proofs/v3_m3/v3_m3_avenue_preview.gif",
+      "label": "sunken_conductor_showcase.gif",
+      "path": "assets/style/proofs/v3_m3b/sunken_conductor_showcase.gif",
       "kind": "gif"
     },
     {
-      "label": "subway_entrance.png",
-      "path": "assets/sprites/v3/subway_entrance.png",
+      "label": "world_tileset_subway_extruded.png",
+      "path": "assets/sprites/v3/world_tileset_subway_extruded.png",
       "kind": "image"
     },
     {
-      "label": "avenue_props.png",
-      "path": "assets/sprites/v3/avenue_props.png",
+      "label": "world_tileset_subway.png",
+      "path": "assets/sprites/v3/world_tileset_subway.png",
       "kind": "image"
     },
     {
-      "label": "v3_m2_hub_contact_3x.png",
-      "path": "assets/style/proofs/v3_m2/v3_m2_hub_contact_3x.png",
+      "label": "subway_props.png",
+      "path": "assets/sprites/v3/subway_props.png",
       "kind": "image"
     }
   ]
