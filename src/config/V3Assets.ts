@@ -26,7 +26,11 @@ export const V3_ASSET_KEYS = Object.freeze({
     HUB_STATIONS: 'v3_hub_stations',
     // V3-ART-09a Overgrown Avenue Props & Subway Sump Descent
     SUBWAY_ENTRANCE: 'v3_subway_entrance',
-    AVENUE_PROPS: 'v3_avenue_props'
+    AVENUE_PROPS: 'v3_avenue_props',
+    // V3-ART-09b Subway Sump Tileset, Props & Sunken Conductor
+    TILES_SUBWAY_EXTRUDED: 'v3_tiles_subway_extruded',
+    SUBWAY_PROPS: 'v3_subway_props',
+    SUNKEN_CONDUCTOR: 'v3_sunken_conductor'
 });
 
 /**
@@ -926,6 +930,75 @@ export function ensureV3FallbackTextures(scene: Phaser.Scene): void {
             }
         });
     }
+
+    // 10. V3-ART-09b Subway Sump Tileset (extruded 272x136), Subway Props & Sunken Conductor
+    if (!hasValidTexture(scene, V3_ASSET_KEYS.TILES_SUBWAY_EXTRUDED)) {
+        const subTex = scene.textures.createCanvas(V3_ASSET_KEYS.TILES_SUBWAY_EXTRUDED, 272, 136);
+        const ctx = subTex?.getContext();
+        if (subTex && ctx) {
+            const tileColors: Record<number, string> = {
+                0: '#2d313d', 1: '#272a36', 2: '#3f3b32', 3: '#3f3b32',
+                4: '#243a47', 5: '#353a46', 6: '#281c36', 7: '#3b2452',
+                8: '#122c3b', 9: '#193b4d', 10: '#21222b', 11: '#21222b',
+                12: '#464954', 13: '#464954', 14: '#3b5763', 15: '#0b0a10',
+                16: '#171520', 17: '#4d4a44', 18: '#374a3e', 19: '#392847',
+                20: '#353140', 21: '#4a4554', 22: '#0f0d16', 23: '#0f0d16',
+                24: '#5e2f78', 25: '#3b424c', 26: '#6b4e28', 27: '#2d313d',
+                28: '#38464d', 29: '#1d1a24', 30: '#344f3c', 31: '#b6894a'
+            };
+            for (let idx = 0; idx < 32; idx++) {
+                const col = idx % 8;
+                const row = Math.floor(idx / 8);
+                const ox = 1 + col * 34;
+                const oy = 1 + row * 34;
+                ctx.fillStyle = tileColors[idx] ?? '#2d313d';
+                ctx.fillRect(ox - 1, oy - 1, 34, 34);
+            }
+            subTex.refresh();
+        }
+    }
+
+    if (!hasValidTexture(scene, V3_ASSET_KEYS.SUBWAY_PROPS)) {
+        createCanvasSpritesheet(scene, V3_ASSET_KEYS.SUBWAY_PROPS, 128, 32, 32, 32, (ctx) => {
+            // 0: capacitor_switch_off
+            ctx.fillStyle = '#3b3745';
+            ctx.fillRect(8, 8, 16, 20);
+            ctx.fillStyle = '#b6894a';
+            ctx.fillRect(10, 6, 12, 4);
+            ctx.fillStyle = '#ffd166';
+            ctx.fillRect(13, 12, 6, 8);
+            // 1: capacitor_switch_on
+            ctx.fillStyle = '#3b3745';
+            ctx.fillRect(40, 8, 16, 20);
+            ctx.fillStyle = '#b6894a';
+            ctx.fillRect(42, 6, 12, 4);
+            ctx.fillStyle = '#9ef0e6';
+            ctx.fillRect(44, 11, 8, 10);
+            // 2: conduit_plinth
+            ctx.fillStyle = '#353140';
+            ctx.fillRect(72, 6, 16, 22);
+            ctx.fillStyle = '#9ef0e6';
+            ctx.fillRect(76, 10, 8, 12);
+            // 3: blight_cyst
+            ctx.fillStyle = '#3d1f4d';
+            ctx.fillRect(102, 8, 20, 18);
+            ctx.fillStyle = '#9d4edd';
+            ctx.fillRect(106, 10, 12, 12);
+        });
+    }
+
+    if (!hasValidTexture(scene, V3_ASSET_KEYS.SUNKEN_CONDUCTOR)) {
+        createCanvasSpritesheet(scene, V3_ASSET_KEYS.SUNKEN_CONDUCTOR, 384, 192, 64, 64, (ctx) => {
+            for (let f = 0; f < 18; f++) {
+                const ox = (f % 6) * 64;
+                const oy = Math.floor(f / 6) * 64;
+                ctx.fillStyle = '#2d1c3d';
+                ctx.fillRect(ox + 16, oy + 12, 32, 42);
+                ctx.fillStyle = f >= 6 && f <= 11 ? '#ff7b54' : '#9ef0e6';
+                ctx.fillRect(ox + 26, oy + 20, 12, 8);
+            }
+        });
+    }
 }
 
 function oyOffset(v: number): number {
@@ -964,4 +1037,12 @@ export function registerV3Animations(scene: Phaser.Scene): void {
 
     // V3-ART-09a Subway Sump Entrance Spore-Breath Pulse
     ensureAnim('v3_subway_entrance_pulse', V3_ASSET_KEYS.SUBWAY_ENTRANCE, 0, 1, 2.5, -1);
+
+    // V3-ART-09b Sunken Conductor Boss Animations (18 frames @ 64x64)
+    ensureAnim('conductor_idle', V3_ASSET_KEYS.SUNKEN_CONDUCTOR, 0, 5, 6, -1);
+    ensureAnim('conductor_telegraph', V3_ASSET_KEYS.SUNKEN_CONDUCTOR, 6, 8, 6, 0);
+    ensureAnim('conductor_cleave', V3_ASSET_KEYS.SUNKEN_CONDUCTOR, 9, 11, 10, 0);
+    ensureAnim('conductor_shockwave', V3_ASSET_KEYS.SUNKEN_CONDUCTOR, 12, 13, 8, 0);
+    ensureAnim('conductor_stagger', V3_ASSET_KEYS.SUNKEN_CONDUCTOR, 14, 15, 6, -1);
+    ensureAnim('conductor_dissolve', V3_ASSET_KEYS.SUNKEN_CONDUCTOR, 16, 17, 4, 0);
 }

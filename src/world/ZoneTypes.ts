@@ -13,7 +13,8 @@ export type V3InteractableKind =
     | 'zone_portal'
     | 'sparky_cradle'
     | 'heart_beacon'
-    | 'subway_entrance';
+    | 'subway_entrance'
+    | 'capacitor_switch';
 
 export interface ZoneGateDefinition {
     id: string;
@@ -27,7 +28,7 @@ export interface ZonePropDefinition {
     frame: number;
     col: number;
     row: number;
-    sheet?: 'props' | 'avenue_props';
+    sheet?: 'props' | 'avenue_props' | 'subway_props';
     solid?: boolean;
     glowColor?: number;
     glowRadius?: number;
@@ -44,9 +45,10 @@ export interface ZoneCarCoverDefinition {
 
 export interface ZoneDestructibleDefinition {
     id: string;
-    kind: 'crate' | 'canister' | 'barricade';
+    kind: 'crate' | 'canister' | 'barricade' | 'blight_cyst';
     col: number;
     row: number;
+    sheet?: 'props' | 'avenue_props' | 'subway_props';
     intactFrame: number;
     brokenFrame: number;
     threadsDrop: number;
@@ -61,6 +63,7 @@ export interface ZoneInteractableDefinition {
     col: number;
     row: number;
     promptLabel: string;
+    hideSprite?: boolean;
     targetGateId?: string;
     relicId?: string;
     relicName?: string;
@@ -105,6 +108,7 @@ export interface ZoneDefinition {
     spawnTile: { col: number; row: number };
     safeZone?: boolean;
     musicSlot?: 'overworld' | 'dungeon';
+    tileset?: 'avenue' | 'subway';
     sparkyStartsDormant?: boolean;
     /** Row-major [row][col] tile indices into v3_tiles_avenue (-1 = empty) */
     ground: number[][];
@@ -196,4 +200,51 @@ export const V3_AVENUE_PROP_FRAME = Object.freeze({
     BUS_KIOSK: 1,
     CONDUIT_PYLON: 2,
     STREET_SIGNPOST: 3
+});
+
+export const V3_SUBWAY_TILE = Object.freeze({
+    EMPTY: -1,
+    // Row 0: Walkable Platforms & Blight Floors (0..7)
+    PLATFORM_SLATE: 0,
+    PLATFORM_CRACKED: 1,
+    PLATFORM_SAFETY_S: 2,
+    PLATFORM_SAFETY_N: 3,
+    PLATFORM_PUDDLE: 4,
+    FLOOR_GRATE: 5,
+    BLIGHT_FLOOR: 6,
+    BLIGHT_FLOOR_PULSE: 7,
+    // Row 1: Flooded Rail Trench & Bridges (8..15)
+    SUMP_WATER: 8,
+    SUMP_WATER_RIPPLE: 9,
+    RAIL_TRACK_H: 10,
+    RAIL_TRACK_V: 11,
+    TRENCH_CURB_N: 12,
+    TRENCH_CURB_S: 13,
+    CONDUIT_BRIDGE_H: 14,
+    VOID_SUMP: 15,
+    // Row 2: Subway Masonry, Pillars & Shadows (16..23)
+    WALL_TOP: 16,
+    WALL_TILE_CREAM: 17,
+    WALL_TILE_MOSS: 18,
+    WALL_TILE_BLIGHT: 19,
+    PILLAR_TOP: 20,
+    PILLAR_BASE: 21,
+    WALL_SHADOW_S: 22,
+    WALL_SHADOW_E: 23,
+    // Row 3: Decals, Bulkheads & Hatch (24..31)
+    DECAL_BLIGHT_VEIN: 24,
+    CONDUIT_VENT: 25,
+    BULKHEAD_CLOSED: 26,
+    BULKHEAD_OPEN: 27,
+    EXIT_HATCH: 28,
+    DECAL_CRACKS: 29,
+    DECAL_GRIME_MOSS: 30,
+    STATION_PLAQUE: 31
+});
+
+export const V3_SUBWAY_PROP_FRAME = Object.freeze({
+    CAPACITOR_OFF: 0,
+    CAPACITOR_ON: 1,
+    CONDUIT_PLINTH: 2,
+    BLIGHT_CYST: 3
 });

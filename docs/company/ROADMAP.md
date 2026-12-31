@@ -1,13 +1,13 @@
 # Blightmind Studio Roadmap — V3.0 "Real Game" Reboot
 
 > **Source of Truth**: Full reboot post-mortem & architecture live in [V3_REBOOT_PLAN.md](file:///Users/jrubin/Repositories/Blightmind/docs/company/V3_REBOOT_PLAN.md). Quality & anti-cheat gates live in [QA_RUBRIC.md](file:///Users/jrubin/Repositories/Blightmind/docs/company/QA_RUBRIC.md).
-> **Status (`2026-12-29`)**: **ACTIVE — `V3-M1` DONE (`100%`) · `V3-M2` DONE (`100%`) → `V3-M3` IN PROGRESS (`33%`)** (Full studio execution autonomy active under `D25` + `D26`: `art-ux-director` owns internal visual/audio sign-off; `game-director` + `qa-playtest-lead` advance `V3-M1 → V3-M6` continuously toward a finished, high-craft playable product).
+> **Status (`2026-12-30`)**: **ACTIVE — `V3-M1` DONE (`100%`) · `V3-M2` DONE (`100%`) → `V3-M3` IN PROGRESS (`67%`)** (Full studio execution autonomy active under `D25` + `D26`: `art-ux-director` owns internal visual/audio sign-off; `game-director` + `qa-playtest-lead` advance `V3-M1 → V3-M6` continuously toward a finished, high-craft playable product).
 
 ---
 
 ## V2.0 Salvaged Foundation (Engine, Palette, Art & Audio Assets Kept)
 
-- **Kept & Reused**: TypeScript + Phaser 3 + Vite 5 + Vitest 4 (`377` current tests) + GitHub Pages CI, Master Palette v2 (`64c`), approved sprites (`weaver_*`, `bow_overlay`, `sparky`, `heart_stone`, `beacon`, `tunnel_mouth`, `strain_heart`, `vessel`, `dungeon_tiles` `32×32`, `ui/*`, `Pixelify Sans`), `AudioSystem.ts` + 33 DSP SFX WAVs, and `GameFeel.ts`.
+- **Kept & Reused**: TypeScript + Phaser 3 + Vite 5 + Vitest 4 (`385` current tests) + GitHub Pages CI, Master Palette v2 (`64c`), approved sprites (`weaver_*`, `bow_overlay`, `sparky`, `heart_stone`, `beacon`, `tunnel_mouth`, `strain_heart`, `vessel`, `dungeon_tiles` `32×32`, `ui/*`, `Pixelify Sans`), `AudioSystem.ts` + 33 DSP SFX WAVs, and `GameFeel.ts`.
 - **Permanently Scrapped**: `map.png` stretched overworld, `100×100` grid cells, bright yellow/cyan debug squares, floating world text labels, uncollided legacy bushes, mindless seek-and-collide `Stalker` AI, dodge-stumble lock, and spreadsheet Watch/fortification timers.
 
 ---
@@ -37,10 +37,10 @@
 
 ### V3-M3: Zone 1 (Overgrown Avenue) + Artery Dungeon #1 + Boss #1
 - **Owner**: `lead-engineer` + `art-ux-director` | **Gate**: Internal Studio Gate (`art-ux-director` visual sign-off + `qa-playtest-lead` Blind Real-Input Chrome QA `PASS` + `game-director` progression)
-- **Status**: `IN PROGRESS` *(33% — `1/3` milestones complete: `V3-M3.1` Multi-Screen `Overgrown Avenue` + `Heart-Beacon` + Fast Travel + `Subway Sump` Descent + `V3-ART-09a` shipped & QA-passed `5/5/5/5/5/4` on `2026-12-29`)*
+- **Status**: `IN PROGRESS` *(67% — `2/3` milestones complete: `V3-M3.1` Overgrown Avenue & `V3-M3.2` Subway Sump Dungeon #1 + `V3-ART-09b` + HUD P2 shipped & QA-passed `5/4/5/5/5/5` on `2026-12-30`)*
 - **Key Deliverables**:
   - [x] Multi-screen handcrafted **Overgrown Avenue** (`overgrown_avenue.ts`, `56×34` tiles w/ `V3-ART-09a` Concrete Jersey Barriers, Shattered Bus-Stop Kiosk, White-Root Conduit Pylon, Boulevard Signpost & pulsing sunken `subway_entrance` stairwell `6/6` `qa_sheet.py` PASS `[APPROVED — Art Director D26]`), cover combat encounters, `Split-Shaft` Relic chest, Sanctuary shortcut lever/gate, **Heart-Beacon** forward outpost, one-click **Fast Travel**, & Quest Ch. IV (`2026-12-29`).
-  - [ ] Handcrafted 6–8 room **Subway Sump** Blight Artery dungeon (combat arenas, Bow + Sparky circuit puzzle, mid-dungeon shortcut, `V3-ART-09b` sunken metro tiles & HUD 3-digit Threads/[ESC] `[P2]` polish).
+  - [x] Handcrafted 7-room **Subway Sump** Blight Artery dungeon (`subway_sump.ts`, `48×36` tiles entered from `avenue_subway_entrance` w/ `V3-ART-09b` `world_tileset_subway_extruded` `1px`-extruded tiles, `subway_props` Capacitor Switches / Conduit Plinths / Blight Cysts, & `sunken_conductor` boss sprite prep `[APPROVED — Art Director D26]`), Bow + Sparky dual-trigger Capacitor Switch bridge/bulkhead circuit puzzles, Relic #5 (`conduit_arc_coil` Arc Coil), mid-dungeon return shortcut, Drowned Terminal Heart-Beacon, Quest Ch. V, & `[P2]` HUD 3/4-digit Threads/`[ESC]` + toast/banner separation (`2026-12-30`, Chrome QA `PASS` `5/4/5/5/5/5`).
   - [ ] Bespoke multi-phase Boss #1 (**The Sunken Conductor**) + visible Hollow Haven visual bloom/evolution upon victory.
 
 ### V3-M4: Zone 2 (Sunken Rail Yard) + Artery #2 + Boss #2 + Illustrated World Map
@@ -70,8 +70,7 @@
 
 ---
 
-## Next Autopilot Safe-Lane Queue (`2026-W53` — `V3-M3.2` -> `V3-M3.3`)
+## Next Autopilot Safe-Lane Queue (`2026-W53` — `V3-M3.3` -> `V3-M4.1`)
 
-1. **[4 units | `art-ux-director` + `lead-engineer`]** **`V3-ART-09b` + `V3-M3.2` — `Subway Sump` Blight Artery Dungeon #1 (`6–8` Handcrafted Rooms & Bow/Sparky Circuit Puzzles)**: build submerged tiled metro dungeon tileset/boss sprites (`V3-ART-09b`), interconnected underground dungeon zones (`subway_sump`) entered from `overgrown_avenue`, Sparky circuit gates, mid-dungeon shortcut, & `V3HudScene` 3-digit Threads/`[ESC]` `[P2]` spacing polish.
-2. **[4 units | `lead-engineer` + `qa-playtest-lead`]** **`V3-M3.3` — Boss #1 (*The Sunken Conductor*), Blooming Hollow Haven Evolution & `V3-M3` Studio Exit Gate**: multi-phase boss encounter inside Artery #1, severed-Artery visual bloom in Hollow Haven, and full Zone 1 -> Boss #1 Blind Real-Input Chrome QA (`PASS`).
-3. **[4 units | `art-ux-director` + `lead-engineer`]** **`V3-ART-09` + `V3-M4.1` — Zone 2 (`Sunken Rail Yard`) Biome, Enemies & World Map (`M`) Prep**: start Zone 2 flooded concrete rail viaduct biome after `V3-M3` clears QA.
+1. **[4 units | `lead-engineer` + `qa-playtest-lead`]** **`V3-M3.3` — Boss #1 (*The Sunken Conductor*), Blooming Hollow Haven Evolution & `V3-M3` Studio Exit Gate**: multi-phase boss encounter inside Artery #1 (`sunken_conductor` sprite + Boss HP/Posture bar + stagger window), severed-Artery visual bloom in Hollow Haven, and full Zone 1 -> Boss #1 Blind Real-Input Chrome QA (`PASS`).
+2. **[4 units | `art-ux-director` + `lead-engineer`]** **`V3-ART-09` + `V3-M4.1` — Zone 2 (`Sunken Rail Yard`) Biome, Enemies & World Map (`M`) Prep**: start Zone 2 flooded concrete rail viaduct biome after `V3-M3` clears QA.

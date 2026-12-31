@@ -1,7 +1,7 @@
 import { GameConfig } from './GameConfig';
 import { V3EnemyArchetype } from '../world/ZoneTypes';
 
-export type V3RelicId = 'static_dash' | 'thread_siphon' | 'split_shaft' | 'sparky_overclock';
+export type V3RelicId = 'static_dash' | 'thread_siphon' | 'split_shaft' | 'sparky_overclock' | 'conduit_arc_coil';
 export type V3UpgradeTrack = 'bowLevel' | 'spoolLevel' | 'cloakLevel';
 export type V3StationMode = 'workbench' | 'altar' | 'journal' | 'bestiary';
 
@@ -58,10 +58,14 @@ export interface V3DerivedPlayerStats {
     bowDamageMultiplier: number;
     sparkyCooldownMs: number;
     sparkyRadiusPx: number;
+    shockBoltChainTargets: number;
+    shockBoltChainDamage: number;
+    shockBoltChainRadiusPx: number;
     hasStaticDash: boolean;
     hasThreadSiphon: boolean;
     hasSplitShaft: boolean;
     hasSparkyOverclock: boolean;
+    hasArcCoil: boolean;
 }
 
 export const V3_RELICS: readonly V3RelicDefinition[] = Object.freeze([
@@ -96,6 +100,14 @@ export const V3_RELICS: readonly V3RelicDefinition[] = Object.freeze([
         description: 'Reduces Sparky Auto-Stun cooldown by 35% (5.0s → 3.25s) and widens Arc-Pulse radius by +30px.',
         hint: 'Entrusted by the Loom-Keeper Automaton inside Hollow Haven.',
         accentHex: '#f2d9a2'
+    },
+    {
+        id: 'conduit_arc_coil',
+        name: "Old Engineer's Arc Coil",
+        shortTag: 'ARC COIL',
+        description: 'Shock-Bolt arrows arc to +1 extra target (+16 bonus dmg), and Shock-Bolt / Sparky stun pulses gain +18% radius.',
+        hint: 'Sealed inside the North-East Pump Relic Vault of the Subway Sump.',
+        accentHex: '#7ef9ff'
     }
 ]);
 
@@ -227,6 +239,10 @@ export function computeDerivedPlayerStats(
     const safe = sanitizeUpgrades(upgrades);
     const eq = new Set(equippedRelics);
     const hasSparkyOverclock = eq.has('sparky_overclock');
+    const hasArcCoil = eq.has('conduit_arc_coil');
+    const baseSparkyRadius =
+        GameConfig.v3.sparky.arcPulseRadiusPx +
+        (hasSparkyOverclock ? GameConfig.v3.relics.sparkyOverclockRadiusBonusPx : 0);
     return {
         maxHp: GameConfig.v3.player.maxHealth + safe.cloakLevel * GameConfig.v3.upgrades.cloakHpBonusPerLevel,
         maxSpoolCharges: GameConfig.v3.healSpool.maxCharges + safe.spoolLevel * GameConfig.v3.upgrades.spoolBonusPerLevel,
@@ -238,13 +254,22 @@ export function computeDerivedPlayerStats(
             GameConfig.v3.sparky.arcPulseCooldownMs *
                 (hasSparkyOverclock ? GameConfig.v3.relics.sparkyOverclockCooldownMul : 1)
         ),
-        sparkyRadiusPx:
-            GameConfig.v3.sparky.arcPulseRadiusPx +
-            (hasSparkyOverclock ? GameConfig.v3.relics.sparkyOverclockRadiusBonusPx : 0),
+        sparkyRadiusPx: Math.round(baseSparkyRadius * (hasArcCoil ? GameConfig.v3.relics.arcCoilRadiusMul : 1)),
+        shockBoltChainTargets:
+            GameConfig.v3.bow.shockBolt.chainMaxTargets +
+            (hasArcCoil ? GameConfig.v3.relics.arcCoilBonusTargets : 0),
+        shockBoltChainDamage:
+            GameConfig.v3.bow.shockBolt.chainDamage +
+            (hasArcCoil ? GameConfig.v3.relics.arcCoilBonusChainDamage : 0),
+        shockBoltChainRadiusPx: Math.round(
+            GameConfig.v3.bow.shockBolt.chainRadiusPx *
+                (hasArcCoil ? GameConfig.v3.relics.arcCoilRadiusMul : 1)
+        ),
         hasStaticDash: eq.has('static_dash'),
         hasThreadSiphon: eq.has('thread_siphon'),
         hasSplitShaft: eq.has('split_shaft'),
-        hasSparkyOverclock
+        hasSparkyOverclock,
+        hasArcCoil
     };
 }
 
@@ -272,6 +297,12 @@ export function evaluateQuestChapters(
         { label: 'Unseal the Hollow Haven Shortcut Gate', done: Boolean(flags.avenue_shortcut_open) },
         { label: 'Locate the Subway Sump Descent', done: Boolean(flags.subway_sump_discovered) }
     ];
+    const c5Steps = [
+        { label: 'Descend into the Subway Sump below Overgrown Avenue', done: Boolean(flags.entered_subway_sump || flags.sump_bridge_active || flags.subway_beacon_lit) },
+        { label: 'Energize Capacitor Switch A to extend the Conduit Bridge', done: Boolean(flags.sump_bridge_active) },
+        { label: "Claim Old Engineer's Arc Coil in the North-East Pump Vault", done: relics.includes('conduit_arc_coil') },
+        { label: 'Attune the Drowned Terminal Heart-Beacon before Platform Zero', done: Boolean(flags.subway_beacon_lit) }
+    ];
 
     return [
         {
@@ -297,6 +328,12 @@ export function evaluateQuestChapters(
             title: 'IV. Zone 1 — Overgrown Avenue',
             completed: c4Steps.every((s) => s.done),
             steps: c4Steps
+        },
+        {
+            id: 'ch5_subway_sump',
+            title: 'V. Blight Artery #1 — The Subway Sump',
+            completed: c5Steps.every((s) => s.done),
+            steps: c5Steps
         }
     ];
 }
@@ -340,9 +377,28 @@ export function computeActiveObjective(
             return 'Beacon Lit → Pull the Avenue Shortcut Lever';
         }
         if (!flags.subway_sump_discovered) {
-            return 'Advance to North Metro Concourse → Inspect Subway Sump';
+            return 'Advance to North Metro Concourse → Descend Subway Sump';
         }
-        return 'Overgrown Avenue Explored — Artery #1 Awaits Below';
+        if (!flags.subway_beacon_lit) {
+            return 'Descend the Metro Stairs → Explore the Subway Sump';
+        }
+        return 'Subway Sump Attuned — Prepare at Hollow Haven or Return Below';
+    }
+
+    if (zoneId === 'subway_sump') {
+        if (!flags.sump_bridge_active) {
+            return 'NW Chamber → Energize Capacitor Switch A to Bridge the Sump';
+        }
+        if (!flags.sump_north_bulkhead_open) {
+            return 'Cross Conduit Bridge → Energize Capacitor Switch B in Pump Gallery';
+        }
+        if (!relics.includes('conduit_arc_coil')) {
+            return 'North Bulkhead Unsealed → Claim Relic in the Pump Vault';
+        }
+        if (!flags.subway_beacon_lit) {
+            return 'Drowned Terminal (SE) → Attune the Sump Heart-Beacon';
+        }
+        return 'Heart-Beacon Attuned — Brace at Platform Zero Bulkhead';
     }
 
     // Hollow Courtyard

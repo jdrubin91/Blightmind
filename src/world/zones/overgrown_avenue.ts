@@ -388,11 +388,13 @@ export function buildOvergrownAvenueZone(): ZoneDefinition {
                 kind: 'subway_entrance',
                 col: 46,
                 row: 6,
-                promptLabel: 'Inspect Subway Sump Descent',
+                promptLabel: 'Descend into Subway Sump',
+                targetZoneId: 'subway_sump',
+                targetCol: 5,
+                targetRow: 30,
                 dialogueSpeaker: 'SUBWAY SUMP — ARTERY #1',
                 dialoguePages: [
-                    'Warm violet spore-breath rises from the flooded metro stairwell. Deep beneath the cracked concrete, the steady rhythm of Blight Artery #1 vibrates through your soles.',
-                    'SUBWAY SUMP LOCATED — With the Boulevard Heart-Beacon lit above and this Artery charted in your Codex, the descent into the flooded tunnels awaits in the next expedition chapter!'
+                    'Warm violet spore-breath rises from the flooded metro stairwell as you descend into Blight Artery #1.'
                 ]
             }
         ],

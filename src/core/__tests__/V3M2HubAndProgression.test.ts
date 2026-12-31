@@ -83,8 +83,14 @@ describe('V3-M2 Cold Open, Hollow Haven Sanctuary Hub, Relics & Workbench Progre
         }
     });
 
-    it('computes Workbench upgrade scaling, 4 Relics, and applies them directly onto PlayerStateMachine', () => {
-        expect(V3_RELICS.map((r) => r.id)).toEqual(['static_dash', 'thread_siphon', 'split_shaft', 'sparky_overclock']);
+    it('computes Workbench upgrade scaling, 5 Relics, and applies them directly onto PlayerStateMachine', () => {
+        expect(V3_RELICS.map((r) => r.id)).toEqual([
+            'static_dash',
+            'thread_siphon',
+            'split_shaft',
+            'sparky_overclock',
+            'conduit_arc_coil'
+        ]);
         expect(V3_BESTIARY_ENTRIES.length).toBe(3);
         expect(V3_CODEX_ENTRIES.length).toBe(5);
 
@@ -176,11 +182,14 @@ describe('V3-M2 Cold Open, Hollow Haven Sanctuary Hub, Relics & Workbench Progre
                 entered_overgrown_avenue: true,
                 avenue_beacon_lit: true,
                 avenue_shortcut_open: true,
-                subway_sump_discovered: true
+                subway_sump_discovered: true,
+                entered_subway_sump: true,
+                sump_bridge_active: true,
+                subway_beacon_lit: true
             },
-            ['thread_siphon']
+            ['thread_siphon', 'conduit_arc_coil']
         );
-        expect(chapters.length).toBe(4);
+        expect(chapters.length).toBe(5);
         expect(chapters.every((c) => c.completed)).toBe(true);
 
         // Fresh New Voyage starts in Awakening Approach Cold Open

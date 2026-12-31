@@ -552,6 +552,26 @@ function buildAssetManifest(): AssetEntry[] {
             path: 'assets/sprites/v3/avenue_props.png',
             frameWidth: 32,
             frameHeight: 32
+        },
+        // V3-ART-09b Subway Sump Tileset, Props & Sunken Conductor
+        {
+            key: 'v3_tiles_subway_extruded',
+            type: 'image',
+            path: 'assets/sprites/v3/world_tileset_subway_extruded.png'
+        },
+        {
+            key: 'v3_subway_props',
+            type: 'spritesheet',
+            path: 'assets/sprites/v3/subway_props.png',
+            frameWidth: 32,
+            frameHeight: 32
+        },
+        {
+            key: 'v3_sunken_conductor',
+            type: 'spritesheet',
+            path: 'assets/sprites/v3/sunken_conductor.png',
+            frameWidth: 64,
+            frameHeight: 64
         }
     ];
 
@@ -639,6 +659,9 @@ export const V3_BOOT_ASSET_KEYS: ReadonlySet<string> = new Set<string>([
     'v3_hub_stations',
     'v3_subway_entrance',
     'v3_avenue_props',
+    'v3_tiles_subway_extruded',
+    'v3_subway_props',
+    'v3_sunken_conductor',
     // Shared V3 Gameplay Sprites & Lightweight FX
     'beacon',
     'heart_stone',

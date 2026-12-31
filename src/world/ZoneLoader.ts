@@ -9,6 +9,7 @@ import {
     V3_AVENUE_PROP_FRAME,
     V3_HUB_STATION_FRAME,
     V3_PROP_FRAME,
+    V3_SUBWAY_PROP_FRAME,
     V3_TILE,
     ZoneDefinition,
     ZoneDestructibleDefinition,
@@ -98,10 +99,17 @@ export class ZoneLoader {
         const collisionGrid = buildCollisionGrid(zone, openGateIds);
 
         // 1. Render static multi-layer tilemaps (prefer 1px extruded tileset to eliminate subpixel camera seams!)
-        const useExtrudedTileset = hasValidV3Texture(scene, V3_ASSET_KEYS.TILES_AVENUE_EXTRUDED);
-        const tilesetKey = useExtrudedTileset ? V3_ASSET_KEYS.TILES_AVENUE_EXTRUDED : V3_ASSET_KEYS.TILES_AVENUE;
-        const tileMargin = useExtrudedTileset ? 1 : 0;
-        const tileSpacing = useExtrudedTileset ? 2 : 0;
+        const isSubwayTileset = zone.tileset === 'subway';
+        const useExtrudedTileset = isSubwayTileset
+            ? hasValidV3Texture(scene, V3_ASSET_KEYS.TILES_SUBWAY_EXTRUDED)
+            : hasValidV3Texture(scene, V3_ASSET_KEYS.TILES_AVENUE_EXTRUDED);
+        const tilesetKey = isSubwayTileset
+            ? V3_ASSET_KEYS.TILES_SUBWAY_EXTRUDED
+            : useExtrudedTileset
+                ? V3_ASSET_KEYS.TILES_AVENUE_EXTRUDED
+                : V3_ASSET_KEYS.TILES_AVENUE;
+        const tileMargin = isSubwayTileset || useExtrudedTileset ? 1 : 0;
+        const tileSpacing = isSubwayTileset || useExtrudedTileset ? 2 : 0;
 
         const createTileLayer = (data: number[][], depth: number): Phaser.Tilemaps.TilemapLayer | null => {
             if (!scene.make || typeof scene.make.tilemap !== 'function') return null;
@@ -182,15 +190,27 @@ export class ZoneLoader {
             addStaticColliderRect(car.col * ts + 4, car.row * ts + 4, ts * 2 - 8, ts - 6);
         }
 
+        const addBlendMode = (Phaser as unknown as { BlendModes?: { ADD?: number } }).BlendModes?.ADD;
+        const applyAddBlend = (obj: { setBlendMode?: (mode: number) => unknown }): void => {
+            if (addBlendMode !== undefined) {
+                obj.setBlendMode?.(addBlendMode);
+            }
+        };
+
         // 4. Decorative & Atmospheric Props (lamps, saplings, planters, benches, avenue cover, reactive swaying grass)
         const swayingGrass: SwayingGrassProp[] = [];
         const lanternHalos: Array<{ halo: Phaser.GameObjects.Arc; x: number; y: number }> = [];
         for (const prop of zone.props) {
             const pos = tileToWorldCenter(prop.col, prop.row, ts);
             const useAvenueSheet = prop.sheet === 'avenue_props' && hasValidV3Texture(scene, V3_ASSET_KEYS.AVENUE_PROPS);
-            const sheetKey = useAvenueSheet ? V3_ASSET_KEYS.AVENUE_PROPS : V3_ASSET_KEYS.PROPS;
+            const useSubwaySheet = prop.sheet === 'subway_props' && hasValidV3Texture(scene, V3_ASSET_KEYS.SUBWAY_PROPS);
+            const sheetKey = useSubwaySheet
+                ? V3_ASSET_KEYS.SUBWAY_PROPS
+                : useAvenueSheet
+                    ? V3_ASSET_KEYS.AVENUE_PROPS
+                    : V3_ASSET_KEYS.PROPS;
             const sprite = scene.add.sprite(pos.x, pos.y, sheetKey, prop.frame);
-            const isGrass = !useAvenueSheet && (prop.frame === V3_PROP_FRAME.GRASS_TUFT_1 || prop.frame === V3_PROP_FRAME.GRASS_TUFT_2);
+            const isGrass = !useAvenueSheet && !useSubwaySheet && (prop.frame === V3_PROP_FRAME.GRASS_TUFT_1 || prop.frame === V3_PROP_FRAME.GRASS_TUFT_2);
             sprite.setDepth(isGrass ? 3 : pos.y + (prop.depthOffset ?? 4));
 
             if (isGrass) {
@@ -218,10 +238,10 @@ export class ZoneLoader {
             }
 
             if (prop.glowColor !== undefined && prop.glowRadius) {
-                const isLantern = !useAvenueSheet && prop.frame === V3_PROP_FRAME.LAMP_POST_LIT;
+                const isLantern = !useAvenueSheet && !useSubwaySheet && prop.frame === V3_PROP_FRAME.LAMP_POST_LIT;
                 const halo = scene.add.circle(pos.x, pos.y - 4, prop.glowRadius, prop.glowColor, isLantern ? 0.19 : 0.13);
                 halo.setDepth(4);
-                halo.setBlendMode?.(Phaser.BlendModes.ADD);
+                applyAddBlend(halo);
                 if (isLantern) {
                     lanternHalos.push({ halo, x: pos.x, y: pos.y });
                 } else {
@@ -238,15 +258,21 @@ export class ZoneLoader {
             }
         }
 
-        // 5. Destructible Crates, Teal Canisters & Blight Vine Barricades
+        // 5. Destructible Crates, Teal Canisters, Blight Cysts & Vine Barricades
         const destructibles: LoadedDestructible[] = [];
         for (const d of zone.destructibles) {
             const pos = tileToWorldCenter(d.col, d.row, ts);
             const alreadyBroken = Boolean(d.setsFlagOnBreak && flags[d.setsFlagOnBreak]);
             const isBarricade = d.kind === 'barricade';
+            const useSubwaySheet = !alreadyBroken && d.sheet === 'subway_props' && hasValidV3Texture(scene, V3_ASSET_KEYS.SUBWAY_PROPS);
+            const useAvenueSheet = !alreadyBroken && d.sheet === 'avenue_props' && hasValidV3Texture(scene, V3_ASSET_KEYS.AVENUE_PROPS);
             const texKey = !alreadyBroken && isBarricade && hasValidV3Texture(scene, V3_ASSET_KEYS.HUB_STATIONS)
                 ? V3_ASSET_KEYS.HUB_STATIONS
-                : V3_ASSET_KEYS.PROPS;
+                : useSubwaySheet
+                    ? V3_ASSET_KEYS.SUBWAY_PROPS
+                    : useAvenueSheet
+                        ? V3_ASSET_KEYS.AVENUE_PROPS
+                        : V3_ASSET_KEYS.PROPS;
             const frame = alreadyBroken
                 ? d.brokenFrame
                 : isBarricade
@@ -289,7 +315,7 @@ export class ZoneLoader {
                 addStaticColliderRect(pos.x - 12, pos.y - 8, 24, 18);
                 glow = scene.add.circle(pos.x, pos.y, 44, 0x9ef0e6, 0.14);
                 glow.setDepth(4);
-                glow.setBlendMode?.(Phaser.BlendModes.ADD);
+                applyAddBlend(glow);
                 scene.tweens?.add?.({
                     targets: glow,
                     alpha: { from: 0.1, to: 0.22 },
@@ -364,7 +390,7 @@ export class ZoneLoader {
                 sprite.setDepth(pos.y + 2);
                 glow = scene.add.circle(pos.x, pos.y - 2, 32, 0x9ef0e6, 0.18);
                 glow.setDepth(4);
-                glow.setBlendMode?.(Phaser.BlendModes.ADD);
+                applyAddBlend(glow);
                 scene.tweens?.add?.({
                     targets: glow,
                     alpha: { from: 0.11, to: 0.25 },
@@ -408,7 +434,7 @@ export class ZoneLoader {
                 addStaticColliderRect(pos.x - 10, pos.y - 6, 20, 16);
                 glow = scene.add.circle(pos.x, pos.y - 4, isLit ? 54 : 26, isLit ? 0x9ef0e6 : 0xf2d9a2, isLit ? 0.2 : 0.1);
                 glow.setDepth(4);
-                glow.setBlendMode?.(Phaser.BlendModes.ADD);
+                applyAddBlend(glow);
                 scene.tweens?.add?.({
                     targets: glow,
                     alpha: { from: isLit ? 0.14 : 0.06, to: isLit ? 0.26 : 0.14 },
@@ -428,7 +454,7 @@ export class ZoneLoader {
                 }
                 glow = scene.add.circle(pos.x, pos.y + 4, 42, 0x9d4edd, 0.18);
                 glow.setDepth(4);
-                glow.setBlendMode?.(Phaser.BlendModes.ADD);
+                applyAddBlend(glow);
                 scene.tweens?.add?.({
                     targets: glow,
                     alpha: { from: 0.12, to: 0.24 },
@@ -459,6 +485,25 @@ export class ZoneLoader {
                 const frame = used ? V3_PROP_FRAME.LEVER_ON : V3_PROP_FRAME.LEVER_OFF;
                 sprite = scene.add.sprite(pos.x, pos.y, V3_ASSET_KEYS.PROPS, frame);
                 sprite.setDepth(pos.y + 2);
+            } else if (inter.kind === 'capacitor_switch') {
+                used = pulledLeverIds.has(inter.id) || (inter.targetGateId ? openGateIds.has(inter.targetGateId) : false);
+                const hasSubwayProps = hasValidV3Texture(scene, V3_ASSET_KEYS.SUBWAY_PROPS);
+                const texKey = hasSubwayProps ? V3_ASSET_KEYS.SUBWAY_PROPS : V3_ASSET_KEYS.PROPS;
+                const frame = hasSubwayProps
+                    ? (used ? V3_SUBWAY_PROP_FRAME.CAPACITOR_ON : V3_SUBWAY_PROP_FRAME.CAPACITOR_OFF)
+                    : (used ? V3_PROP_FRAME.LEVER_ON : V3_PROP_FRAME.LEVER_OFF);
+                sprite = scene.add.sprite(pos.x, pos.y, texKey, frame);
+                sprite.setDepth(pos.y + 3);
+                addStaticColliderRect(pos.x - 10, pos.y - 6, 20, 14);
+                glow = scene.add.circle(
+                    pos.x,
+                    pos.y - 2,
+                    used ? 36 : 22,
+                    used ? 0x9ef0e6 : 0xffd166,
+                    used ? 0.24 : 0.14
+                );
+                glow.setDepth(4);
+                applyAddBlend(glow);
             } else {
                 // zone_archway marker (subtle glowing white-root bloom marker)
                 sprite = scene.add.sprite(pos.x, pos.y, V3_ASSET_KEYS.PROPS, V3_PROP_FRAME.SAPLING_GLOW);
@@ -466,6 +511,10 @@ export class ZoneLoader {
                 sprite.setDepth(pos.y);
                 glow = scene.add.circle(pos.x, pos.y - 12, 34, 0x9ef0e6, 0.14);
                 glow.setDepth(4);
+            }
+
+            if (inter.hideSprite) {
+                sprite.setVisible(false);
             }
 
             interactables.push({

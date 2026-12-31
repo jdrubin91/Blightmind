@@ -74,7 +74,7 @@ export class MetaModalOverlay {
         const h = scene.cameras?.main?.height ?? 720;
 
         this.boxW = Math.min(820, w - 48);
-        this.boxH = Math.min(540, h - 64);
+        this.boxH = Math.min(580, h - 48);
         this.boxX = Math.round((w - this.boxW) * 0.5);
         this.boxY = Math.round((h - this.boxH) * 0.5);
 
@@ -339,11 +339,11 @@ export class MetaModalOverlay {
         );
         this.contentContainer.add(header);
 
-        const cardH = 92;
-        const gap = 10;
+        const cardH = 74;
+        const gap = 8;
         for (let i = 0; i < V3_RELICS.length; i++) {
             const relic = V3_RELICS[i];
-            const cy = y + 32 + i * (cardH + gap);
+            const cy = y + 28 + i * (cardH + gap);
             const owned = this.snapshot.relics.includes(relic.id);
             const equipped = this.snapshot.equippedRelics.includes(relic.id);
 
@@ -355,22 +355,22 @@ export class MetaModalOverlay {
 
             const nameTxt = this.scene.add.text(
                 x + 16,
-                cy + 14,
+                cy + 10,
                 owned ? relic.name : `??? (${relic.shortTag})`,
                 {
                     fontFamily: GameConfig.ui.fontFamily,
-                    fontSize: '16px',
+                    fontSize: '15px',
                     fontStyle: 'bold',
                     color: owned ? relic.accentHex : '#736b80'
                 }
             );
             const descTxt = this.scene.add.text(
                 x + 16,
-                cy + 39,
+                cy + 31,
                 owned ? relic.description : `Undiscovered — ${relic.hint}`,
                 {
                     fontFamily: GameConfig.ui.fontFamily,
-                    fontSize: '13px',
+                    fontSize: '12px',
                     color: owned ? '#e2d7c5' : '#8a8296',
                     wordWrap: { width: w - 170 }
                 }
@@ -403,15 +403,15 @@ export class MetaModalOverlay {
         const header = this.scene.add.text(
             x,
             y,
-            'WEAVER VOYAGE JOURNAL — Sanctuary, Courtyard & Avenue milestones.',
+            'WEAVER VOYAGE JOURNAL — Sanctuary, Courtyard, Avenue & Subway Sump milestones.',
             { fontFamily: GameConfig.ui.fontFamily, fontSize: '13px', color: '#cfc5b4', wordWrap: { width: w - 150 } }
         );
         this.contentContainer.add(header);
 
         const chapters = evaluateQuestChapters(this.snapshot.flags, this.snapshot.relics);
-        let curY = y + 26;
+        let curY = y + 22;
         for (const ch of chapters) {
-            const boxH = 30 + ch.steps.length * 19;
+            const boxH = 24 + ch.steps.length * 16;
             const bg = this.scene.add.graphics();
             bg.fillStyle(0x161221, 0.93);
             bg.fillRoundedRect(x, curY, w, boxH, 6);
@@ -420,11 +420,11 @@ export class MetaModalOverlay {
 
             const title = this.scene.add.text(
                 x + 14,
-                curY + 8,
+                curY + 6,
                 ch.completed ? `${ch.title}   [COMPLETE]` : ch.title,
                 {
                     fontFamily: GameConfig.ui.fontFamily,
-                    fontSize: '14px',
+                    fontSize: '13px',
                     fontStyle: 'bold',
                     color: ch.completed ? '#5fe39b' : '#f2d9a2'
                 }
@@ -435,24 +435,24 @@ export class MetaModalOverlay {
                 const st = ch.steps[s];
                 const line = this.scene.add.text(
                     x + 26,
-                    curY + 28 + s * 19,
+                    curY + 23 + s * 16,
                     `${st.done ? '✓' : '○'}  ${st.label}`,
                     {
                         fontFamily: GameConfig.ui.fontFamily,
-                        fontSize: '12px',
+                        fontSize: '11px',
                         color: st.done ? '#9ef0e6' : '#e2d7c5'
                     }
                 );
                 this.contentContainer.add(line);
             }
 
-            curY += boxH + 7;
+            curY += boxH + 5;
         }
 
         // Fast Travel Beacon button once Boulevard Heart-Beacon is lit!
         if (this.snapshot.flags.avenue_beacon_lit) {
-            const inAvenue = this.snapshot.zoneId === 'overgrown_avenue';
-            const warpLabel = inAvenue
+            const canReturnHaven = this.snapshot.zoneId === 'overgrown_avenue' || this.snapshot.zoneId === 'subway_sump';
+            const warpLabel = canReturnHaven
                 ? '[ FAST TRAVEL → HOLLOW HAVEN ]'
                 : '[ FAST TRAVEL → AVENUE HEART-BEACON ]';
             const warpBtn = this.scene.add.text(x + w * 0.5, curY + 14, warpLabel, {

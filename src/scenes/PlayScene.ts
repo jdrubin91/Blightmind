@@ -23,7 +23,7 @@ import { getZoneById } from '../world/ZoneRegistry';
 import { LoadedInteractable, LoadedZone, ZoneLoader } from '../world/ZoneLoader';
 import { isSolidAtWorld, tileToWorldCenter } from '../world/CollisionUtil';
 import { CameraRig } from '../world/CameraRig';
-import { V3_PROP_FRAME, ZoneDefinition } from '../world/ZoneTypes';
+import { V3_PROP_FRAME, V3_SUBWAY_PROP_FRAME, ZoneDefinition } from '../world/ZoneTypes';
 import { createDefaultV3Save, SaveManagerV3, SaveSlotDataV3, SaveSlotIndex } from '../state/SaveManagerV3';
 import { AudioSystem } from '../systems/AudioSystem';
 import { sampleWind } from '../utils/WindField';
@@ -159,11 +159,15 @@ export class PlayScene extends Phaser.Scene {
                 this.saveData.flags.reached_hollow_haven = true;
             } else if (targetZone.id === 'overgrown_avenue') {
                 this.saveData.flags.entered_overgrown_avenue = true;
+            } else if (targetZone.id === 'subway_sump') {
+                this.saveData.flags.entered_subway_sump = true;
             }
         }
         this.currentZone = getZoneById(this.saveData.zoneId);
         if (this.currentZone.id === 'overgrown_avenue') {
             this.saveData.flags.entered_overgrown_avenue = true;
+        } else if (this.currentZone.id === 'subway_sump') {
+            this.saveData.flags.entered_subway_sump = true;
         }
         this.derivedStats = computeDerivedPlayerStats(this.saveData.upgrades, this.saveData.equippedRelics);
     }
@@ -205,13 +209,27 @@ export class PlayScene extends Phaser.Scene {
         this.cameras.main.setBackgroundColor('#0b0a10');
         this.cameras.main.fadeIn?.(220, 11, 10, 16);
 
-        // 1. Load active V3 zone (Awakening Approach, Hollow Haven Sanctuary, Hollow Courtyard, or Overgrown Avenue)
+        // 1. Load active V3 zone (Awakening Approach, Hollow Haven Sanctuary, Hollow Courtyard, Overgrown Avenue, or Subway Sump)
         const openGateIds = new Set<string>();
         if (this.saveData.flags['cloister_gate_open']) {
             openGateIds.add('cloister_gate');
         }
         if (this.saveData.flags['avenue_shortcut_open']) {
             openGateIds.add('avenue_haven_gate');
+        }
+        if (this.saveData.flags['sump_bridge_active']) {
+            openGateIds.add('sump_bridge_west');
+        }
+        if (this.saveData.flags['sump_north_bulkhead_open']) {
+            openGateIds.add('sump_north_bulkhead');
+        }
+        if (this.saveData.flags['sump_return_shortcut_open']) {
+            openGateIds.add('sump_return_bulkhead');
+        }
+        for (const inter of this.currentZone.interactables) {
+            if (inter.targetGateId && this.saveData.pulledLevers.includes(inter.id)) {
+                openGateIds.add(inter.targetGateId);
+            }
         }
 
         this.loadedZone = ZoneLoader.load(this, this.currentZone, {
@@ -287,7 +305,7 @@ export class PlayScene extends Phaser.Scene {
         });
         this.bindGameEvent(Events.V3_FAST_TRAVEL_REQUEST, () => {
             if (!this.saveData.flags['avenue_beacon_lit']) return;
-            if (this.currentZone.id === 'overgrown_avenue') {
+            if (this.currentZone.id === 'overgrown_avenue' || this.currentZone.id === 'subway_sump') {
                 this.transitionToZone('hollow_haven', 15, 13);
             } else {
                 this.transitionToZone('overgrown_avenue', 16, 9);
@@ -705,13 +723,26 @@ export class PlayScene extends Phaser.Scene {
                 continue;
             }
 
-            // Check destructibles (smashing crates/canisters restores +15 Thread Energy!)
+            // Check destructibles (smashing crates/canisters/cysts restores +15 Thread Energy!)
             let consumed = false;
             for (const d of this.loadedZone.destructibles) {
                 if (d.broken) continue;
                 if (Math.hypot(a.x - d.x, a.y - d.y) <= 18) {
                     this.breakDestructible(d);
                     if (!a.charged) {
+                        consumed = true;
+                        break;
+                    }
+                }
+            }
+
+            // Check Old Engineer Capacitor Switches (arrows energize dormant switches!)
+            if (!consumed) {
+                for (const inter of this.loadedZone.interactables) {
+                    if (inter.used || inter.def.kind !== 'capacitor_switch') continue;
+                    if (Math.hypot(a.x - inter.x, a.y - inter.y) <= 22) {
+                        this.spawnImpactVfx(inter.x, inter.y - 4, 0x9ef0e6);
+                        this.activateCapacitorSwitch(inter);
                         consumed = true;
                         break;
                     }
@@ -784,18 +815,21 @@ export class PlayScene extends Phaser.Scene {
             primaryTarget.applyStunOrStagger(cfg.stunMs, this.director);
         }
 
-        // Chain jagged teal-gold lightning arcs to up to 2 nearby enemies within 130px!
+        // Chain jagged teal-gold lightning arcs to nearby enemies (augmented by Conduit Arc Coil relic!)
+        const chainRadius = this.derivedStats?.shockBoltChainRadiusPx ?? cfg.chainRadiusPx;
+        const chainTargets = this.derivedStats?.shockBoltChainTargets ?? cfg.chainMaxTargets;
+        const chainDamage = this.derivedStats?.shockBoltChainDamage ?? cfg.chainDamage;
         const candidates = this.enemies
             .filter((e) => e.isAlive() && e.enemyId !== primaryTarget.enemyId)
             .map((e) => ({ enemy: e, dist: Math.hypot(e.x - primaryTarget.x, e.y - primaryTarget.y) }))
-            .filter((c) => c.dist <= cfg.chainRadiusPx)
+            .filter((c) => c.dist <= chainRadius)
             .sort((a, b) => a.dist - b.dist)
-            .slice(0, cfg.chainMaxTargets);
+            .slice(0, chainTargets);
 
         for (const { enemy: chained } of candidates) {
             this.drawLightningArc(primaryTarget.x, primaryTarget.y - 10, chained.x, chained.y - 10);
             const cRes = chained.takeHit({
-                damage: cfg.chainDamage,
+                damage: chainDamage,
                 postureDamage: 18,
                 knockbackSpeed: 80,
                 fromX: primaryTarget.x,
@@ -1103,7 +1137,7 @@ export class PlayScene extends Phaser.Scene {
     private breakDestructible(d: LoadedZone['destructibles'][number]): void {
         if (d.broken) return;
         d.broken = true;
-        if (d.def.kind === 'barricade') {
+        if (d.def.kind === 'barricade' || d.def.sheet === 'subway_props' || d.def.sheet === 'avenue_props') {
             d.sprite.setTexture(V3_ASSET_KEYS.PROPS, d.def.brokenFrame);
         } else {
             d.sprite.setFrame(d.def.brokenFrame);
@@ -1119,18 +1153,19 @@ export class PlayScene extends Phaser.Scene {
             this.syncHudImmediate();
         }
 
+        const isBlightObstacle = d.def.kind === 'barricade' || d.def.kind === 'blight_cyst';
         AudioSystem.playFromScene(
             this,
-            d.def.kind === 'canister' ? 'sfx_trap_glass' : d.def.kind === 'barricade' ? 'sfx_barricade_break' : 'sfx_build',
+            d.def.kind === 'canister' ? 'sfx_trap_glass' : isBlightObstacle ? 'sfx_barricade_break' : 'sfx_build',
             { x: d.x, y: d.y }
         );
         spawnBurstParticles(
             this,
             d.x,
             d.y,
-            d.def.kind === 'canister' ? 'particle_thread' : d.def.kind === 'barricade' ? 'particle_blight' : 'particle_dust',
-            d.def.kind === 'barricade' ? 10 : 7,
-            { tint: d.def.kind === 'canister' ? 0x9ef0e6 : d.def.kind === 'barricade' ? 0x9d4edd : 0x8c6340 }
+            d.def.kind === 'canister' ? 'particle_thread' : isBlightObstacle ? 'particle_blight' : 'particle_dust',
+            isBlightObstacle ? 10 : 7,
+            { tint: d.def.kind === 'canister' ? 0x9ef0e6 : isBlightObstacle ? 0x9d4edd : 0x8c6340 }
         );
         this.player.fsm.gainThreadEnergy(GameConfig.v3.destructibles.smashEnergyGain);
         this.spawnPickup('threads', d.def.threadsDrop, d.x, d.y);
@@ -1458,7 +1493,13 @@ export class PlayScene extends Phaser.Scene {
         let best: LoadedInteractable | null = null;
         let bestDist = hitRadiusPx;
         for (const inter of this.loadedZone.interactables) {
-            if (inter.used && (inter.def.kind === 'relic_chest' || inter.def.kind === 'shortcut_lever' || inter.def.kind === 'sparky_cradle')) {
+            if (
+                inter.used &&
+                (inter.def.kind === 'relic_chest' ||
+                    inter.def.kind === 'shortcut_lever' ||
+                    inter.def.kind === 'capacitor_switch' ||
+                    inter.def.kind === 'sparky_cradle')
+            ) {
                 continue;
             }
             const dist = this.distanceToInteractableHitbox(inter, wx, wy);
@@ -1554,7 +1595,13 @@ export class PlayScene extends Phaser.Scene {
         let bestDist: number = GameConfig.v3.interact.radiusPx;
 
         for (const inter of this.loadedZone.interactables) {
-            if (inter.used && (inter.def.kind === 'relic_chest' || inter.def.kind === 'shortcut_lever' || inter.def.kind === 'sparky_cradle')) {
+            if (
+                inter.used &&
+                (inter.def.kind === 'relic_chest' ||
+                    inter.def.kind === 'shortcut_lever' ||
+                    inter.def.kind === 'capacitor_switch' ||
+                    inter.def.kind === 'sparky_cradle')
+            ) {
                 continue;
             }
             const dist = Math.hypot(inter.x - this.player.x, inter.y - this.player.y);
@@ -1721,17 +1768,15 @@ export class PlayScene extends Phaser.Scene {
                 this.saveData.threads += 20;
                 AudioSystem.playFromScene(this, 'sfx_quest_complete');
                 this.game.events.emit(Events.V3_TOAST, 'ARTERY #1 DISCOVERED: The Subway Sump (+20 Threads)');
-            } else {
-                AudioSystem.playFromScene(this, 'sfx_door_membrane');
             }
-            this.isDialogueOpen = true;
-            this.inputController?.flushActionLatches();
             this.persistSave();
             this.syncHudImmediate();
-            this.game.events.emit(Events.V3_DIALOGUE_OPEN, {
-                speaker: def.dialogueSpeaker ?? 'SUBWAY SUMP — ARTERY #1',
-                pages: def.dialoguePages ?? []
-            });
+            this.transitionToZone(def.targetZoneId ?? 'subway_sump', def.targetCol ?? 5, def.targetRow ?? 30);
+            return;
+        }
+
+        if (def.kind === 'capacitor_switch' && !inter.used) {
+            this.activateCapacitorSwitch(inter);
             return;
         }
 
@@ -1743,7 +1788,9 @@ export class PlayScene extends Phaser.Scene {
             }
             if (def.targetGateId) {
                 this.loadedZone.openGate(def.targetGateId);
-                if (def.targetGateId === 'avenue_haven_gate') {
+                if (def.flagKey) {
+                    this.saveData.flags[def.flagKey] = true;
+                } else if (def.targetGateId === 'avenue_haven_gate') {
                     this.saveData.flags['avenue_shortcut_open'] = true;
                 } else {
                     this.saveData.flags['cloister_gate_open'] = true;
@@ -1757,7 +1804,9 @@ export class PlayScene extends Phaser.Scene {
                 Events.V3_TOAST,
                 def.targetGateId === 'avenue_haven_gate'
                     ? 'AVENUE SHORTCUT OPENED! Fast-Link back to Hollow Haven unsealed.'
-                    : 'CLOISTER SHORTCUT OPENED! Path back to Hollow Haven linked.'
+                    : def.targetGateId === 'sump_return_bulkhead'
+                        ? 'RETURN BULKHEAD UNSEALED! Shortcut to Entry Mezzanine open.'
+                        : 'CLOISTER SHORTCUT OPENED! Path back to Hollow Haven linked.'
             );
             this.persistSave();
             this.syncHudImmediate();
@@ -1864,6 +1913,61 @@ export class PlayScene extends Phaser.Scene {
 
         spawnBurstParticles(this, inter.x, inter.y - 10, 'particle_thread', 10, { tint: 0x9ef0e6 });
         this.game.events.emit(Events.V3_SHRINE_RESTED);
+        this.persistSave();
+        this.syncHudImmediate();
+    }
+
+    private activateCapacitorSwitch(inter: LoadedInteractable): void {
+        if (inter.used) return;
+        const def = inter.def;
+        inter.used = true;
+
+        if (inter.sprite.texture?.key === V3_ASSET_KEYS.SUBWAY_PROPS) {
+            inter.sprite.setFrame(V3_SUBWAY_PROP_FRAME.CAPACITOR_ON);
+        } else {
+            inter.sprite.setFrame(V3_PROP_FRAME.LEVER_ON);
+        }
+
+        if (inter.glow) {
+            inter.glow.setFillStyle(0x9ef0e6, 0.28);
+            inter.glow.setRadius(38);
+        } else {
+            inter.glow = this.add.circle(inter.x, inter.y - 2, 38, 0x9ef0e6, 0.26).setDepth(4);
+            inter.glow.setBlendMode?.(Phaser.BlendModes.ADD);
+        }
+
+        spawnBurstParticles(this, inter.x, inter.y - 4, 'particle_thread', 10, { tint: 0x9ef0e6 });
+        AudioSystem.playFromScene(this, 'sfx_quest_complete');
+        AudioSystem.playFromScene(this, 'sfx_sparky_zap', { x: inter.x, y: inter.y, volume: 0.75 });
+
+        if (!this.saveData.pulledLevers.includes(def.id)) {
+            this.saveData.pulledLevers.push(def.id);
+        }
+        if (def.flagKey) {
+            this.saveData.flags[def.flagKey] = true;
+        } else if (def.targetGateId === 'sump_bridge_west') {
+            this.saveData.flags['sump_bridge_active'] = true;
+        } else if (def.targetGateId === 'sump_north_bulkhead') {
+            this.saveData.flags['sump_north_bulkhead_open'] = true;
+        }
+
+        if (def.targetGateId) {
+            this.loadedZone.openGate(def.targetGateId);
+        }
+
+        const energyGain = GameConfig.v3.destructibles.capacitorSwitchEnergyGain;
+        this.player.fsm.gainThreadEnergy(energyGain);
+        this.spawnFloatingNumber(inter.x, inter.y - 26, `+${energyGain}E`, '#9ef0e6');
+
+        triggerCameraShake(this, 160, 0.004);
+        if (this.player.isSparkyAwakened()) this.player.celebrateSparky();
+        this.game.events.emit(Events.V3_GATE_OPENED, { gateId: def.targetGateId });
+        this.game.events.emit(
+            Events.V3_TOAST,
+            def.targetGateId === 'sump_bridge_west'
+                ? 'Capacitor Energized! Conduit Bridge extended across the Sump.'
+                : 'Capacitor Energized! North Pump Bulkhead unsealed.'
+        );
         this.persistSave();
         this.syncHudImmediate();
     }
@@ -2010,6 +2114,8 @@ export class PlayScene extends Phaser.Scene {
             this.unlockCodexEntry('heart_stone');
         } else if (targetZone.id === 'overgrown_avenue') {
             this.saveData.flags.entered_overgrown_avenue = true;
+        } else if (targetZone.id === 'subway_sump') {
+            this.saveData.flags.entered_subway_sump = true;
         }
         this.persistSave();
 

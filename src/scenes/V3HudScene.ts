@@ -53,6 +53,7 @@ export class V3HudScene extends Phaser.Scene {
     private hpText!: Phaser.GameObjects.Text;
     private activeArrowTopText!: Phaser.GameObjects.Text;
     private relicBadgeText!: Phaser.GameObjects.Text;
+    private threadsIcon?: Phaser.GameObjects.Image;
     private threadsText!: Phaser.GameObjects.Text;
     private pauseBtn!: Phaser.GameObjects.Text;
     private objectiveText!: Phaser.GameObjects.Text;
@@ -178,31 +179,34 @@ export class V3HudScene extends Phaser.Scene {
         });
 
         // ─── 2. Top-Right Threads & 1-Line Objective Whisper ───
-        if (this.textures?.exists?.('ui_icons')) {
-            this.add.image(w - Math.round(94 * sHud), Math.round(24 * sHud), 'ui_icons', UI_ICON_FRAMES.threads)
-                .setScale(1.25 * sHud)
-                .setDepth(102);
-        }
-        this.threadsText = this.add.text(w - Math.round(78 * sHud), Math.round(24 * sHud), '0', {
-            fontFamily: GameConfig.ui.fontFamily,
-            fontSize: `${Math.round(17 * sHud)}px`,
-            color: '#f2d9a2',
-            stroke: '#0b0a10',
-            strokeThickness: 3
-        }).setOrigin(0, 0.5).setDepth(102);
-
-        this.pauseBtn = this.add.text(w - 22, Math.round(24 * sHud), '[ESC]', {
+        this.pauseBtn = this.add.text(w - 16, Math.round(24 * sHud), '[ESC]', {
             fontFamily: GameConfig.ui.fontFamily,
             fontSize: `${Math.round(12 * sHud)}px`,
             color: '#9d93a8',
             stroke: '#0b0a10',
             strokeThickness: 2
         }).setOrigin(1, 0.5).setDepth(102).setInteractive({ useHandCursor: true });
+        this.pauseBtn.setPadding?.(8, 6, 8, 6);
         this.pauseBtn.on('pointerdown', () => this.markHudClick());
         this.pauseBtn.on('pointerup', () => {
             this.markHudClick();
             this.game.events.emit(Events.V3_PAUSE_TOGGLED);
         });
+
+        this.threadsText = this.add.text(w - Math.round(86 * sHud), Math.round(24 * sHud), '0', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: `${Math.round(17 * sHud)}px`,
+            color: '#f2d9a2',
+            stroke: '#0b0a10',
+            strokeThickness: 3
+        }).setOrigin(1, 0.5).setDepth(102);
+
+        if (this.textures?.exists?.('ui_icons')) {
+            this.threadsIcon = this.add.image(w - Math.round(106 * sHud), Math.round(24 * sHud), 'ui_icons', UI_ICON_FRAMES.threads)
+                .setScale(1.25 * sHud)
+                .setDepth(102);
+        }
+        this.layoutTopRightCluster();
 
         this.objectiveText = this.add.text(w - 22, Math.round(24 * sHud + 22 * sHud), this.lastState.objective, {
             fontFamily: GameConfig.ui.fontFamily,
@@ -308,14 +312,16 @@ export class V3HudScene extends Phaser.Scene {
         }
 
         // ─── 4. Transient Zone Banner & Toast ───
+        const toastY = Math.round(44 * sHud);
+        const bannerTop = Math.round(98 * sHud);
         const bannerBg = this.add.graphics();
         bannerBg.fillStyle(0x0d0b14, 0.72);
-        bannerBg.fillRect(w * 0.5 - 210, 82, 420, 48);
+        bannerBg.fillRect(w * 0.5 - 210, bannerTop, 420, 48);
         bannerBg.lineStyle(1, GameConfig.ui.brassLight, 0.75);
-        bannerBg.lineBetween(w * 0.5 - 190, 82, w * 0.5 + 190, 82);
-        bannerBg.lineBetween(w * 0.5 - 190, 130, w * 0.5 + 190, 130);
+        bannerBg.lineBetween(w * 0.5 - 190, bannerTop, w * 0.5 + 190, bannerTop);
+        bannerBg.lineBetween(w * 0.5 - 190, bannerTop + 48, w * 0.5 + 190, bannerTop + 48);
 
-        this.bannerTitle = this.add.text(w * 0.5, 98, '', {
+        this.bannerTitle = this.add.text(w * 0.5, bannerTop + 16, '', {
             fontFamily: GameConfig.ui.fontFamily,
             fontSize: '20px',
             color: '#f2d9a2',
@@ -323,7 +329,7 @@ export class V3HudScene extends Phaser.Scene {
             strokeThickness: 3
         }).setOrigin(0.5);
 
-        this.bannerSub = this.add.text(w * 0.5, 119, '', {
+        this.bannerSub = this.add.text(w * 0.5, bannerTop + 37, '', {
             fontFamily: GameConfig.ui.fontFamily,
             fontSize: '11px',
             color: '#c9bfb0'
@@ -332,7 +338,7 @@ export class V3HudScene extends Phaser.Scene {
         this.bannerContainer = this.add.container(0, 0, [bannerBg, this.bannerTitle, this.bannerSub]);
         this.bannerContainer.setDepth(220).setAlpha(0);
 
-        this.toastText = this.add.text(w * 0.5, 60, '', {
+        this.toastText = this.add.text(w * 0.5, toastY, '', {
             fontFamily: GameConfig.ui.fontFamily,
             fontSize: '14px',
             color: '#9ef0e6',
@@ -526,6 +532,7 @@ export class V3HudScene extends Phaser.Scene {
 
         // 6. Top-Right Threads & Objective
         this.threadsText.setText(String(s.threads));
+        this.layoutTopRightCluster();
         this.objectiveText.setText(s.objective);
 
         // 7. Mobile Bottom-Center Clickable Arrow Pills
@@ -731,13 +738,33 @@ export class V3HudScene extends Phaser.Scene {
         this.syncFastTravelButton();
     }
 
+    private layoutTopRightCluster(): void {
+        if (!this.pauseBtn || !this.threadsText || !this.cameras?.main) return;
+        const w = this.cameras.main.width;
+        const sHud = this.isCompactMobileHud ? 1.4 : 1.0;
+        const topY = Math.round(24 * sHud);
+        const pauseW = (this.pauseBtn.width && this.pauseBtn.width > 0)
+            ? this.pauseBtn.width
+            : Math.round(52 * sHud);
+        const pauseLeftEdge = (w - 16) - pauseW;
+        const threadsRightX = Math.round(pauseLeftEdge - 8 * sHud);
+        this.threadsText.setPosition?.(threadsRightX, topY);
+
+        const threadsW = (this.threadsText.width && this.threadsText.width > 0)
+            ? this.threadsText.width
+            : Math.max(12, String(this.lastState?.threads ?? 0).length * Math.round(10 * sHud));
+        if (this.threadsIcon) {
+            this.threadsIcon.setPosition?.(Math.round(this.threadsText.x - threadsW - 10 * sHud), topY);
+        }
+    }
+
     private syncFastTravelButton(): void {
         if (!this.fastTravelBtn) return;
         const lit = Boolean(this.lastState.flags?.avenue_beacon_lit);
         this.fastTravelBtn.setVisible(lit);
         if (lit) {
-            const inAvenue = this.lastState.zoneId === 'overgrown_avenue';
-            this.fastTravelBtn.setText(inAvenue ? 'FAST TRAVEL → HOLLOW HAVEN' : 'FAST TRAVEL → AVENUE BEACON');
+            const canReturnHaven = this.lastState.zoneId === 'overgrown_avenue' || this.lastState.zoneId === 'subway_sump';
+            this.fastTravelBtn.setText(canReturnHaven ? 'FAST TRAVEL → HOLLOW HAVEN' : 'FAST TRAVEL → AVENUE BEACON');
         }
     }
 

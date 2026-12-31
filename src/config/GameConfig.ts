@@ -436,7 +436,8 @@ export const GameConfig = Object.freeze({
             })
         }),
         destructibles: Object.freeze({
-            smashEnergyGain: 15
+            smashEnergyGain: 15,
+            capacitorSwitchEnergyGain: 15
         }),
         upgrades: Object.freeze({
             bowCosts: Object.freeze([30, 60, 100] as const),
@@ -456,7 +457,10 @@ export const GameConfig = Object.freeze({
             splitShaftDamageMul: 0.45,
             splitShaftSpreadDeg: 10,
             sparkyOverclockCooldownMul: 0.65,
-            sparkyOverclockRadiusBonusPx: 30
+            sparkyOverclockRadiusBonusPx: 30,
+            arcCoilBonusTargets: 1,
+            arcCoilBonusChainDamage: 16,
+            arcCoilRadiusMul: 1.18
         }),
         healSpool: Object.freeze({
             maxCharges: 3,

@@ -1,5 +1,5 @@
 import { GameConfig } from '../config/GameConfig';
-import { V3_TILE, ZoneDefinition } from './ZoneTypes';
+import { V3_SUBWAY_TILE, V3_TILE, ZoneDefinition } from './ZoneTypes';
 
 export interface TileCoord {
     col: number;
@@ -13,7 +13,15 @@ export interface MergedColliderRect {
     height: number;
 }
 
-export function isWallTileIndex(tileIndex: number): boolean {
+export function isWallTileIndex(tileIndex: number, tileset: 'avenue' | 'subway' = 'avenue'): boolean {
+    if (tileset === 'subway') {
+        return (
+            (tileIndex >= V3_SUBWAY_TILE.SUMP_WATER && tileIndex <= V3_SUBWAY_TILE.TRENCH_CURB_S) ||
+            tileIndex === V3_SUBWAY_TILE.VOID_SUMP ||
+            (tileIndex >= V3_SUBWAY_TILE.WALL_TOP && tileIndex <= V3_SUBWAY_TILE.PILLAR_BASE) ||
+            tileIndex === V3_SUBWAY_TILE.BULKHEAD_CLOSED
+        );
+    }
     return (
         (tileIndex >= V3_TILE.WALL_TOP && tileIndex <= V3_TILE.WATER_DEEP) ||
         tileIndex === V3_TILE.GATE_CLOSED ||
@@ -47,10 +55,12 @@ export function buildCollisionGrid(
         Array.from({ length: zone.widthTiles }, () => false)
     );
 
+    const tileset = zone.tileset ?? 'avenue';
     for (let r = 0; r < zone.heightTiles; r++) {
         for (let c = 0; c < zone.widthTiles; c++) {
             const wallTile = zone.walls[r]?.[c] ?? V3_TILE.EMPTY;
-            if (isWallTileIndex(wallTile)) {
+            const groundTile = zone.ground[r]?.[c] ?? V3_TILE.EMPTY;
+            if (isWallTileIndex(wallTile, tileset) || (tileset === 'subway' && isWallTileIndex(groundTile, tileset))) {
                 grid[r][c] = true;
             }
         }
@@ -113,12 +123,17 @@ export function buildMergedWallRects(
 ): MergedColliderRect[] {
     const rects: MergedColliderRect[] = [];
     const ts = zone.tileSize;
+    const tileset = zone.tileset ?? 'avenue';
 
     for (let r = 0; r < zone.heightTiles; r++) {
         let runStart = -1;
         for (let c = 0; c <= zone.widthTiles; c++) {
-            const tile = c < zone.widthTiles ? (zone.walls[r]?.[c] ?? V3_TILE.EMPTY) : V3_TILE.EMPTY;
-            const isSolidWall = c < zone.widthTiles && isWallTileIndex(tile) && !excludeTileKeys.has(`${c},${r}`);
+            const wallTile = c < zone.widthTiles ? (zone.walls[r]?.[c] ?? V3_TILE.EMPTY) : V3_TILE.EMPTY;
+            const groundTile = c < zone.widthTiles ? (zone.ground[r]?.[c] ?? V3_TILE.EMPTY) : V3_TILE.EMPTY;
+            const tileSolid =
+                isWallTileIndex(wallTile, tileset) ||
+                (tileset === 'subway' && isWallTileIndex(groundTile, tileset));
+            const isSolidWall = c < zone.widthTiles && tileSolid && !excludeTileKeys.has(`${c},${r}`);
             if (isSolidWall && runStart === -1) {
                 runStart = c;
             } else if (!isSolidWall && runStart !== -1) {
