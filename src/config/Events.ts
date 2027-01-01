@@ -83,5 +83,7 @@ export const Events = Object.freeze({
     V3_TOGGLE_RELIC: 'v3_toggle_relic',
     V3_OPEN_CODEX: 'v3_open_codex',
     V3_ZONE_TRANSITION: 'v3_zone_transition',
-    V3_FAST_TRAVEL_REQUEST: 'v3_fast_travel_request'
+    V3_FAST_TRAVEL_REQUEST: 'v3_fast_travel_request',
+    V3_BOSS_HUD_SYNC: 'v3_boss_hud_sync',
+    V3_BOSS_DEFEATED: 'v3_boss_defeated'
 });

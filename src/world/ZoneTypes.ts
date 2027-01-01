@@ -1,4 +1,4 @@
-export type V3EnemyArchetype = 'soot_lunger' | 'spore_lobber' | 'ash_brute';
+export type V3EnemyArchetype = 'soot_lunger' | 'spore_lobber' | 'ash_brute' | 'sunken_conductor';
 
 export type V3InteractableKind =
     | 'heart_stone'

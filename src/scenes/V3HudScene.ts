@@ -34,6 +34,18 @@ export interface V3HudSyncPayload {
     nearInteractable: boolean;
 }
 
+export interface V3BossHudSyncPayload {
+    visible: boolean;
+    name: string;
+    statusTag: string;
+    hp: number;
+    maxHp: number;
+    posture: number;
+    maxPosture: number;
+    phase2: boolean;
+    staggered: boolean;
+}
+
 const ARROW_HUD_META: Record<ArrowType, { name: string; short: string; cost: number; color: number; hex: string }> = {
     white_root: { name: 'WHITE-ROOT', short: 'W-Root', cost: 0, color: 0x9ef0e6, hex: '#9ef0e6' },
     shock_bolt: { name: 'SHOCK-BOLT', short: 'Shock', cost: GameConfig.v3.bow.shockBolt.energyCost, color: 0xffd166, hex: '#ffd166' },
@@ -96,6 +108,22 @@ export class V3HudScene extends Phaser.Scene {
     // Mobile Touch Overlay (only visible when touch is active)
     private touchGraphics!: Phaser.GameObjects.Graphics;
     private touchButtonLabels = new Map<string, Phaser.GameObjects.Text>();
+
+    // Weathered-Brass Boss HP + Posture HUD Bar
+    private bossBarGraphics!: Phaser.GameObjects.Graphics;
+    private bossNameText!: Phaser.GameObjects.Text;
+    private bossStatusText!: Phaser.GameObjects.Text;
+    private bossState: V3BossHudSyncPayload = {
+        visible: false,
+        name: 'THE SUNKEN CONDUCTOR',
+        statusTag: 'ARTERY #1 CORE',
+        hp: 340,
+        maxHp: 340,
+        posture: 120,
+        maxPosture: 120,
+        phase2: false,
+        staggered: false
+    };
 
     private lastState: V3HudSyncPayload = {
         hp: GameConfig.v3.player.maxHealth,
@@ -312,8 +340,8 @@ export class V3HudScene extends Phaser.Scene {
         }
 
         // ─── 4. Transient Zone Banner & Toast ───
-        const toastY = Math.round(44 * sHud);
-        const bannerTop = Math.round(98 * sHud);
+        const toastY = Math.round(70 * sHud);
+        const bannerTop = Math.round(104 * sHud);
         const bannerBg = this.add.graphics();
         bannerBg.fillStyle(0x0d0b14, 0.72);
         bannerBg.fillRect(w * 0.5 - 210, bannerTop, 420, 48);
@@ -368,14 +396,43 @@ export class V3HudScene extends Phaser.Scene {
             kb.on('keydown-B', this.keyBestiaryHandler);
         }
 
-        // ─── 6. Touch Overlay Layer ───
+        // ─── 6. Touch Overlay Layer & Boss Bar ───
         this.touchGraphics = this.add.graphics().setDepth(180);
+
+        const bossCenterY = this.isCompactMobileHud ? h - 92 : h - 98;
+        const bossBarW = this.isCompactMobileHud ? Math.min(340, w - 32) : Math.min(460, w - 48);
+        const bossLeftX = Math.round((w - bossBarW) * 0.5);
+        this.bossBarGraphics = this.add.graphics().setDepth(190);
+        this.bossNameText = this.add.text(bossLeftX + 10, bossCenterY - 14, 'THE SUNKEN CONDUCTOR', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: this.isCompactMobileHud ? '11px' : '13px',
+            fontStyle: 'bold',
+            color: '#f2d9a2',
+            stroke: '#0b0a10',
+            strokeThickness: 3
+        }).setOrigin(0, 0.5).setDepth(192).setVisible(false);
+        this.bossStatusText = this.add.text(bossLeftX + bossBarW - 10, bossCenterY - 14, 'ARTERY #1 CORE', {
+            fontFamily: GameConfig.ui.fontFamily,
+            fontSize: this.isCompactMobileHud ? '10px' : '11px',
+            fontStyle: 'bold',
+            color: '#9ef0e6',
+            stroke: '#0b0a10',
+            strokeThickness: 2
+        }).setOrigin(1, 0.5).setDepth(192).setVisible(false);
 
         // ─── 7. Event Listeners ───
         this.bindGameEvent(Events.V3_HUD_SYNC, (payload: V3HudSyncPayload) => {
             this.lastState = payload;
             this.metaModal?.syncState(this.toMetaSnapshot(payload));
             this.redrawHud();
+        });
+        this.bindGameEvent(Events.V3_BOSS_HUD_SYNC, (payload: V3BossHudSyncPayload) => {
+            this.bossState = payload;
+            this.redrawBossBar();
+        });
+        this.bindGameEvent(Events.V3_BOSS_DEFEATED, () => {
+            this.bossState = { ...this.bossState, visible: false, hp: 0 };
+            this.redrawBossBar();
         });
         this.bindGameEvent(Events.V3_ZONE_BANNER, (data: { title: string; subtitle?: string }) => {
             this.showZoneBanner(data.title, data.subtitle ?? '');
@@ -389,10 +446,12 @@ export class V3HudScene extends Phaser.Scene {
             for (const lbl of this.touchButtonLabels.values()) lbl.setVisible(false);
             this.dialogue.open(payload);
             this.redrawHud();
+            this.redrawBossBar();
         });
         this.bindGameEvent(Events.V3_DIALOGUE_CLOSE, () => {
             this.isDialogueOpen = false;
             this.redrawHud();
+            this.redrawBossBar();
         });
         this.bindGameEvent(Events.V3_OPEN_STATION, (mode: V3StationMode = 'workbench') => {
             this.isStationOpen = true;
@@ -402,6 +461,7 @@ export class V3HudScene extends Phaser.Scene {
             for (const lbl of this.touchButtonLabels.values()) lbl.setVisible(false);
             this.metaModal.open(mode, this.toMetaSnapshot(this.lastState));
             this.redrawHud();
+            this.redrawBossBar();
         });
         this.bindGameEvent(Events.V3_OPEN_CODEX, () => {
             this.game.events.emit(Events.V3_OPEN_STATION, 'bestiary' as V3StationMode);
@@ -409,12 +469,14 @@ export class V3HudScene extends Phaser.Scene {
         this.bindGameEvent(Events.V3_CLOSE_STATION, () => {
             this.isStationOpen = false;
             this.redrawHud();
+            this.redrawBossBar();
         });
         this.bindGameEvent(Events.V3_PAUSE_TOGGLED, (paused?: boolean) => {
             const next = typeof paused === 'boolean' ? paused : !this.isPaused;
             this.isPaused = next;
             this.syncFastTravelButton();
             this.pauseContainer.setVisible(next);
+            this.redrawBossBar();
         });
         this.bindGameEvent(Events.V3_TOUCH_OVERLAY_SYNC, (snapshot: V3TouchOverlaySnapshot) => {
             const changedTouch = this.isTouchActive !== snapshot.enabled;
@@ -568,7 +630,10 @@ export class V3HudScene extends Phaser.Scene {
         const showDesktopDock = !modalBlocking && !this.isTouchActive;
         for (const t of this.dockTexts) t.setVisible(showDesktopDock);
         for (const z of this.dockHitZones) z.setVisible(showDesktopDock);
-        if (!showDesktopDock) return;
+        if (!showDesktopDock) {
+            this.redrawBossBar();
+            return;
+        }
 
         const dockY = h - 46;
         const drawSlotBox = (x: number, boxW: number, borderColor: number, activeBg: boolean, cd: number = 0) => {
@@ -607,6 +672,66 @@ export class V3HudScene extends Phaser.Scene {
         if (this.sparkySlotLabel) {
             this.sparkySlotLabel.setText(s.sparkyCooldown01 > 0 ? 'Rechg' : 'Sparky');
         }
+        this.redrawBossBar();
+    }
+
+    private redrawBossBar(): void {
+        if (!this.bossBarGraphics || !this.cameras?.main) return;
+        this.bossBarGraphics.clear();
+        const show = !this.isPaused && !this.isDialogueOpen && !this.isStationOpen && Boolean(this.bossState?.visible);
+        this.bossBarGraphics.setVisible?.(show);
+        this.bossNameText?.setVisible(show);
+        this.bossStatusText?.setVisible(show);
+        if (!show) return;
+
+        const w = this.cameras.main.width;
+        const h = this.cameras.main.height;
+        const bossCenterY = this.isCompactMobileHud ? h - 92 : h - 98;
+        const bossBarW = this.isCompactMobileHud ? Math.min(340, w - 32) : Math.min(460, w - 48);
+        const bossLeftX = Math.round((w - bossBarW) * 0.5);
+        const plateTop = bossCenterY - 25;
+        const plateH = 46;
+
+        // Weathered-brass plate & inner trim
+        this.bossBarGraphics.fillStyle(0x0d0b14, 0.88);
+        this.bossBarGraphics.fillRoundedRect(bossLeftX, plateTop, bossBarW, plateH, 6);
+        this.bossBarGraphics.lineStyle(
+            1.6,
+            this.bossState.staggered ? 0x9ef0e6 : this.bossState.phase2 ? 0xc084fc : GameConfig.ui.brassLight,
+            0.95
+        );
+        this.bossBarGraphics.strokeRoundedRect(bossLeftX, plateTop, bossBarW, plateH, 6);
+
+        const innerX = bossLeftX + 10;
+        const innerW = bossBarW - 20;
+        const hpY = bossCenterY - 4;
+        const hpH = this.isCompactMobileHud ? 9 : 10;
+        const hpRatio = Math.max(0, Math.min(1, this.bossState.hp / Math.max(1, this.bossState.maxHp)));
+
+        // HP bar
+        this.bossBarGraphics.fillStyle(0x181322, 0.95);
+        this.bossBarGraphics.fillRect(innerX, hpY, innerW, hpH);
+        this.bossBarGraphics.fillStyle(this.bossState.phase2 ? 0xe05263 : 0xc83748, 1);
+        this.bossBarGraphics.fillRect(innerX, hpY, Math.round(innerW * hpRatio), hpH);
+        this.bossBarGraphics.lineStyle(1, GameConfig.ui.brassDark, 0.9);
+        this.bossBarGraphics.strokeRect(innerX, hpY, innerW, hpH);
+
+        // Posture bar underneath
+        const pY = hpY + hpH + 4;
+        const pH = 4;
+        const pRatio = Math.max(0, Math.min(1, this.bossState.posture / Math.max(1, this.bossState.maxPosture)));
+        this.bossBarGraphics.fillStyle(0x14111d, 0.95);
+        this.bossBarGraphics.fillRect(innerX, pY, innerW, pH);
+        this.bossBarGraphics.fillStyle(this.bossState.staggered ? 0xffd166 : 0x9ef0e6, 0.95);
+        this.bossBarGraphics.fillRect(innerX, pY, Math.round(innerW * pRatio), pH);
+
+        this.bossNameText
+            .setPosition(bossLeftX + 10, bossCenterY - 14)
+            .setText(this.bossState.name);
+        this.bossStatusText
+            .setPosition(bossLeftX + bossBarW - 10, bossCenterY - 14)
+            .setText(this.bossState.statusTag)
+            .setColor(this.bossState.staggered ? '#9ef0e6' : this.bossState.phase2 ? '#d896ff' : '#f2d9a2');
     }
 
     private showZoneBanner(title: string, subtitle: string): void {
@@ -763,7 +888,10 @@ export class V3HudScene extends Phaser.Scene {
         const lit = Boolean(this.lastState.flags?.avenue_beacon_lit);
         this.fastTravelBtn.setVisible(lit);
         if (lit) {
-            const canReturnHaven = this.lastState.zoneId === 'overgrown_avenue' || this.lastState.zoneId === 'subway_sump';
+            const canReturnHaven =
+                this.lastState.zoneId === 'overgrown_avenue' ||
+                this.lastState.zoneId === 'subway_sump' ||
+                this.lastState.zoneId === 'platform_zero_vault';
             this.fastTravelBtn.setText(canReturnHaven ? 'FAST TRAVEL → HOLLOW HAVEN' : 'FAST TRAVEL → AVENUE BEACON');
         }
     }

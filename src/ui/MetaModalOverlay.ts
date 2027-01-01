@@ -74,7 +74,7 @@ export class MetaModalOverlay {
         const h = scene.cameras?.main?.height ?? 720;
 
         this.boxW = Math.min(820, w - 48);
-        this.boxH = Math.min(580, h - 48);
+        this.boxH = Math.min(600, h - 42);
         this.boxX = Math.round((w - this.boxW) * 0.5);
         this.boxY = Math.round((h - this.boxH) * 0.5);
 
@@ -339,11 +339,11 @@ export class MetaModalOverlay {
         );
         this.contentContainer.add(header);
 
-        const cardH = 74;
-        const gap = 8;
+        const cardH = 66;
+        const gap = 6;
         for (let i = 0; i < V3_RELICS.length; i++) {
             const relic = V3_RELICS[i];
-            const cy = y + 28 + i * (cardH + gap);
+            const cy = y + 26 + i * (cardH + gap);
             const owned = this.snapshot.relics.includes(relic.id);
             const equipped = this.snapshot.equippedRelics.includes(relic.id);
 
@@ -451,7 +451,10 @@ export class MetaModalOverlay {
 
         // Fast Travel Beacon button once Boulevard Heart-Beacon is lit!
         if (this.snapshot.flags.avenue_beacon_lit) {
-            const canReturnHaven = this.snapshot.zoneId === 'overgrown_avenue' || this.snapshot.zoneId === 'subway_sump';
+            const canReturnHaven =
+                this.snapshot.zoneId === 'overgrown_avenue' ||
+                this.snapshot.zoneId === 'subway_sump' ||
+                this.snapshot.zoneId === 'platform_zero_vault';
             const warpLabel = canReturnHaven
                 ? '[ FAST TRAVEL → HOLLOW HAVEN ]'
                 : '[ FAST TRAVEL → AVENUE HEART-BEACON ]';
@@ -490,11 +493,11 @@ export class MetaModalOverlay {
         });
         this.contentContainer.add([leftHdr, rightHdr]);
 
-        // Left column: Bestiary entries
-        let ly = y + 28;
+        // Left column: Bestiary entries (4 entries fit cleanly)
+        let ly = y + 26;
         for (const entry of V3_BESTIARY_ENTRIES) {
             const discovered = this.snapshot.discoveredEnemies.includes(entry.id);
-            const cardH = 122;
+            const cardH = 104;
             const bg = this.scene.add.graphics();
             bg.fillStyle(0x161221, 0.94);
             bg.fillRoundedRect(x, ly, colW, cardH, 6);
@@ -503,39 +506,39 @@ export class MetaModalOverlay {
 
             const title = this.scene.add.text(
                 x + 12,
-                ly + 10,
+                ly + 8,
                 discovered ? `${entry.name} · ${entry.classification}` : '??? · Uncatalogued Threat',
                 {
                     fontFamily: GameConfig.ui.fontFamily,
-                    fontSize: '14px',
+                    fontSize: '12px',
                     fontStyle: 'bold',
                     color: discovered ? '#f2d9a2' : '#736b80'
                 }
             );
             const body = this.scene.add.text(
                 x + 12,
-                ly + 32,
+                ly + 26,
                 discovered
                     ? `${entry.lore}\nTactic: ${entry.tactics}`
                     : 'Encounter or defeat this threat in the ruins to log Archivist-Unit 04 tactical data.',
                 {
                     fontFamily: GameConfig.ui.fontFamily,
-                    fontSize: '11px',
+                    fontSize: '10px',
                     color: discovered ? '#d8cfc0' : '#7d758a',
                     wordWrap: { width: colW - 24 },
-                    lineSpacing: 3
+                    lineSpacing: 2
                 }
             );
             this.contentContainer.add([bg, title, body]);
-            ly += cardH + 10;
+            ly += cardH + 8;
         }
 
-        // Right column: Codex lore entries (compact 74px cards so all 5 fit cleanly!)
+        // Right column: Codex lore entries (compact 68px cards so all 6 fit cleanly!)
         const rx = x + colW + 16;
         let ry = y + 26;
         for (const entry of V3_CODEX_ENTRIES) {
             const unlocked = this.snapshot.unlockedCodex.includes(entry.id);
-            const cardH = 74;
+            const cardH = 68;
             const bg = this.scene.add.graphics();
             bg.fillStyle(0x161221, 0.94);
             bg.fillRoundedRect(rx, ry, colW, cardH, 6);

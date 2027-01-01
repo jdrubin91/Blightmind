@@ -199,16 +199,15 @@ export function buildSubwaySumpZone(): ZoneDefinition {
         }
         setTile(walls, c, HEIGHT - 1, V3_SUBWAY_TILE.WALL_TOP);
     }
+    // Platform Zero Sealed Boss Bulkhead at (col 46, rows 27..28) is managed dynamically by sump_boss_vault_gate
     for (let r = 2; r < HEIGHT - 1; r++) {
         setTile(walls, 0, r, V3_SUBWAY_TILE.WALL_TOP);
         setTile(walls, 1, r, V3_SUBWAY_TILE.WALL_TOP);
-        setTile(walls, WIDTH - 2, r, V3_SUBWAY_TILE.WALL_TOP);
+        if (r !== 27 && r !== 28) {
+            setTile(walls, WIDTH - 2, r, V3_SUBWAY_TILE.WALL_TOP);
+        }
         setTile(walls, WIDTH - 1, r, V3_SUBWAY_TILE.WALL_TOP);
     }
-
-    // Platform Zero Sealed Boss Bulkhead embedded into SE perimeter wall (col 46, rows 27..28)
-    setTile(walls, 46, 27, V3_SUBWAY_TILE.BULKHEAD_CLOSED);
-    setTile(walls, 46, 28, V3_SUBWAY_TILE.BULKHEAD_CLOSED);
 
     // Divider: Area 2 (West Concourse) <-> Area 3 (NW Capacitor Chamber) at rows 11..12, opening at cols 9..12
     for (let c = 2; c <= 19; c++) {
@@ -311,6 +310,15 @@ export function buildSubwaySumpZone(): ZoneDefinition {
                     { col: 15, row: 28 },
                     { col: 15, row: 29 },
                     { col: 15, row: 30 }
+                ],
+                closedTileIndex: V3_SUBWAY_TILE.BULKHEAD_CLOSED,
+                openTileIndex: V3_SUBWAY_TILE.BULKHEAD_OPEN
+            },
+            {
+                id: 'sump_boss_vault_gate',
+                tiles: [
+                    { col: 46, row: 27 },
+                    { col: 46, row: 28 }
                 ],
                 closedTileIndex: V3_SUBWAY_TILE.BULKHEAD_CLOSED,
                 openTileIndex: V3_SUBWAY_TILE.BULKHEAD_OPEN
@@ -529,11 +537,24 @@ export function buildSubwaySumpZone(): ZoneDefinition {
                 col: 43,
                 row: 26,
                 promptLabel: 'Inspect Platform Zero Scanner',
-                dialogueSpeaker: 'PLATFORM ZERO — SEALED BULKHEAD',
+                dialogueSpeaker: 'PLATFORM ZERO — BOSS BULKHEAD',
                 dialoguePages: [
-                    'PLATFORM ZERO SEALED — Rhythmic Blight-pulse detected beyond the bulkhead. Attune the Heart-Beacon and brace the Circuit before the Deep-Pulse crests.',
-                    'Echo-Mind resonance registers a Signal-grade conductor pacing the flooded rail basin beyond these reinforced doors.'
+                    'PLATFORM ZERO BULKHEAD — Attune the Sump Heart-Beacon nearby to release the bulkhead magnetic seal, then step east through the open doors into Platform Zero Vault.',
+                    'Echo-Mind resonance registers The Sunken Conductor anchoring Blight Artery #1 inside the flooded vault beyond.'
                 ]
+            },
+            {
+                id: 'sump_to_boss_vault',
+                kind: 'zone_portal',
+                col: 45,
+                row: 27,
+                hideSprite: true,
+                promptLabel: 'Enter Platform Zero Vault',
+                targetZoneId: 'platform_zero_vault',
+                targetCol: 5,
+                targetRow: 12,
+                requiresFlag: 'subway_beacon_lit',
+                lockedToast: 'Attune the Sump Heart-Beacon first to breach Platform Zero Bulkhead.'
             }
         ],
         enemies: [

@@ -28,7 +28,7 @@ import { createDefaultV3Save, SaveManagerV3, SaveSlotDataV3, SaveSlotIndex } fro
 import { AudioSystem } from '../systems/AudioSystem';
 import { sampleWind } from '../utils/WindField';
 import { spawnBurstParticles, triggerCameraShake, triggerHitStop } from '../utils/GameFeel';
-import type { V3HudSyncPayload } from './V3HudScene';
+import type { V3BossHudSyncPayload, V3HudSyncPayload } from './V3HudScene';
 
 interface ActiveArrow {
     sprite: Phaser.GameObjects.Image;
@@ -50,6 +50,7 @@ interface ActiveArrow {
 interface ActiveSporeMortar {
     sprite: Phaser.GameObjects.Arc;
     shadow: Phaser.GameObjects.Arc;
+    ring?: Phaser.GameObjects.Arc;
     startX: number;
     startY: number;
     targetX: number;
@@ -148,7 +149,7 @@ export class PlayScene extends Phaser.Scene {
             this.saveData = SaveManagerV3.loadSlot(this.slotIndex) ?? createDefaultV3Save(this.slotIndex);
         }
         if (data?.targetZoneId) {
-            const targetZone = getZoneById(data.targetZoneId);
+            const targetZone = getZoneById(data.targetZoneId, this.saveData.flags);
             this.saveData.zoneId = targetZone.id;
             const spawnCol = data.targetCol ?? targetZone.spawnTile.col;
             const spawnRow = data.targetRow ?? targetZone.spawnTile.row;
@@ -157,14 +158,19 @@ export class PlayScene extends Phaser.Scene {
             this.saveData.spawnY = pos.y;
             if (targetZone.id === 'hollow_haven') {
                 this.saveData.flags.reached_hollow_haven = true;
+                if (this.saveData.flags.artery_1_severed) {
+                    this.saveData.flags.returned_blooming_haven = true;
+                }
             } else if (targetZone.id === 'overgrown_avenue') {
                 this.saveData.flags.entered_overgrown_avenue = true;
             } else if (targetZone.id === 'subway_sump') {
                 this.saveData.flags.entered_subway_sump = true;
             }
         }
-        this.currentZone = getZoneById(this.saveData.zoneId);
-        if (this.currentZone.id === 'overgrown_avenue') {
+        this.currentZone = getZoneById(this.saveData.zoneId, this.saveData.flags);
+        if (this.currentZone.id === 'hollow_haven' && this.saveData.flags.artery_1_severed) {
+            this.saveData.flags.returned_blooming_haven = true;
+        } else if (this.currentZone.id === 'overgrown_avenue') {
             this.saveData.flags.entered_overgrown_avenue = true;
         } else if (this.currentZone.id === 'subway_sump') {
             this.saveData.flags.entered_subway_sump = true;
@@ -202,14 +208,24 @@ export class PlayScene extends Phaser.Scene {
         registerV3Animations(this);
 
         const audio = AudioSystem.getInstance(this);
-        audio.setMusicSlot(this.currentZone.safeZone ? 'sanctuary' : (this.currentZone.musicSlot ?? 'overworld'));
+        const inActiveBossVault =
+            this.currentZone.id === 'platform_zero_vault' &&
+            !this.saveData.flags.artery_1_severed &&
+            !this.saveData.flags.boss_sunken_conductor_defeated;
+        audio.setMusicSlot(
+            this.currentZone.safeZone
+                ? 'sanctuary'
+                : inActiveBossVault
+                    ? 'boss'
+                    : (this.currentZone.musicSlot ?? 'overworld')
+        );
         audio.setCombatIntensity(0);
-        audio.setDeepPulseProximity(0);
+        audio.setDeepPulseProximity(inActiveBossVault ? 0.95 : 0);
 
         this.cameras.main.setBackgroundColor('#0b0a10');
         this.cameras.main.fadeIn?.(220, 11, 10, 16);
 
-        // 1. Load active V3 zone (Awakening Approach, Hollow Haven Sanctuary, Hollow Courtyard, Overgrown Avenue, or Subway Sump)
+        // 1. Load active V3 zone (Awakening Approach, Hollow Haven Sanctuary, Hollow Courtyard, Overgrown Avenue, Subway Sump, or Platform Zero Vault)
         const openGateIds = new Set<string>();
         if (this.saveData.flags['cloister_gate_open']) {
             openGateIds.add('cloister_gate');
@@ -225,6 +241,9 @@ export class PlayScene extends Phaser.Scene {
         }
         if (this.saveData.flags['sump_return_shortcut_open']) {
             openGateIds.add('sump_return_bulkhead');
+        }
+        if (this.saveData.flags['subway_beacon_lit']) {
+            openGateIds.add('sump_boss_vault_gate');
         }
         for (const inter of this.currentZone.interactables) {
             if (inter.targetGateId && this.saveData.pulledLevers.includes(inter.id)) {
@@ -305,7 +324,11 @@ export class PlayScene extends Phaser.Scene {
         });
         this.bindGameEvent(Events.V3_FAST_TRAVEL_REQUEST, () => {
             if (!this.saveData.flags['avenue_beacon_lit']) return;
-            if (this.currentZone.id === 'overgrown_avenue' || this.currentZone.id === 'subway_sump') {
+            if (
+                this.currentZone.id === 'overgrown_avenue' ||
+                this.currentZone.id === 'subway_sump' ||
+                this.currentZone.id === 'platform_zero_vault'
+            ) {
                 this.transitionToZone('hollow_haven', 15, 13);
             } else {
                 this.transitionToZone('overgrown_avenue', 16, 9);
@@ -507,6 +530,9 @@ export class PlayScene extends Phaser.Scene {
             AudioSystem.playFromScene(this, 'sfx_repair');
             this.spawnFloatingNumber(this.player.x, this.player.y - 24, `+${GameConfig.v3.healSpool.healAmount}`, '#9ef0e6');
             spawnBurstParticles(this, this.player.x, this.player.y - 8, 'particle_thread', 7, { tint: 0xc83748 });
+            if (this.derivedStats?.hasConductorResonator) {
+                this.triggerResonatorWardPulse();
+            }
         }
 
         // 2b. Cold-Open Auto-Awaken Sparky when walking within 56px of Dormant Cradle!
@@ -540,8 +566,11 @@ export class PlayScene extends Phaser.Scene {
                 nowMs: time,
                 deltaMs: clampedDelta,
                 onMeleeHitPlayer: (attacker, dmg) => this.damagePlayer(dmg, attacker.x, attacker.y, time),
-                onLobSporeMortar: (attacker, tx, ty, dmg) => this.spawnSporeMortar(attacker.x, attacker.y - 10, tx, ty, dmg),
-                onBruteSlam: (attacker, cx, cy, radius, dmg) => this.resolveBruteSlam(attacker, cx, cy, radius, dmg, time)
+                onLobSporeMortar: (attacker, tx, ty, dmg) =>
+                    this.spawnSporeMortar(attacker.x, attacker.y - 10, tx, ty, dmg, attacker.archetype === 'sunken_conductor'),
+                onBruteSlam: (attacker, cx, cy, radius, dmg) => this.resolveBruteSlam(attacker, cx, cy, radius, dmg, time),
+                onConductorShockwave: (attacker, cx, cy, radius, dmg, isPhase2) =>
+                    this.resolveConductorShockwave(attacker, cx, cy, radius, dmg, isPhase2, time)
             });
         }
 
@@ -753,7 +782,11 @@ export class PlayScene extends Phaser.Scene {
             if (!consumed) {
                 for (const enemy of this.enemies) {
                     if (!enemy.isAlive() || a.hitIds.has(enemy.enemyId)) continue;
-                    const hitR = enemy.archetype === 'ash_brute' ? 22 : 16;
+                    const hitR = enemy.archetype === 'sunken_conductor'
+                        ? 28
+                        : enemy.archetype === 'ash_brute'
+                            ? 22
+                            : 16;
                     if (Math.hypot(a.x - enemy.x, a.y - (enemy.y - 6)) <= hitR) {
                         a.hitIds.add(enemy.enemyId);
                         const res = enemy.takeHit({
@@ -924,13 +957,26 @@ export class PlayScene extends Phaser.Scene {
         }
     }
 
-    private spawnSporeMortar(startX: number, startY: number, targetX: number, targetY: number, damage: number): void {
+    private spawnSporeMortar(
+        startX: number,
+        startY: number,
+        targetX: number,
+        targetY: number,
+        damage: number,
+        showLandingRing: boolean = false
+    ): void {
         const shadow = this.add.circle(startX, startY, 6, 0x0b0a10, 0.45).setDepth(9);
         const sprite = this.add.circle(startX, startY, 6, 0xc084fc, 0.95).setStrokeStyle(2, 0xffe169, 1).setDepth(1250);
+        const ring = showLandingRing
+            ? this.add.circle(targetX, targetY, GameConfig.v3.enemies.sporeLobber.splashRadiusPx, 0x9d4edd, 0.16)
+                .setStrokeStyle(2, 0xc084fc, 0.9)
+                .setDepth(8)
+            : undefined;
 
         this.mortars.push({
             sprite,
             shadow,
+            ring,
             startX,
             startY,
             targetX,
@@ -958,6 +1004,7 @@ export class PlayScene extends Phaser.Scene {
             if (t >= 1) {
                 m.sprite.destroy();
                 m.shadow.destroy();
+                m.ring?.destroy();
                 this.mortars.splice(i, 1);
 
                 AudioSystem.playFromScene(this, 'sfx_trap_vine', { x: m.targetX, y: m.targetY, rate: 0.8 });
@@ -1022,6 +1069,36 @@ export class PlayScene extends Phaser.Scene {
             radius: radiusPx,
             alpha: 0,
             duration: 260,
+            ease: 'Quad.easeOut',
+            onComplete: () => shock.destroy()
+        });
+
+        if (Math.hypot(this.player.x - cx, this.player.y - cy) <= radiusPx) {
+            this.damagePlayer(damage, cx, cy, nowMs);
+        }
+    }
+
+    private resolveConductorShockwave(
+        _attacker: EnemyV3,
+        cx: number,
+        cy: number,
+        radiusPx: number,
+        damage: number,
+        isPhase2: boolean,
+        nowMs: number
+    ): void {
+        AudioSystem.playFromScene(this, 'sfx_conductor_shockwave', { x: cx, y: cy });
+        triggerCameraShake(this, isPhase2 ? 220 : 180, isPhase2 ? 0.009 : 0.0075);
+        spawnBurstParticles(this, cx, cy, 'particle_blight', isPhase2 ? 14 : 10, { maxSpeed: 165, tint: 0xc084fc });
+
+        const shock = this.add.circle(cx, cy, 18, isPhase2 ? 0xc084fc : 0x9ef0e6, 0.24)
+            .setStrokeStyle(3, 0x9ef0e6, 0.95)
+            .setDepth(12);
+        this.tweens.add({
+            targets: shock,
+            radius: radiusPx,
+            alpha: 0,
+            duration: 300,
             ease: 'Quad.easeOut',
             onComplete: () => shock.destroy()
         });
@@ -1105,11 +1182,28 @@ export class PlayScene extends Phaser.Scene {
         );
 
         if (staggered && !died) {
-            this.spawnFloatingNumber(enemy.x - 16, enemy.y - 62, 'BREAK!', '#9ef0e6');
-            AudioSystem.playFromScene(this, 'sfx_vessel_break', { x: enemy.x, y: enemy.y, rate: 1.25 });
+            this.spawnFloatingNumber(
+                enemy.x - 16,
+                enemy.y - (enemy.archetype === 'sunken_conductor' ? 74 : 62),
+                enemy.archetype === 'sunken_conductor' ? 'CORE EXPOSED!' : 'BREAK!',
+                '#9ef0e6'
+            );
+            AudioSystem.playFromScene(
+                this,
+                enemy.archetype === 'sunken_conductor' ? 'sfx_conductor_stagger' : 'sfx_vessel_break',
+                { x: enemy.x, y: enemy.y, rate: enemy.archetype === 'sunken_conductor' ? 1 : 1.25 }
+            );
+        }
+
+        if (enemy.archetype === 'sunken_conductor' && !died) {
+            this.syncBossHud();
         }
 
         if (died) {
+            if (enemy.archetype === 'sunken_conductor') {
+                this.handleSunkenConductorDefeated(enemy);
+                return;
+            }
             AudioSystem.playFromScene(this, 'sfx_enemy_die', { x: enemy.x, y: enemy.y });
             spawnBurstParticles(this, enemy.x, enemy.y - 6, 'particle_blight', 8);
             this.spawnPickup('threads', enemy.threadsDrop, enemy.x, enemy.y);
@@ -1132,6 +1226,54 @@ export class PlayScene extends Phaser.Scene {
                 }
             }
         }
+    }
+
+    private handleSunkenConductorDefeated(boss: EnemyV3): void {
+        AudioSystem.playFromScene(this, 'sfx_artery_severed', { x: boss.x, y: boss.y });
+        triggerHitStop(this, 85);
+        triggerCameraShake(this, 260, 0.009);
+        spawnBurstParticles(this, boss.x, boss.y - 10, 'particle_thread', 16, { tint: 0x9ef0e6, maxSpeed: 175 });
+        spawnBurstParticles(this, boss.x, boss.y - 10, 'particle_blight', 14, { tint: 0xc084fc, maxSpeed: 145 });
+
+        this.saveData.flags['boss_sunken_conductor_defeated'] = true;
+        this.saveData.flags['artery_1_severed'] = true;
+        if (!this.saveData.defeatedEncounters.includes(boss.encounterId)) {
+            this.saveData.defeatedEncounters.push(boss.encounterId);
+        }
+        this.unlockCodexEntry('artery_1_severed');
+
+        this.saveData.threads += boss.threadsDrop;
+        this.spawnFloatingNumber(boss.x, boss.y - 36, `+${boss.threadsDrop} Threads`, '#f2d9a2');
+
+        // Mend Scarf & refill Spools on Boss #1 Victory
+        this.player.fsm.restAtShrine();
+        if (this.player.isSparkyAwakened()) {
+            this.player.celebrateSparky();
+        }
+
+        // Brighten Artery Exit Portal back to Blooming Hollow Haven
+        const havenPortal = this.loadedZone?.interactables?.find((i) => i.def.id === 'vault_haven_return');
+        if (havenPortal?.glow) {
+            havenPortal.glow.setFillStyle(0x9ef0e6, 0.28);
+            havenPortal.glow.setRadius(44);
+        }
+
+        const audio = AudioSystem.getInstance(this);
+        audio.setMusicSlot('victory');
+        audio.setDeepPulseProximity(0);
+
+        this.game.events.emit(Events.V3_BOSS_DEFEATED, {
+            bossId: boss.enemyId,
+            archetype: boss.archetype,
+            zoneId: this.currentZone?.id ?? 'platform_zero_vault'
+        });
+        this.game.events.emit(Events.V3_ZONE_BANNER, {
+            title: 'ARTERY #1 SEVERED',
+            subtitle: 'The Sunken Conductor Silenced — Return Portal Unsealed'
+        });
+
+        this.grantRelic('conductor_resonator', "ARTERY #1 SEVERED! +120T & RELIC: Conductor's Brass Resonator");
+        this.syncBossHud();
     }
 
     private breakDestructible(d: LoadedZone['destructibles'][number]): void {
@@ -1641,7 +1783,11 @@ export class PlayScene extends Phaser.Scene {
         this.interactPromptBg.lineStyle(isTouch ? 1.5 : 1, GameConfig.ui.brassLight, 0.95);
         this.interactPromptBg.strokeRoundedRect(-bw * 0.5, -bh * 0.5, bw, bh, 5);
 
-        this.interactPromptContainer.setPosition(Math.round(activeTarget.x), Math.round(activeTarget.y - 28));
+        const halfPromptW = Math.max(90, this.interactPromptText.width * 0.5 + 16, bw * 0.5);
+        const minX = halfPromptW + 12;
+        const maxX = Math.max(minX, this.loadedZone.widthPx - halfPromptW - 12);
+        const promptX = Math.max(minX, Math.min(maxX, Math.round(activeTarget.x)));
+        this.interactPromptContainer.setPosition(promptX, Math.round(activeTarget.y - 28));
         this.interactPromptContainer.setVisible(true);
     }
 
@@ -1887,6 +2033,12 @@ export class PlayScene extends Phaser.Scene {
         this.saveData.spawnX = inter.x;
         this.saveData.spawnY = inter.y + this.currentZone.tileSize * 2;
 
+        if (flagKey === 'subway_beacon_lit') {
+            if (this.loadedZone.openGate('sump_boss_vault_gate')) {
+                this.game.events.emit(Events.V3_GATE_OPENED, { gateId: 'sump_boss_vault_gate' });
+            }
+        }
+
         if (firstIgnite) {
             this.saveData.threads += 25;
             if (this.textures?.exists?.('beacon') && this.anims?.exists?.('beacon_lit')) {
@@ -1901,7 +2053,9 @@ export class PlayScene extends Phaser.Scene {
             if (this.player.isSparkyAwakened()) this.player.celebrateSparky();
             this.game.events.emit(
                 Events.V3_TOAST,
-                'Heart-Beacon Ignited! (+25T) Fast Travel linked with Hollow Haven (Pause / Journal).'
+                flagKey === 'subway_beacon_lit'
+                    ? 'Sump Heart-Beacon Attuned! (+25T) Platform Zero Bulkhead unsealed!'
+                    : 'Heart-Beacon Ignited! (+25T) Fast Travel linked with Hollow Haven (Pause / Journal).'
             );
         } else {
             AudioSystem.playFromScene(this, 'sfx_pickup_pure');
@@ -2031,6 +2185,41 @@ export class PlayScene extends Phaser.Scene {
         }
     }
 
+    private triggerResonatorWardPulse(): void {
+        const cfg = GameConfig.v3.relics;
+        const r = cfg.conductorResonatorWardRadiusPx;
+        const ring = this.add.circle(this.player.x, this.player.y - 6, 14, 0xff9f43, 0.22)
+            .setStrokeStyle(2.4, 0x9ef0e6, 0.95)
+            .setDepth(this.player.depth + 6);
+        this.tweens.add({
+            targets: ring,
+            radius: r,
+            alpha: 0,
+            duration: 240,
+            ease: 'Quad.easeOut',
+            onComplete: () => ring.destroy()
+        });
+        this.spawnFloatingNumber(this.player.x, this.player.y - 36, 'RESONATOR WARD!', '#ff9f43');
+
+        for (const enemy of this.enemies) {
+            if (!enemy.isAlive()) continue;
+            if (Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y) <= r) {
+                const res = enemy.takeHit({
+                    damage: 8,
+                    postureDamage: cfg.conductorResonatorWardPostureDmg,
+                    knockbackSpeed: 120,
+                    fromX: this.player.x,
+                    fromY: this.player.y,
+                    director: this.director
+                });
+                if (!res.died) {
+                    enemy.applyStunOrStagger(cfg.conductorResonatorWardStunMs, this.director);
+                }
+                this.onEnemyDamagedVisuals(enemy, res.appliedDamage, res.staggered, res.died, true);
+            }
+        }
+    }
+
     private grantRelic(relicId: string, toastMessage: string): void {
         if (!this.saveData.relics.includes(relicId)) {
             this.saveData.relics.push(relicId);
@@ -2101,7 +2290,7 @@ export class PlayScene extends Phaser.Scene {
         this.isTransitioningZone = true;
         this.inputController?.flushActionLatches();
 
-        const targetZone = getZoneById(targetZoneId);
+        const targetZone = getZoneById(targetZoneId, this.saveData.flags);
         const col = targetCol ?? targetZone.spawnTile.col;
         const row = targetRow ?? targetZone.spawnTile.row;
         const pos = tileToWorldCenter(col, row, targetZone.tileSize);
@@ -2112,6 +2301,9 @@ export class PlayScene extends Phaser.Scene {
         if (targetZone.id === 'hollow_haven') {
             this.saveData.flags.reached_hollow_haven = true;
             this.unlockCodexEntry('heart_stone');
+            if (this.saveData.flags.artery_1_severed) {
+                this.saveData.flags.returned_blooming_haven = true;
+            }
         } else if (targetZone.id === 'overgrown_avenue') {
             this.saveData.flags.entered_overgrown_avenue = true;
         } else if (targetZone.id === 'subway_sump') {
@@ -2176,12 +2368,53 @@ export class PlayScene extends Phaser.Scene {
 
         const ts = this.currentZone.tileSize;
         for (const def of this.currentZone.enemies) {
+            if (
+                def.archetype === 'sunken_conductor' &&
+                (this.saveData.flags.boss_sunken_conductor_defeated || this.saveData.flags.artery_1_severed)
+            ) {
+                continue;
+            }
             const pos = tileToWorldCenter(def.col, def.row, ts);
             const waypoints = (def.patrolWaypoints ?? []).map((wp) => tileToWorldCenter(wp.col, wp.row, ts));
             const enemy = new EnemyV3(this, def.id, def.encounterId, def.archetype, pos.x, pos.y, waypoints);
             this.physics.add.collider(enemy, this.loadedZone.solidGroup);
             this.enemies.push(enemy);
         }
+    }
+
+    private syncBossHud(): void {
+        const isVault = this.currentZone?.id === 'platform_zero_vault';
+        const boss = isVault
+            ? this.enemies.find((e) => e.archetype === 'sunken_conductor' && e.isAlive())
+            : undefined;
+        const payload: V3BossHudSyncPayload = boss
+            ? {
+                visible: true,
+                name: 'THE SUNKEN CONDUCTOR',
+                statusTag: boss.aiState === 'staggered'
+                    ? 'CORE EXPOSED!'
+                    : boss.isPhase2()
+                        ? 'PHASE II — SURGE'
+                        : 'ARTERY #1 CORE',
+                hp: boss.hp,
+                maxHp: boss.maxHp,
+                posture: boss.posture,
+                maxPosture: boss.maxPosture,
+                phase2: boss.isPhase2(),
+                staggered: boss.aiState === 'staggered'
+            }
+            : {
+                visible: false,
+                name: 'THE SUNKEN CONDUCTOR',
+                statusTag: 'ARTERY #1 CORE',
+                hp: 0,
+                maxHp: GameConfig.v3.bosses.sunkenConductor.maxHp,
+                posture: 0,
+                maxPosture: GameConfig.v3.bosses.sunkenConductor.maxPosture,
+                phase2: false,
+                staggered: false
+            };
+        this.game.events.emit(Events.V3_BOSS_HUD_SYNC, payload);
     }
 
     private getActiveObjective(): string {
@@ -2216,6 +2449,7 @@ export class PlayScene extends Phaser.Scene {
             nearInteractable: this.nearestInteractable !== null
         };
         this.game.events.emit(Events.V3_HUD_SYNC, payload);
+        this.syncBossHud();
     }
 
     private persistSave(): void {
@@ -2298,6 +2532,17 @@ export class PlayScene extends Phaser.Scene {
 
     private cleanup(): void {
         this.persistSave();
+        this.game?.events?.emit?.(Events.V3_BOSS_HUD_SYNC, {
+            visible: false,
+            name: 'THE SUNKEN CONDUCTOR',
+            statusTag: 'ARTERY #1 CORE',
+            hp: 0,
+            maxHp: GameConfig.v3.bosses.sunkenConductor.maxHp,
+            posture: 0,
+            maxPosture: GameConfig.v3.bosses.sunkenConductor.maxPosture,
+            phase2: false,
+            staggered: false
+        });
         for (const { event, fn } of this.gameEventBindings) {
             this.game?.events?.off?.(event, fn);
         }
@@ -2307,6 +2552,7 @@ export class PlayScene extends Phaser.Scene {
         for (const m of this.mortars) {
             m.sprite.destroy();
             m.shadow.destroy();
+            m.ring?.destroy();
         }
         for (const h of this.hazards) h.graphic.destroy();
         for (const p of this.pickups) p.sprite.destroy();

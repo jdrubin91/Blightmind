@@ -175,6 +175,8 @@ export class PlayerStateMachine {
     private perfectDashAwardedForCurrentDash = false;
     private sparkyCooldownRemainingMs = 0;
     public bowDamageMultiplier = 1;
+    public postureDamageMultiplier = 1;
+    public hasConductorResonator = false;
     public sparkyCooldownMs: number = GameConfig.v3.sparky.arcPulseCooldownMs;
 
     private readonly buffer = new InputBuffer<BufferedAction>(GameConfig.v3.player.inputBufferMs);
@@ -184,6 +186,8 @@ export class PlayerStateMachine {
         maxSpoolCharges: number;
         maxDashCharges: number;
         bowDamageMultiplier: number;
+        postureDamageMul?: number;
+        hasConductorResonator?: boolean;
         sparkyCooldownMs: number;
     }): void {
         const hpGain = Math.max(0, stats.maxHp - this.maxHp);
@@ -197,6 +201,8 @@ export class PlayerStateMachine {
         this.maxDashCharges = stats.maxDashCharges;
         this.dashCharges = Math.min(this.maxDashCharges, this.dashCharges + dashGain);
         this.bowDamageMultiplier = stats.bowDamageMultiplier;
+        this.postureDamageMultiplier = stats.postureDamageMul ?? 1;
+        this.hasConductorResonator = Boolean(stats.hasConductorResonator);
         this.sparkyCooldownMs = stats.sparkyCooldownMs;
         this.sparkyCooldownRemainingMs = Math.min(this.sparkyCooldownRemainingMs, this.sparkyCooldownMs);
     }
@@ -407,6 +413,8 @@ export class PlayerStateMachine {
             this.threadEnergy = Math.max(0, this.threadEnergy - cost);
         }
 
+        const postureMul = isFullDraw ? this.postureDamageMultiplier : 1;
+
         if (firedType === 'shock_bolt') {
             const cfg = GameConfig.v3.bow.shockBolt;
             return {
@@ -418,7 +426,7 @@ export class PlayerStateMachine {
                 damage: Math.round((isFullDraw ? cfg.fullDamage : cfg.snapDamage) * this.bowDamageMultiplier),
                 speed: cfg.speed,
                 knockback: cfg.knockback,
-                postureDamage: cfg.postureDamage,
+                postureDamage: Math.round(cfg.postureDamage * postureMul),
                 pierceCount: 0,
                 dirX: aimDir.x,
                 dirY: aimDir.y
@@ -436,7 +444,7 @@ export class PlayerStateMachine {
                 damage: Math.round((isFullDraw ? cfg.fullDamage : cfg.snapDamage) * this.bowDamageMultiplier),
                 speed: cfg.speed,
                 knockback: cfg.knockback,
-                postureDamage: cfg.postureDamage,
+                postureDamage: Math.round(cfg.postureDamage * postureMul),
                 pierceCount: 0,
                 dirX: aimDir.x,
                 dirY: aimDir.y
@@ -460,7 +468,7 @@ export class PlayerStateMachine {
             damage: dmg,
             speed: isFullDraw ? wr.fullSpeed : wr.snapSpeed,
             knockback: isFullDraw ? wr.fullKnockback : wr.snapKnockback,
-            postureDamage: isFullDraw ? wr.fullPosture : wr.snapPosture,
+            postureDamage: Math.round((isFullDraw ? wr.fullPosture : wr.snapPosture) * postureMul),
             pierceCount: isFullDraw ? wr.fullPierceCount : 0,
             dirX: aimDir.x,
             dirY: aimDir.y
@@ -690,6 +698,12 @@ export class PlayerStateMachine {
             if (this.stateElapsedMs >= GameConfig.v3.healSpool.castDurationMs) {
                 this.spoolCharges = Math.max(0, this.spoolCharges - 1);
                 this.heal(GameConfig.v3.healSpool.healAmount);
+                if (this.hasConductorResonator) {
+                    this.invulnerableUntilMs = Math.max(
+                        this.invulnerableUntilMs,
+                        nowMs + GameConfig.v3.relics.conductorResonatorWardMs
+                    );
+                }
                 output.completedHeal = true;
                 this.state = moveLen > 0.05 ? 'move' : 'idle';
                 this.stateElapsedMs = 0;

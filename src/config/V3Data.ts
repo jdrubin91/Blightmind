@@ -1,7 +1,13 @@
 import { GameConfig } from './GameConfig';
 import { V3EnemyArchetype } from '../world/ZoneTypes';
 
-export type V3RelicId = 'static_dash' | 'thread_siphon' | 'split_shaft' | 'sparky_overclock' | 'conduit_arc_coil';
+export type V3RelicId =
+    | 'static_dash'
+    | 'thread_siphon'
+    | 'split_shaft'
+    | 'sparky_overclock'
+    | 'conduit_arc_coil'
+    | 'conductor_resonator';
 export type V3UpgradeTrack = 'bowLevel' | 'spoolLevel' | 'cloakLevel';
 export type V3StationMode = 'workbench' | 'altar' | 'journal' | 'bestiary';
 
@@ -53,9 +59,11 @@ export interface V3QuestChapterView {
 
 export interface V3DerivedPlayerStats {
     maxHp: number;
+    bonusMaxHp: number;
     maxSpoolCharges: number;
     maxDashCharges: number;
     bowDamageMultiplier: number;
+    postureDamageMul: number;
     sparkyCooldownMs: number;
     sparkyRadiusPx: number;
     shockBoltChainTargets: number;
@@ -66,6 +74,7 @@ export interface V3DerivedPlayerStats {
     hasSplitShaft: boolean;
     hasSparkyOverclock: boolean;
     hasArcCoil: boolean;
+    hasConductorResonator: boolean;
 }
 
 export const V3_RELICS: readonly V3RelicDefinition[] = Object.freeze([
@@ -108,6 +117,14 @@ export const V3_RELICS: readonly V3RelicDefinition[] = Object.freeze([
         description: 'Shock-Bolt arrows arc to +1 extra target (+16 bonus dmg), and Shock-Bolt / Sparky stun pulses gain +18% radius.',
         hint: 'Sealed inside the North-East Pump Relic Vault of the Subway Sump.',
         accentHex: '#7ef9ff'
+    },
+    {
+        id: 'conductor_resonator',
+        name: "Conductor's Brass Resonator",
+        shortTag: 'RESONATOR',
+        description: 'Grants +10 Max HP Vitality, full-draw arrows deal +22% Posture damage, and Mending Spool grants brief Ward & Stagger pulse.',
+        hint: 'Claimed by defeating The Sunken Conductor in Platform Zero Vault.',
+        accentHex: '#ff9f43'
     }
 ]);
 
@@ -164,6 +181,13 @@ export const V3_BESTIARY_ENTRIES: readonly V3BestiaryEntry[] = Object.freeze([
         classification: 'Signal-Alpha Enforcer',
         lore: 'Dense husks fused with rusted Old Engineer rebar. They guard vital thresholds and shatter stone with seismic ground slams.',
         tactics: 'Full-draw White-Root arrows and Shock-Bolts break its posture, opening a 1.25× stagger window. Roll clear of the crimson shockwave.'
+    },
+    {
+        id: 'sunken_conductor',
+        name: 'The Sunken Conductor',
+        classification: 'Artery #1 Strain Heart',
+        lore: 'An overgrown Old Engineer transit sentinel assimilated into Blight Artery #1. Its brass rail-cleaver and violet core regulate the Echo-Mind beneath Overgrown Avenue.',
+        tactics: 'Roll sideways through its Rail-Cleave lane and out of the Conduit Shockwave ring. Break its 120 Posture with full-draw shots for a 1.5× Core Exposed window.'
     }
 ]);
 
@@ -197,6 +221,12 @@ export const V3_CODEX_ENTRIES: readonly V3CodexEntry[] = Object.freeze([
         title: 'Artery #1: The Subway Sump',
         source: 'Overgrown Avenue Concourse Log',
         body: 'Beneath the sunken metro stairs, a Blight Artery feeds the entire boulevard. Ignite the Heart-Beacon above before descending into its flooded tunnels.'
+    },
+    {
+        id: 'artery_1_severed',
+        title: 'Artery #1 Severed',
+        source: 'Hollow Haven Heart-Stone',
+        body: 'With The Sunken Conductor silenced in Platform Zero Vault, White-Root blossoms reclaim Hollow Haven. Beyond lies the northern Sunken Rail Yard viaduct.'
     }
 ]);
 
@@ -240,16 +270,21 @@ export function computeDerivedPlayerStats(
     const eq = new Set(equippedRelics);
     const hasSparkyOverclock = eq.has('sparky_overclock');
     const hasArcCoil = eq.has('conduit_arc_coil');
+    const hasConductorResonator = eq.has('conductor_resonator');
+    const bonusMaxHp = hasConductorResonator ? GameConfig.v3.relics.conductorResonatorBonusHp : 0;
+    const postureDamageMul = hasConductorResonator ? GameConfig.v3.relics.conductorResonatorPostureMul : 1;
     const baseSparkyRadius =
         GameConfig.v3.sparky.arcPulseRadiusPx +
         (hasSparkyOverclock ? GameConfig.v3.relics.sparkyOverclockRadiusBonusPx : 0);
     return {
-        maxHp: GameConfig.v3.player.maxHealth + safe.cloakLevel * GameConfig.v3.upgrades.cloakHpBonusPerLevel,
+        maxHp: GameConfig.v3.player.maxHealth + safe.cloakLevel * GameConfig.v3.upgrades.cloakHpBonusPerLevel + bonusMaxHp,
+        bonusMaxHp,
         maxSpoolCharges: GameConfig.v3.healSpool.maxCharges + safe.spoolLevel * GameConfig.v3.upgrades.spoolBonusPerLevel,
         maxDashCharges:
             GameConfig.v3.player.maxDashCharges +
             (safe.cloakLevel >= 2 ? GameConfig.v3.upgrades.cloakLv2BonusDashPip : 0),
         bowDamageMultiplier: 1 + safe.bowLevel * GameConfig.v3.upgrades.bowDamageBonusPerLevel,
+        postureDamageMul,
         sparkyCooldownMs: Math.round(
             GameConfig.v3.sparky.arcPulseCooldownMs *
                 (hasSparkyOverclock ? GameConfig.v3.relics.sparkyOverclockCooldownMul : 1)
@@ -269,7 +304,8 @@ export function computeDerivedPlayerStats(
         hasThreadSiphon: eq.has('thread_siphon'),
         hasSplitShaft: eq.has('split_shaft'),
         hasSparkyOverclock,
-        hasArcCoil
+        hasArcCoil,
+        hasConductorResonator
     };
 }
 
@@ -298,10 +334,11 @@ export function evaluateQuestChapters(
         { label: 'Locate the Subway Sump Descent', done: Boolean(flags.subway_sump_discovered) }
     ];
     const c5Steps = [
-        { label: 'Descend into the Subway Sump below Overgrown Avenue', done: Boolean(flags.entered_subway_sump || flags.sump_bridge_active || flags.subway_beacon_lit) },
-        { label: 'Energize Capacitor Switch A to extend the Conduit Bridge', done: Boolean(flags.sump_bridge_active) },
-        { label: "Claim Old Engineer's Arc Coil in the North-East Pump Vault", done: relics.includes('conduit_arc_coil') },
-        { label: 'Attune the Drowned Terminal Heart-Beacon before Platform Zero', done: Boolean(flags.subway_beacon_lit) }
+        { label: 'Descend into the Subway Sump below Overgrown Avenue', done: Boolean(flags.entered_subway_sump || flags.sump_bridge_active || flags.subway_beacon_lit || flags.artery_1_severed) },
+        { label: 'Energize Capacitor Switches A & B and claim Arc Coil', done: Boolean(flags.sump_bridge_active && (flags.sump_north_bulkhead_open || relics.includes('conduit_arc_coil'))) },
+        { label: 'Attune the Sump Heart-Beacon to breach Platform Zero Bulkhead', done: Boolean(flags.subway_beacon_lit || flags.artery_1_severed) },
+        { label: 'Defeat Boss #1 (The Sunken Conductor) in Platform Zero Vault', done: Boolean(flags.boss_sunken_conductor_defeated || flags.artery_1_severed) },
+        { label: 'Return to Blooming Hollow Haven Sanctuary', done: Boolean(flags.returned_blooming_haven) }
     ];
 
     return [
@@ -354,6 +391,12 @@ export function computeActiveObjective(
     }
 
     if (zoneId === 'hollow_haven') {
+        if (flags.artery_1_severed) {
+            if (!flags.returned_blooming_haven) {
+                return 'Artery #1 Severed — Speak with Archivist & Loom-Keeper';
+            }
+            return 'Artery #1 Severed — Hollow Haven Blooms! Prepare for the Viaduct';
+        }
         if (!flags.haven_heartstone_attuned) {
             return 'Attune the Heart-Stone in Hollow Haven';
         }
@@ -370,6 +413,9 @@ export function computeActiveObjective(
     }
 
     if (zoneId === 'overgrown_avenue') {
+        if (flags.artery_1_severed) {
+            return 'Artery #1 Severed — Return to Blooming Hollow Haven';
+        }
         if (!flags.avenue_beacon_lit) {
             return 'Cross the Highway → Ignite the Boulevard Heart-Beacon';
         }
@@ -382,10 +428,13 @@ export function computeActiveObjective(
         if (!flags.subway_beacon_lit) {
             return 'Descend the Metro Stairs → Explore the Subway Sump';
         }
-        return 'Subway Sump Attuned — Prepare at Hollow Haven or Return Below';
+        return 'Subway Sump Attuned — Breach Platform Zero Bulkhead Below';
     }
 
     if (zoneId === 'subway_sump') {
+        if (flags.artery_1_severed) {
+            return 'Artery #1 Severed — Return to Blooming Hollow Haven';
+        }
         if (!flags.sump_bridge_active) {
             return 'NW Chamber → Energize Capacitor Switch A to Bridge the Sump';
         }
@@ -398,7 +447,14 @@ export function computeActiveObjective(
         if (!flags.subway_beacon_lit) {
             return 'Drowned Terminal (SE) → Attune the Sump Heart-Beacon';
         }
-        return 'Heart-Beacon Attuned — Brace at Platform Zero Bulkhead';
+        return 'Platform Zero Bulkhead Unsealed → Confront The Sunken Conductor';
+    }
+
+    if (zoneId === 'platform_zero_vault') {
+        if (!flags.artery_1_severed) {
+            return 'Sever Artery #1 — Defeat The Sunken Conductor';
+        }
+        return 'Artery #1 Severed — Step into the East Portal to Hollow Haven';
     }
 
     // Hollow Courtyard

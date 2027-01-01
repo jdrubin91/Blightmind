@@ -236,7 +236,14 @@ describe('V3-M3.2 Subway Sump (Blight Artery Dungeon #1), V3-ART-09b & HUD Layou
         expect(computeActiveObjective('subway_sump', { sump_bridge_active: true, sump_north_bulkhead_open: true, subway_beacon_lit: true }, ['conduit_arc_coil'])).toContain('Platform Zero');
 
         const ch5 = evaluateQuestChapters(
-            { entered_subway_sump: true, sump_bridge_active: true, subway_beacon_lit: true },
+            {
+                entered_subway_sump: true,
+                sump_bridge_active: true,
+                subway_beacon_lit: true,
+                boss_sunken_conductor_defeated: true,
+                artery_1_severed: true,
+                returned_blooming_haven: true
+            },
             ['conduit_arc_coil']
         ).find((c) => c.id === 'ch5_subway_sump');
         expect(ch5?.completed).toBe(true);
@@ -587,7 +594,8 @@ describe('V3-M3.2 Subway Sump (Blight Artery Dungeon #1), V3-ART-09b & HUD Layou
             hud.create();
             const bannerRect = fillRectCalls.find((r) => r.w === 420 && r.h === 48)!;
             expect(bannerRect).toBeDefined();
-            // Toast center + ~20px half-height must stay cleanly above banner top edge
+            // Toast center sits cleanly below objectiveText.y AND + ~20px half-height stays cleanly above banner top edge
+            expect(hud.toastText.y).toBeGreaterThan(hud.objectiveText.y + 16);
             expect(hud.toastText.y + 20).toBeLessThan(bannerRect.y);
             expect(hud.bannerTitle.y).toBeGreaterThan(bannerRect.y);
         }

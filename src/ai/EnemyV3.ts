@@ -39,6 +39,14 @@ export interface EnemyUpdateContext {
     onMeleeHitPlayer: (enemy: EnemyV3, damage: number) => void;
     onLobSporeMortar: (enemy: EnemyV3, targetX: number, targetY: number, damage: number) => void;
     onBruteSlam: (enemy: EnemyV3, centerX: number, centerY: number, radiusPx: number, damage: number) => void;
+    onConductorShockwave?: (
+        enemy: EnemyV3,
+        centerX: number,
+        centerY: number,
+        radiusPx: number,
+        damage: number,
+        isPhase2: boolean
+    ) => void;
 }
 
 export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
@@ -71,6 +79,12 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
     private attackDelivered = false;
     private currentAnimKey = '';
     private baseScale = 1;
+    private bossAttackKind: 'cleave' | 'shockwave' = 'cleave';
+    private bossAttackCount = 0;
+    private bossApproachTimerMs = 0;
+    private bossPhase2Triggered = false;
+    private bossStaggerSparkTimerMs = 0;
+    private bossPostureBreakStagger = false;
 
     private readonly shadow: Phaser.GameObjects.Image;
     private readonly telegraphGraphics: Phaser.GameObjects.Graphics;
@@ -108,6 +122,11 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
             this.maxPosture = GameConfig.v3.enemies.sporeLobber.maxPosture;
             this.threadsDrop = GameConfig.v3.enemies.sporeLobber.threadsDrop;
             this.baseScale = 1.0;
+        } else if (archetype === 'sunken_conductor') {
+            this.maxHp = GameConfig.v3.bosses.sunkenConductor.maxHp;
+            this.maxPosture = GameConfig.v3.bosses.sunkenConductor.maxPosture;
+            this.threadsDrop = GameConfig.v3.bosses.sunkenConductor.threadsDrop;
+            this.baseScale = 1.0;
         } else {
             this.maxHp = GameConfig.v3.enemies.ashBrute.maxHp;
             this.maxPosture = GameConfig.v3.enemies.ashBrute.maxPosture;
@@ -127,7 +146,10 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
 
         const body = this.body as Phaser.Physics.Arcade.Body | undefined;
         if (body) {
-            if (archetype === 'ash_brute') {
+            if (archetype === 'sunken_conductor') {
+                body.setSize(32, 24);
+                body.setOffset(16, 36);
+            } else if (archetype === 'ash_brute') {
                 body.setSize(24, 18);
                 body.setOffset(20, 40);
             } else {
@@ -139,7 +161,11 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
         const shadowKey = scene.textures?.exists?.('shadow') ? 'shadow' : 'particle_dust';
         this.shadow = scene.add.image(x, y + 6, shadowKey);
         this.shadow.setAlpha(0.45);
-        this.shadow.setScale(archetype === 'ash_brute' ? 1.25 : 0.9, 0.65);
+        if (archetype === 'sunken_conductor') {
+            this.shadow.setScale(1.65, 0.85);
+        } else {
+            this.shadow.setScale(archetype === 'ash_brute' ? 1.25 : 0.9, 0.65);
+        }
         this.shadow.setDepth(4);
 
         this.telegraphGraphics = scene.add.graphics();
@@ -164,6 +190,13 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
     }
 
     private static textureForArchetype(scene: Phaser.Scene, archetype: V3EnemyArchetype): string {
+        if (archetype === 'sunken_conductor') {
+            return hasValidV3Texture(scene, V3_ASSET_KEYS.SUNKEN_CONDUCTOR)
+                ? V3_ASSET_KEYS.SUNKEN_CONDUCTOR
+                : scene.textures?.exists?.('alpha')
+                    ? 'alpha'
+                    : 'stalker';
+        }
         if (archetype === 'spore_lobber') {
             return scene.textures?.exists?.(V3_ASSET_KEYS.SPORE_LOBBER)
                 ? V3_ASSET_KEYS.SPORE_LOBBER
@@ -173,6 +206,13 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
             return scene.textures?.exists?.('alpha') ? 'alpha' : 'stalker';
         }
         return scene.textures?.exists?.('sootwalker') ? 'sootwalker' : 'stalker';
+    }
+
+    public isPhase2(): boolean {
+        return (
+            this.archetype === 'sunken_conductor' &&
+            this.hp <= this.maxHp * GameConfig.v3.bosses.sunkenConductor.phase2HpRatio
+        );
     }
 
     public isAlive(): boolean {
@@ -193,11 +233,15 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
      */
     public getTelegraphProgress01(): number {
         if (this.aiState !== 'windup_telegraph' || !this.isAlive()) return 0;
-        const total = this.archetype === 'ash_brute'
-            ? GameConfig.v3.enemies.ashBrute.windupMs
-            : this.archetype === 'spore_lobber'
-                ? GameConfig.v3.enemies.sporeLobber.windupMs
-                : GameConfig.v3.enemies.sootLunger.windupMs;
+        const total = this.archetype === 'sunken_conductor'
+            ? (this.bossAttackKind === 'shockwave'
+                ? GameConfig.v3.bosses.sunkenConductor.shockwaveWindupMs
+                : GameConfig.v3.bosses.sunkenConductor.windupMs)
+            : this.archetype === 'ash_brute'
+                ? GameConfig.v3.enemies.ashBrute.windupMs
+                : this.archetype === 'spore_lobber'
+                    ? GameConfig.v3.enemies.sporeLobber.windupMs
+                    : GameConfig.v3.enemies.sootLunger.windupMs;
         return Math.max(0, Math.min(1, this.stateTimerMs / Math.max(1, total)));
     }
 
@@ -211,7 +255,11 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
     }): { died: boolean; staggered: boolean; appliedDamage: number } {
         if (!this.isAlive()) return { died: false, staggered: false, appliedDamage: 0 };
 
-        const staggerMult = this.aiState === 'staggered' ? GameConfig.v3.enemies.staggerDamageMultiplier : 1;
+        const staggerMult = this.aiState === 'staggered'
+            ? (this.archetype === 'sunken_conductor'
+                ? GameConfig.v3.bosses.sunkenConductor.staggerDmgMultiplier
+                : GameConfig.v3.enemies.staggerDamageMultiplier)
+            : 1;
         const markMult = this.markedRemainingMs > 0 ? GameConfig.v3.bow.vineBarb.markDamageMultiplier : 1;
         const appliedDamage = Math.max(1, Math.round(params.damage * staggerMult * markMult));
         this.hp = Math.max(0, this.hp - appliedDamage);
@@ -227,8 +275,12 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
             this.restoreStateTint();
         });
 
-        // Apply knockback (Ash-Brute has 55% knockback resistance unless staggered)
-        const kbMul = this.archetype === 'ash_brute' && this.aiState !== 'staggered' ? 0.45 : 1;
+        // Apply knockback (Boss & Ash-Brute resist knockback unless staggered)
+        const kbMul = this.archetype === 'sunken_conductor'
+            ? (this.aiState === 'staggered' ? 0.35 : 0.14)
+            : this.archetype === 'ash_brute' && this.aiState !== 'staggered'
+                ? 0.45
+                : 1;
         applyDirectionalKnockback(
             this,
             this.x - params.fromX,
@@ -243,15 +295,21 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
             return { died: true, staggered: false, appliedDamage };
         }
 
+        if (this.isPhase2() && !this.bossPhase2Triggered) {
+            this.triggerConductorPhase2();
+        }
+
         // Posture break -> staggered state!
         let staggered = false;
         if (this.posture <= 0) {
-            const staggerMs = this.archetype === 'ash_brute'
-                ? GameConfig.v3.enemies.ashBrute.staggerMs
-                : this.archetype === 'spore_lobber'
-                    ? GameConfig.v3.enemies.sporeLobber.staggerMs
-                    : GameConfig.v3.enemies.sootLunger.staggerMs;
-            this.applyStunOrStagger(staggerMs, params.director);
+            const staggerMs = this.archetype === 'sunken_conductor'
+                ? GameConfig.v3.bosses.sunkenConductor.staggerDurationMs
+                : this.archetype === 'ash_brute'
+                    ? GameConfig.v3.enemies.ashBrute.staggerMs
+                    : this.archetype === 'spore_lobber'
+                        ? GameConfig.v3.enemies.sporeLobber.staggerMs
+                        : GameConfig.v3.enemies.sootLunger.staggerMs;
+            this.applyStunOrStagger(staggerMs, params.director, true);
             this.posture = this.maxPosture;
             staggered = true;
         }
@@ -260,10 +318,32 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
         return { died: false, staggered, appliedDamage };
     }
 
-    public applyStunOrStagger(durationMs: number, director: EncounterDirector): void {
+    public applyStunOrStagger(durationMs: number, director: EncounterDirector, isPostureBreak: boolean = false): void {
         if (!this.isAlive()) return;
         director.releaseMeleeToken(this.enemyId);
         this.clearTelegraphVisuals();
+
+        if (this.archetype === 'sunken_conductor') {
+            if (!isPostureBreak && this.bossPostureBreakStagger && this.aiState === 'staggered') {
+                return;
+            }
+            const appliedDur = isPostureBreak ? durationMs : Math.min(durationMs, 550);
+            this.bossPostureBreakStagger = isPostureBreak;
+            this.aiState = 'staggered';
+            this.stateTimerMs = 0;
+            this.bossStaggerSparkTimerMs = 0;
+            this.staggerDurationMs = appliedDur;
+            this.setVelocity(0, 0);
+            this.setScale(this.baseScale);
+            this.setTint(0x9ef0e6);
+            this.playConductorAnim('conductor_stagger');
+            this.alertText.setText(isPostureBreak ? 'CORE EXPOSED!' : 'JOLT!').setColor('#9ef0e6').setVisible(true);
+            if (isPostureBreak) {
+                AudioSystem.playFromScene(this.scene, 'sfx_conductor_stagger', { x: this.x, y: this.y });
+            }
+            return;
+        }
+
         this.aiState = 'staggered';
         this.stateTimerMs = 0;
         this.staggerDurationMs = Math.max(durationMs, this.staggerDurationMs);
@@ -306,7 +386,19 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
         this.alertText.setVisible(false);
 
         // Spawn expressive ash & ember dissolve one-shot animation when loaded!
-        if (hasValidV3Texture(this.scene, V3_ASSET_KEYS.ENEMY_DISSOLVE) && this.scene.anims?.exists?.('v3_enemy_dissolve_play')) {
+        if (
+            this.archetype === 'sunken_conductor' &&
+            hasValidV3Texture(this.scene, V3_ASSET_KEYS.SUNKEN_CONDUCTOR) &&
+            this.scene.anims?.exists?.('conductor_dissolve')
+        ) {
+            const dissolve = this.scene.add.sprite(this.x, this.y, V3_ASSET_KEYS.SUNKEN_CONDUCTOR, 16);
+            dissolve.setOrigin(this.originX, this.originY);
+            dissolve.setScale(this.baseScale);
+            dissolve.setFlipX(this.flipX);
+            dissolve.setDepth(Math.round(this.y + 12));
+            dissolve.play('conductor_dissolve');
+            dissolve.once('animationcomplete', () => dissolve.destroy());
+        } else if (hasValidV3Texture(this.scene, V3_ASSET_KEYS.ENEMY_DISSOLVE) && this.scene.anims?.exists?.('v3_enemy_dissolve_play')) {
             const dissolve = this.scene.add.sprite(this.x, this.y, V3_ASSET_KEYS.ENEMY_DISSOLVE, 0);
             dissolve.setOrigin(this.originX, this.originY);
             dissolve.setScale(this.baseScale);
@@ -345,8 +437,24 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
         // ─── Staggered / Stunned ──────────────────────────────────────────
         if (this.aiState === 'staggered') {
             if (!kbActive) this.setVelocity(0, 0);
+            if (this.archetype === 'sunken_conductor') {
+                this.playConductorAnim('conductor_stagger');
+                this.bossStaggerSparkTimerMs += ctx.deltaMs;
+                if (this.bossStaggerSparkTimerMs >= 220) {
+                    this.bossStaggerSparkTimerMs = 0;
+                    spawnBurstParticles(this.scene, this.x, this.y - 12, 'particle_thread', 2, {
+                        minSpeed: 18,
+                        maxSpeed: 54,
+                        lifespanMs: 240,
+                        startScale: 0.7,
+                        tint: 0x9ef0e6,
+                        depth: Math.round(this.y + 12)
+                    });
+                }
+            }
             if (this.stateTimerMs >= this.staggerDurationMs) {
                 this.staggerDurationMs = 0;
+                this.bossPostureBreakStagger = false;
                 this.alertText.setVisible(false);
                 this.clearTint();
                 this.aiState = 'approach';
@@ -430,7 +538,9 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
         }
 
         // ─── Archetype-specific Combat Loop ───────────────────────────────
-        if (this.archetype === 'spore_lobber') {
+        if (this.archetype === 'sunken_conductor') {
+            this.updateSunkenConductor(ctx, distToPlayer, dirToPlayerX, dirToPlayerY, kbActive);
+        } else if (this.archetype === 'spore_lobber') {
             this.updateSporeLobber(ctx, distToPlayer, dirToPlayerX, dirToPlayerY, kbActive);
         } else if (this.archetype === 'ash_brute') {
             this.updateAshBrute(ctx, distToPlayer, dirToPlayerX, dirToPlayerY, kbActive);
@@ -776,6 +886,225 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
         }
     }
 
+    private triggerConductorPhase2(): void {
+        if (this.bossPhase2Triggered) return;
+        this.bossPhase2Triggered = true;
+        AudioSystem.playFromScene(this.scene, 'sfx_boss_roar', { x: this.x, y: this.y, rate: 0.88 });
+        triggerCameraShake(this.scene, 190, 0.0075);
+        spawnBurstParticles(this.scene, this.x, this.y - 10, 'particle_blight', 14, {
+            minSpeed: 40,
+            maxSpeed: 145,
+            tint: 0xc084fc
+        });
+        this.alertText.setText('PHASE II').setColor('#c084fc').setVisible(true);
+        this.scene.time?.delayedCall?.(1100, () => {
+            if (this.aiState !== 'staggered' && this.aiState !== 'alert') {
+                this.alertText.setVisible(false);
+            }
+        });
+    }
+
+    private playConductorAnim(key: string): void {
+        if (key !== this.currentAnimKey && this.scene.anims?.exists?.(key)) {
+            this.currentAnimKey = key;
+            this.play(key, true);
+        }
+    }
+
+    private updateSunkenConductor(
+        ctx: EnemyUpdateContext,
+        distToPlayer: number,
+        dirToPlayerX: number,
+        dirToPlayerY: number,
+        kbActive: boolean
+    ): void {
+        const cfg = GameConfig.v3.bosses.sunkenConductor;
+        const phase2 = this.isPhase2();
+        if (phase2 && !this.bossPhase2Triggered) {
+            this.triggerConductorPhase2();
+        }
+
+        if (this.aiState === 'approach' || this.aiState === 'reposition') {
+            this.aiState = 'approach';
+            this.bossApproachTimerMs += ctx.deltaMs;
+
+            let desiredAttack: 'cleave' | 'shockwave' = this.bossAttackCount % 2 === 0 ? 'cleave' : 'shockwave';
+            if (desiredAttack === 'shockwave' && this.bossApproachTimerMs > 2000 && distToPlayer > cfg.shockwaveTriggerRangePx) {
+                desiredAttack = 'cleave';
+            }
+
+            const canSee = hasLineOfSight(ctx.collisionGrid, this.x, this.y, ctx.playerX, ctx.playerY);
+            if (desiredAttack === 'cleave' && distToPlayer <= cfg.cleaveTriggerRangePx && canSee) {
+                this.bossAttackKind = 'cleave';
+                this.aiState = 'windup_telegraph';
+                this.stateTimerMs = 0;
+                this.bossApproachTimerMs = 0;
+                this.lockedDirX = dirToPlayerX;
+                this.lockedDirY = dirToPlayerY;
+                this.attackDelivered = false;
+                this.setVelocity(0, 0);
+                this.setFlipX(this.lockedDirX > 0.05);
+                this.setTint(0xffb74d);
+                this.playConductorAnim('conductor_telegraph');
+                AudioSystem.playFromScene(this.scene, 'sfx_boss_roar', { x: this.x, y: this.y, rate: 1.15 });
+                return;
+            }
+
+            if (desiredAttack === 'shockwave' && distToPlayer <= cfg.shockwaveTriggerRangePx) {
+                this.bossAttackKind = 'shockwave';
+                this.aiState = 'windup_telegraph';
+                this.stateTimerMs = 0;
+                this.bossApproachTimerMs = 0;
+                this.attackDelivered = false;
+                this.setVelocity(0, 0);
+                this.setFlipX(dirToPlayerX > 0.05);
+                this.setTint(0xc084fc);
+                this.anims?.stop();
+                this.currentAnimKey = 'conductor_shockwave_windup';
+                this.setFrame?.(12);
+                AudioSystem.playFromScene(this.scene, 'sfx_draw', { x: this.x, y: this.y, rate: 0.7 });
+                return;
+            }
+
+            if (!kbActive) {
+                const steered = computeSteeredDirection({
+                    selfId: this.enemyId,
+                    x: this.x,
+                    y: this.y,
+                    desiredDirX: dirToPlayerX,
+                    desiredDirY: dirToPlayerY,
+                    grid: ctx.collisionGrid,
+                    neighbors: ctx.neighbors
+                });
+                const spd = cfg.prowlSpeed * (phase2 ? 1.16 : 1.0);
+                this.setVelocity(steered.x * spd, steered.y * spd);
+                this.setFlipX(dirToPlayerX > 0.05);
+                this.playConductorAnim('conductor_idle');
+            }
+            return;
+        }
+
+        if (this.aiState === 'windup_telegraph') {
+            if (!kbActive) this.setVelocity(0, 0);
+
+            if (this.bossAttackKind === 'cleave') {
+                const windupDur = phase2 ? Math.round(cfg.windupMs * 0.86) : cfg.windupMs;
+                const t = Math.min(1, this.stateTimerMs / Math.max(1, windupDur));
+                this.setFlipX(this.lockedDirX > 0.05);
+
+                this.telegraphGraphics.clear();
+                const laneLen = 195;
+                const perpX = -this.lockedDirY * 18;
+                const perpY = this.lockedDirX * 18;
+                const ex = this.x + this.lockedDirX * laneLen;
+                const ey = this.y + this.lockedDirY * laneLen;
+                const color = t > 0.72 ? 0xff5a4a : 0xffb74d;
+                this.telegraphGraphics.fillStyle(color, 0.2 + t * 0.25);
+                this.telegraphGraphics.beginPath();
+                this.telegraphGraphics.moveTo(this.x + perpX, this.y + perpY);
+                this.telegraphGraphics.lineTo(ex + perpX, ey + perpY);
+                this.telegraphGraphics.lineTo(ex - perpX, ey - perpY);
+                this.telegraphGraphics.lineTo(this.x - perpX, this.y - perpY);
+                this.telegraphGraphics.closePath();
+                this.telegraphGraphics.fillPath();
+                this.telegraphGraphics.lineStyle(2, 0xffd166, 0.9);
+                this.telegraphGraphics.lineBetween(this.x, this.y, ex, ey);
+                this.telegraphGraphics.strokeCircle(ex, ey, 6 + t * 8);
+
+                if (this.stateTimerMs >= windupDur) {
+                    this.clearTelegraphVisuals();
+                    this.clearTint();
+                    this.aiState = 'attack_active';
+                    this.stateTimerMs = 0;
+                    this.playConductorAnim('conductor_cleave');
+                    spawnBurstParticles(this.scene, this.x, this.y + 4, 'particle_dust', 8, {
+                        minSpeed: 30,
+                        maxSpeed: 95,
+                        lifespanMs: 260,
+                        tint: 0xffd166,
+                        depth: Math.round(this.y + 2)
+                    });
+                    AudioSystem.playFromScene(this.scene, 'sfx_conductor_cleave', { x: this.x, y: this.y });
+                }
+                return;
+            }
+
+            const shockWindup = phase2 ? Math.round(cfg.shockwaveWindupMs * 0.88) : cfg.shockwaveWindupMs;
+            const t = Math.min(1, this.stateTimerMs / Math.max(1, shockWindup));
+            this.telegraphGraphics.clear();
+            this.telegraphGraphics.lineStyle(2.5, t > 0.7 ? 0x9ef0e6 : 0xc084fc, 0.95);
+            this.telegraphGraphics.strokeCircle(this.x, this.y + 4, cfg.shockwaveRadius);
+            this.telegraphGraphics.fillStyle(0x9d4edd, 0.14 + t * 0.24);
+            this.telegraphGraphics.fillCircle(this.x, this.y + 4, Math.max(12, cfg.shockwaveRadius * t));
+
+            if (this.stateTimerMs >= shockWindup) {
+                this.clearTelegraphVisuals();
+                this.clearTint();
+                this.playConductorAnim('conductor_shockwave');
+                this.setFrame?.(13);
+
+                if (ctx.onConductorShockwave) {
+                    ctx.onConductorShockwave(this, this.x, this.y + 4, cfg.shockwaveRadius, cfg.shockwaveDamage, phase2);
+                } else {
+                    ctx.onBruteSlam(this, this.x, this.y + 4, cfg.shockwaveRadius, cfg.shockwaveDamage);
+                }
+
+                if (phase2) {
+                    const perpX = -dirToPlayerY;
+                    const perpY = dirToPlayerX;
+                    const spreadOffsets = [
+                        { dx: 0, dy: 0 },
+                        { dx: perpX * 68, dy: perpY * 68 },
+                        { dx: -perpX * 68, dy: -perpY * 68 }
+                    ];
+                    for (const off of spreadOffsets) {
+                        const tx = Math.max(96, Math.min(896, ctx.playerX + off.dx));
+                        const ty = Math.max(144, Math.min(608, ctx.playerY + off.dy));
+                        ctx.onLobSporeMortar(this, tx, ty, cfg.mortarDamage);
+                    }
+                }
+
+                this.aiState = 'attack_active';
+                this.stateTimerMs = 0;
+            }
+            return;
+        }
+
+        if (this.aiState === 'attack_active') {
+            if (this.bossAttackKind === 'cleave') {
+                this.setVelocity(this.lockedDirX * cfg.cleaveSpeed, this.lockedDirY * cfg.cleaveSpeed);
+                this.setFlipX(this.lockedDirX > 0.05);
+                if (!this.attackDelivered && distToPlayer <= cfg.cleaveHitRadiusPx) {
+                    this.attackDelivered = true;
+                    ctx.onMeleeHitPlayer(this, cfg.cleaveDamage);
+                }
+                if (this.stateTimerMs >= cfg.cleaveDurationMs) {
+                    this.setVelocity(0, 0);
+                    this.aiState = 'recovery';
+                    this.stateTimerMs = 0;
+                }
+            } else {
+                this.setVelocity(0, 0);
+                if (this.stateTimerMs >= 220) {
+                    this.aiState = 'recovery';
+                    this.stateTimerMs = 0;
+                }
+            }
+            return;
+        }
+
+        if (this.aiState === 'recovery') {
+            if (!kbActive) this.setVelocity(0, 0);
+            this.playConductorAnim('conductor_idle');
+            const recDur = Math.round(cfg.recoveryMs * (phase2 ? cfg.phase2RecoveryMul : 1));
+            if (this.stateTimerMs >= recDur) {
+                this.bossAttackCount++;
+                this.aiState = 'approach';
+                this.stateTimerMs = 0;
+            }
+        }
+    }
+
     private spawnTargetRing(tx: number, ty: number): void {
         this.destroyTargetRing();
         if (!this.scene.textures?.exists?.(V3_ASSET_KEYS.TELEGRAPH_RING)) return;
@@ -804,13 +1133,22 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
         if (this.aiState === 'staggered') {
             this.setTint(0x9ef0e6);
         } else if (this.aiState === 'windup_telegraph') {
-            this.setTint(this.archetype === 'ash_brute' ? 0xff7b54 : 0xffb74d);
+            if (this.archetype === 'sunken_conductor') {
+                this.setTint(this.bossAttackKind === 'shockwave' ? 0xc084fc : 0xffb74d);
+            } else {
+                this.setTint(this.archetype === 'ash_brute' ? 0xff7b54 : 0xffb74d);
+            }
         } else {
             this.clearTint();
         }
     }
 
     private playDirectionAnim(dx: number, dy: number, isSpitting: boolean): void {
+        if (this.archetype === 'sunken_conductor') {
+            this.setFlipX(dx > 0.05);
+            this.playConductorAnim('conductor_idle');
+            return;
+        }
         if (this.archetype === 'spore_lobber') {
             const desired = isSpitting ? 'v3_spore_lobber_spit' : 'v3_spore_lobber_idle';
             if (desired !== this.currentAnimKey && this.scene.anims?.exists?.(desired)) {
@@ -831,6 +1169,7 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
 
     private drawHpBar(): void {
         this.hpBarGraphics.clear();
+        if (this.archetype === 'sunken_conductor') return;
         if (!this.isAlive() || !this.isWounded()) return;
 
         const w = this.archetype === 'ash_brute' ? 38 : 28;
@@ -855,6 +1194,15 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
     }
 
     private updateCombatSpriteVisuals(dirToPlayerX: number, distToPlayer: number): void {
+        if (this.archetype === 'sunken_conductor') {
+            if (this.aiState === 'attack_active' || (this.aiState === 'windup_telegraph' && this.bossAttackKind === 'cleave')) {
+                this.setFlipX(this.lockedDirX > 0.05);
+            } else if (Math.abs(dirToPlayerX) > 0.05) {
+                this.setFlipX(dirToPlayerX > 0.05);
+            }
+            return;
+        }
+
         const sheetKey = this.archetype === 'soot_lunger'
             ? V3_ASSET_KEYS.SOOT_LUNGER_COMBAT
             : this.archetype === 'ash_brute'
@@ -928,7 +1276,7 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
     private drawStatusRings(): void {
         this.statusGraphics.clear();
         if (!this.isAlive()) return;
-        const r = this.archetype === 'ash_brute' ? 20 : 14;
+        const r = this.archetype === 'sunken_conductor' ? 24 : this.archetype === 'ash_brute' ? 20 : 14;
 
         if (this.rootedRemainingMs > 0) {
             this.statusGraphics.lineStyle(2.2, 0x5fe39b, 0.95);
@@ -943,7 +1291,8 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
 
     private syncAuxPositions(): void {
         this.shadow.setPosition(this.x, this.y + 6);
-        this.alertText.setPosition(this.x, this.y - (this.archetype === 'ash_brute' ? 54 : 46));
+        const alertOffset = this.archetype === 'sunken_conductor' ? 62 : this.archetype === 'ash_brute' ? 54 : 46;
+        this.alertText.setPosition(this.x, this.y - alertOffset);
         this.drawStatusRings();
         this.drawHpBar();
         this.syncDepth();
@@ -954,24 +1303,28 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
     }
 
     private getMoveSpeed(): number {
+        if (this.archetype === 'sunken_conductor') return GameConfig.v3.bosses.sunkenConductor.prowlSpeed;
         if (this.archetype === 'spore_lobber') return GameConfig.v3.enemies.sporeLobber.moveSpeed;
         if (this.archetype === 'ash_brute') return GameConfig.v3.enemies.ashBrute.moveSpeed;
         return GameConfig.v3.enemies.sootLunger.moveSpeed;
     }
 
     private getAggroRange(): number {
+        if (this.archetype === 'sunken_conductor') return GameConfig.v3.bosses.sunkenConductor.aggroRangePx;
         if (this.archetype === 'spore_lobber') return GameConfig.v3.enemies.sporeLobber.aggroRangePx;
         if (this.archetype === 'ash_brute') return GameConfig.v3.enemies.ashBrute.aggroRangePx;
         return GameConfig.v3.enemies.sootLunger.aggroRangePx;
     }
 
     private getLeashRange(): number {
+        if (this.archetype === 'sunken_conductor') return GameConfig.v3.bosses.sunkenConductor.leashRangePx;
         if (this.archetype === 'spore_lobber') return GameConfig.v3.enemies.sporeLobber.leashRangePx;
         if (this.archetype === 'ash_brute') return GameConfig.v3.enemies.ashBrute.leashRangePx;
         return GameConfig.v3.enemies.sootLunger.leashRangePx;
     }
 
     private getAlertDuration(): number {
+        if (this.archetype === 'sunken_conductor') return GameConfig.v3.bosses.sunkenConductor.alertDurationMs;
         if (this.archetype === 'spore_lobber') return GameConfig.v3.enemies.sporeLobber.alertDurationMs;
         if (this.archetype === 'ash_brute') return GameConfig.v3.enemies.ashBrute.alertDurationMs;
         return GameConfig.v3.enemies.sootLunger.alertDurationMs;

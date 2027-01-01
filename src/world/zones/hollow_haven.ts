@@ -32,9 +32,10 @@ function setTile(grid: number[][], c: number, r: number, val: number): void {
  * - North Sanctuary Gate Portal (15, 4) -> Hollow Courtyard (unlocked after attuning Heart-Stone!)
  * - South Return Portal (15, 18) -> Awakening Approach
  */
-export function buildHollowHavenZone(): ZoneDefinition {
+export function buildHollowHavenZone(flags?: Readonly<Record<string, boolean>>): ZoneDefinition {
     const WIDTH = 30;
     const HEIGHT = 22;
+    const arterySevered = Boolean(flags?.artery_1_severed);
 
     const ground = makeGrid(WIDTH, HEIGHT, V3_TILE.MOSS_GRASS);
     const decals = makeGrid(WIDTH, HEIGHT, V3_TILE.EMPTY);
@@ -42,8 +43,21 @@ export function buildHollowHavenZone(): ZoneDefinition {
     const details = makeGrid(WIDTH, HEIGHT, V3_TILE.EMPTY);
 
     // ─── 1. Cozy Sheltered Sanctuary Ground ────────────────────────────────
-    fillRect(ground, 4, 4, 25, 18, V3_TILE.COBBLE_MOSS);
-    fillRect(ground, 7, 7, 22, 16, V3_TILE.COBBLE_CLEAN);
+    fillRect(ground, 4, 4, 25, 18, arterySevered ? V3_TILE.MOSS_GRASS : V3_TILE.COBBLE_MOSS);
+    if (arterySevered) {
+        fillRect(ground, 6, 6, 23, 16, V3_TILE.COBBLE_MOSS);
+        fillRect(ground, 8, 8, 21, 15, V3_TILE.COBBLE_CLEAN);
+        // Vibrant White-Root grass tongues reclaiming the outer sanctuary ring
+        for (const [c, r] of [
+            [7, 6], [8, 6], [21, 6], [22, 6],
+            [6, 9], [6, 13], [23, 9], [23, 13],
+            [7, 16], [8, 16], [21, 16], [22, 16]
+        ] as const) {
+            setTile(ground, c, r, V3_TILE.MOSS_GRASS);
+        }
+    } else {
+        fillRect(ground, 7, 7, 22, 16, V3_TILE.COBBLE_CLEAN);
+    }
     // North & South ceremonial walkways
     fillRect(ground, 13, 3, 17, 19, V3_TILE.COBBLE_CLEAN);
     // NE Relic Alcove stone floor
@@ -60,6 +74,17 @@ export function buildHollowHavenZone(): ZoneDefinition {
     setTile(decals, 23, 6, V3_TILE.WHITE_ROOT_BLOOM);
     setTile(decals, 7, 8, V3_TILE.DECAL_CRACKS);
     setTile(decals, 22, 16, V3_TILE.DECAL_LEAVES);
+
+    if (arterySevered) {
+        // Expanded Blooming White-Root floral clusters across the healing sanctuary
+        for (const [c, r] of [
+            [12, 8], [18, 8], [12, 14], [18, 14],
+            [8, 9], [8, 13], [22, 9], [22, 13],
+            [5, 7], [5, 17], [24, 17], [14, 7], [16, 7], [14, 15], [16, 15]
+        ] as const) {
+            setTile(decals, c, r, V3_TILE.WHITE_ROOT_BLOOM);
+        }
+    }
 
     // Stone steps framing north & south gates
     setTile(details, 14, 6, V3_TILE.STAIRS_STONE);
@@ -118,10 +143,64 @@ export function buildHollowHavenZone(): ZoneDefinition {
         }
     }
 
+    const baseProps = [
+        // Warm Sanctuary Streetlamps
+        { id: 'haven_lamp_nw', frame: V3_PROP_FRAME.LAMP_POST_LIT, col: 12, row: 5, solid: true, glowColor: 0xffd27d, glowRadius: arterySevered ? 86 : 74 },
+        { id: 'haven_lamp_ne', frame: V3_PROP_FRAME.LAMP_POST_LIT, col: 18, row: 5, solid: true, glowColor: 0xffd27d, glowRadius: arterySevered ? 86 : 74 },
+        { id: 'haven_lamp_w', frame: V3_PROP_FRAME.LAMP_POST_LIT, col: 7, row: 11, solid: true, glowColor: 0xffd27d, glowRadius: arterySevered ? 80 : 68 },
+        { id: 'haven_lamp_e', frame: V3_PROP_FRAME.LAMP_POST_LIT, col: 23, row: 11, solid: true, glowColor: 0xffd27d, glowRadius: arterySevered ? 80 : 68 },
+        // White-Root Saplings & Ruined Benches
+        { id: 'haven_sapling_nw', frame: V3_PROP_FRAME.SAPLING_GLOW, col: 6, row: 6, solid: false, glowColor: 0x9ef0e6, glowRadius: arterySevered ? 52 : 38 },
+        { id: 'haven_sapling_sw', frame: V3_PROP_FRAME.SAPLING_GLOW, col: 6, row: 16, solid: false, glowColor: 0x9ef0e6, glowRadius: arterySevered ? 52 : 38 },
+        { id: 'haven_sapling_se', frame: V3_PROP_FRAME.SAPLING_GLOW, col: 24, row: 16, solid: false, glowColor: 0x9ef0e6, glowRadius: arterySevered ? 52 : 38 },
+        { id: 'haven_bench_w', frame: V3_PROP_FRAME.BENCH_RUIN, col: 8, row: 14, solid: true },
+        { id: 'haven_bench_e', frame: V3_PROP_FRAME.BENCH_RUIN, col: 22, row: 14, solid: true },
+        { id: 'haven_planter_1', frame: V3_PROP_FRAME.PLANTER_MOSS, col: 12, row: 18, solid: true },
+        { id: 'haven_planter_2', frame: V3_PROP_FRAME.PLANTER_MOSS, col: 18, row: 18, solid: true },
+        // Reactive Swaying Grass Tufts
+        { id: 'haven_grass_1', frame: V3_PROP_FRAME.GRASS_TUFT_1, col: 5, row: 8 },
+        { id: 'haven_grass_2', frame: V3_PROP_FRAME.GRASS_TUFT_2, col: 5, row: 13 },
+        { id: 'haven_grass_3', frame: V3_PROP_FRAME.GRASS_TUFT_1, col: 25, row: 9 },
+        { id: 'haven_grass_4', frame: V3_PROP_FRAME.GRASS_TUFT_2, col: 25, row: 14 },
+        { id: 'haven_grass_5', frame: V3_PROP_FRAME.GRASS_TUFT_1, col: 9, row: 6 },
+        { id: 'haven_grass_6', frame: V3_PROP_FRAME.GRASS_TUFT_2, col: 21, row: 17 }
+    ];
+
+    const bloomProps = arterySevered
+        ? [
+            { id: 'haven_bloom_sapling_n1', frame: V3_PROP_FRAME.SAPLING_GLOW, col: 10, row: 5, solid: false, glowColor: 0x9ef0e6, glowRadius: 50 },
+            { id: 'haven_bloom_sapling_n2', frame: V3_PROP_FRAME.SAPLING_GLOW, col: 20, row: 5, solid: false, glowColor: 0x9ef0e6, glowRadius: 50 },
+            { id: 'haven_bloom_sapling_s1', frame: V3_PROP_FRAME.SAPLING_GLOW, col: 10, row: 17, solid: false, glowColor: 0xffd27d, glowRadius: 48 },
+            { id: 'haven_bloom_sapling_s2', frame: V3_PROP_FRAME.SAPLING_GLOW, col: 20, row: 17, solid: false, glowColor: 0xffd27d, glowRadius: 48 },
+            { id: 'haven_bloom_sapling_c1', frame: V3_PROP_FRAME.SAPLING_GLOW, col: 13, row: 8, solid: false, glowColor: 0x9ef0e6, glowRadius: 44 },
+            { id: 'haven_bloom_sapling_c2', frame: V3_PROP_FRAME.SAPLING_GLOW, col: 17, row: 8, solid: false, glowColor: 0x9ef0e6, glowRadius: 44 }
+        ]
+        : [];
+
+    const archivistDialogue = arterySevered
+        ? [
+            'Artery #1 is severed, Weaver Child. With The Sunken Conductor silenced beneath Platform Zero, the Echo-Mind\'s grip on this sector has slackened — look how the White-Root blooms across the stones.',
+            'I have archived The Sunken Conductor in your Bestiary and recorded the Artery Severed entry in the Codex. Ahead lies the northern Sunken Rail Yard viaduct — gather your strength whenever you return here.'
+        ]
+        : [
+            'Resonance confirmed, Weaver Child. The Unravelling fractured the city into drifting ash, yet Hollow Haven endures wherever the Heart-Stone beats.',
+            'I catalog every Soot-Walker and Old Engineer record you uncover beyond the North Gate. Study their telegraph timings in my Bestiary & Codex whenever you return.'
+        ];
+
+    const loomKeeperDialogue = arterySevered
+        ? [
+            'Warmth returns to Hollow Haven! Severing Artery #1 let the Heart-Stone\'s White-Root saplings blossom through the sanctuary cobbles once more.',
+            'Bind your Conductor\'s Brass Resonator at the Loom-Altar beside me and fortify your bow at the Workbench — the northern Sunken Rail Yard viaduct waits beyond the fallen conductor\'s wake.'
+        ]
+        : [
+            'Welcome home, Weaver. Attune the Heart-Stone at the center of this courtyard to steady the Sanctuary ward and unseal the North Gate toward Hollow Courtyard.',
+            'Bring salvaged Threads to the Workbench on the west terrace to strengthen your White-Root Bow, Mending Spools, and Crimson Cloak — and bind Relics at the Loom-Altar beside me.'
+        ];
+
     return {
         id: 'hollow_haven',
         name: 'HOLLOW HAVEN',
-        subtitle: 'Sanctuary of the Heart-Stone',
+        subtitle: arterySevered ? 'Blooming Sanctuary of the Heart-Stone' : 'Sanctuary of the Heart-Stone',
         widthTiles: WIDTH,
         heightTiles: HEIGHT,
         tileSize: GameConfig.v3.tileSize,
@@ -134,28 +213,7 @@ export function buildHollowHavenZone(): ZoneDefinition {
         details,
         gates: [],
         cars: [],
-        props: [
-            // Warm Sanctuary Streetlamps
-            { id: 'haven_lamp_nw', frame: V3_PROP_FRAME.LAMP_POST_LIT, col: 12, row: 5, solid: true, glowColor: 0xffd27d, glowRadius: 74 },
-            { id: 'haven_lamp_ne', frame: V3_PROP_FRAME.LAMP_POST_LIT, col: 18, row: 5, solid: true, glowColor: 0xffd27d, glowRadius: 74 },
-            { id: 'haven_lamp_w', frame: V3_PROP_FRAME.LAMP_POST_LIT, col: 7, row: 11, solid: true, glowColor: 0xffd27d, glowRadius: 68 },
-            { id: 'haven_lamp_e', frame: V3_PROP_FRAME.LAMP_POST_LIT, col: 23, row: 11, solid: true, glowColor: 0xffd27d, glowRadius: 68 },
-            // White-Root Saplings & Ruined Benches
-            { id: 'haven_sapling_nw', frame: V3_PROP_FRAME.SAPLING_GLOW, col: 6, row: 6, solid: false, glowColor: 0x9ef0e6, glowRadius: 38 },
-            { id: 'haven_sapling_sw', frame: V3_PROP_FRAME.SAPLING_GLOW, col: 6, row: 16, solid: false, glowColor: 0x9ef0e6, glowRadius: 38 },
-            { id: 'haven_sapling_se', frame: V3_PROP_FRAME.SAPLING_GLOW, col: 24, row: 16, solid: false, glowColor: 0x9ef0e6, glowRadius: 38 },
-            { id: 'haven_bench_w', frame: V3_PROP_FRAME.BENCH_RUIN, col: 8, row: 14, solid: true },
-            { id: 'haven_bench_e', frame: V3_PROP_FRAME.BENCH_RUIN, col: 22, row: 14, solid: true },
-            { id: 'haven_planter_1', frame: V3_PROP_FRAME.PLANTER_MOSS, col: 12, row: 18, solid: true },
-            { id: 'haven_planter_2', frame: V3_PROP_FRAME.PLANTER_MOSS, col: 18, row: 18, solid: true },
-            // Reactive Swaying Grass Tufts
-            { id: 'haven_grass_1', frame: V3_PROP_FRAME.GRASS_TUFT_1, col: 5, row: 8 },
-            { id: 'haven_grass_2', frame: V3_PROP_FRAME.GRASS_TUFT_2, col: 5, row: 13 },
-            { id: 'haven_grass_3', frame: V3_PROP_FRAME.GRASS_TUFT_1, col: 25, row: 9 },
-            { id: 'haven_grass_4', frame: V3_PROP_FRAME.GRASS_TUFT_2, col: 25, row: 14 },
-            { id: 'haven_grass_5', frame: V3_PROP_FRAME.GRASS_TUFT_1, col: 9, row: 6 },
-            { id: 'haven_grass_6', frame: V3_PROP_FRAME.GRASS_TUFT_2, col: 21, row: 17 }
-        ],
+        props: [...baseProps, ...bloomProps],
         destructibles: [
             // Salvage crates in SW corner so players can grab bonus Threads for their first Workbench craft!
             {
@@ -207,10 +265,7 @@ export function buildHollowHavenZone(): ZoneDefinition {
                 promptLabel: 'Speak with Archivist-Unit 04',
                 portraitFrame: V3_PORTRAIT_FRAME.ARCHIVIST,
                 dialogueSpeaker: 'ARCHIVIST-UNIT 04',
-                dialoguePages: [
-                    'Resonance confirmed, Weaver Child. The Unravelling fractured the city into drifting ash, yet Hollow Haven endures wherever the Heart-Stone beats.',
-                    'I catalog every Soot-Walker and Old Engineer record you uncover beyond the North Gate. Study their telegraph timings in my Bestiary & Codex whenever you return.'
-                ]
+                dialoguePages: archivistDialogue
             },
             {
                 id: 'haven_loom_keeper_npc',
@@ -220,10 +275,7 @@ export function buildHollowHavenZone(): ZoneDefinition {
                 promptLabel: 'Speak with Loom-Keeper',
                 portraitFrame: V3_PORTRAIT_FRAME.LOOM_KEEPER,
                 dialogueSpeaker: 'LOOM-KEEPER AUTOMATON',
-                dialoguePages: [
-                    'Welcome home, Weaver. Attune the Heart-Stone at the center of this courtyard to steady the Sanctuary ward and unseal the North Gate toward Hollow Courtyard.',
-                    'Bring salvaged Threads to the Workbench on the west terrace to strengthen your White-Root Bow, Mending Spools, and Crimson Cloak — and bind Relics at the Loom-Altar beside me.'
-                ]
+                dialoguePages: loomKeeperDialogue
             },
             {
                 id: 'haven_static_dash_chest',

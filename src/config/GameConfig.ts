@@ -460,7 +460,13 @@ export const GameConfig = Object.freeze({
             sparkyOverclockRadiusBonusPx: 30,
             arcCoilBonusTargets: 1,
             arcCoilBonusChainDamage: 16,
-            arcCoilRadiusMul: 1.18
+            arcCoilRadiusMul: 1.18,
+            conductorResonatorBonusHp: 10,
+            conductorResonatorPostureMul: 1.22,
+            conductorResonatorWardMs: 900,
+            conductorResonatorWardRadiusPx: 76,
+            conductorResonatorWardPostureDmg: 24,
+            conductorResonatorWardStunMs: 650
         }),
         healSpool: Object.freeze({
             maxCharges: 3,
@@ -560,6 +566,33 @@ export const GameConfig = Object.freeze({
                 staggerMs: 900,
                 damage: 24,
                 threadsDrop: 35
+            })
+        }),
+        bosses: Object.freeze({
+            sunkenConductor: Object.freeze({
+                maxHp: 340,
+                maxPosture: 120,
+                staggerDurationMs: 2800,
+                threadsDrop: 120,
+                phase2HpRatio: 0.55,
+                aggroRangePx: 420,
+                leashRangePx: 920,
+                alertDurationMs: 400,
+                prowlSpeed: 68,
+                cleaveSpeed: 295,
+                cleaveDurationMs: 360,
+                cleaveTriggerRangePx: 240,
+                cleaveHitRadiusPx: 36,
+                windupMs: 680,
+                shockwaveWindupMs: 760,
+                shockwaveRadius: 118,
+                shockwaveTriggerRangePx: 150,
+                cleaveDamage: 24,
+                shockwaveDamage: 20,
+                mortarDamage: 16,
+                recoveryMs: 620,
+                phase2RecoveryMul: 0.78,
+                staggerDmgMultiplier: 1.5
             })
         }),
         pickups: Object.freeze({

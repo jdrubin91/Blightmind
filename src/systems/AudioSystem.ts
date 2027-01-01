@@ -102,7 +102,12 @@ const FALLBACK_DSP_TONES: Record<string, { freq: number; endFreq: number; dur: n
     sfx_forge: { freq: 523.25, endFreq: 783.99, dur: 0.24, type: 'triangle', lpf: 2400 },
     sfx_relic: { freq: 440, endFreq: 659.25, dur: 0.42, type: 'sine', lpf: 2600 },
     sfx_quest_complete: { freq: 493.88, endFreq: 739.99, dur: 0.34, type: 'sine', lpf: 2800 },
-    sfx_barricade_break: { freq: 155, endFreq: 46, dur: 0.28, type: 'triangle', lpf: 780 }
+    sfx_barricade_break: { freq: 155, endFreq: 46, dur: 0.28, type: 'triangle', lpf: 780 },
+    // V3-M3.3 Boss #1 (The Sunken Conductor) Synthesized DSP Cues
+    sfx_conductor_cleave: { freq: 260, endFreq: 85, dur: 0.24, type: 'triangle', lpf: 1200 },
+    sfx_conductor_shockwave: { freq: 135, endFreq: 38, dur: 0.42, type: 'sawtooth', lpf: 640 },
+    sfx_conductor_stagger: { freq: 580, endFreq: 210, dur: 0.36, type: 'sine', lpf: 1900 },
+    sfx_artery_severed: { freq: 220, endFreq: 659.25, dur: 0.62, type: 'sine', lpf: 2600 }
 };
 
 function clamp01(val: number): number {
