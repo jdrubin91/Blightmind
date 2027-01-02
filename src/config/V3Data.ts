@@ -7,7 +7,9 @@ export type V3RelicId =
     | 'split_shaft'
     | 'sparky_overclock'
     | 'conduit_arc_coil'
-    | 'conductor_resonator';
+    | 'conductor_resonator'
+    | 'stitch_stride'
+    | 'signal_breaker';
 export type V3UpgradeTrack = 'bowLevel' | 'spoolLevel' | 'cloakLevel';
 export type V3StationMode = 'workbench' | 'altar' | 'journal' | 'bestiary';
 
@@ -69,12 +71,19 @@ export interface V3DerivedPlayerStats {
     shockBoltChainTargets: number;
     shockBoltChainDamage: number;
     shockBoltChainRadiusPx: number;
+    rollMoveSpeedMul: number;
+    rollMoveSpeedDurationMs: number;
+    perfectRollBonusEnergy: number;
+    elitePostureDamageMul: number;
+    vineRootDurationMul: number;
     hasStaticDash: boolean;
     hasThreadSiphon: boolean;
     hasSplitShaft: boolean;
     hasSparkyOverclock: boolean;
     hasArcCoil: boolean;
     hasConductorResonator: boolean;
+    hasStitchStride: boolean;
+    hasSignalBreaker: boolean;
 }
 
 export const V3_RELICS: readonly V3RelicDefinition[] = Object.freeze([
@@ -125,6 +134,22 @@ export const V3_RELICS: readonly V3RelicDefinition[] = Object.freeze([
         description: 'Grants +10 Max HP Vitality, full-draw arrows deal +22% Posture damage, and Mending Spool grants brief Ward & Stagger pulse.',
         hint: 'Claimed by defeating The Sunken Conductor in Platform Zero Vault.',
         accentHex: '#ff9f43'
+    },
+    {
+        id: 'stitch_stride',
+        name: 'Stitch-Stalker Spur',
+        shortTag: 'STITCH SPUR',
+        description: '+15% move speed for 1.8s after rolling and +10 extra Thread Energy on Perfect Roll.',
+        hint: 'Sealed inside the North Freight Alcove chest of the Sunken Rail Yard.',
+        accentHex: '#7ef9ff'
+    },
+    {
+        id: 'signal_breaker',
+        name: 'Signal-Breaker Capacitor',
+        shortTag: 'SIG-BREAKER',
+        description: '+25% Posture damage vs Elites/Bosses and +40% Vine-Barb root duration.',
+        hint: 'Sealed inside the South Freight Alcove chest of the Sunken Rail Yard.',
+        accentHex: '#c084fc'
     }
 ]);
 
@@ -188,6 +213,20 @@ export const V3_BESTIARY_ENTRIES: readonly V3BestiaryEntry[] = Object.freeze([
         classification: 'Artery #1 Strain Heart',
         lore: 'An overgrown Old Engineer transit sentinel assimilated into Blight Artery #1. Its brass rail-cleaver and violet core regulate the Echo-Mind beneath Overgrown Avenue.',
         tactics: 'Roll sideways through its Rail-Cleave lane and out of the Conduit Shockwave ring. Break its 120 Posture with full-draw shots for a 1.5× Core Exposed window.'
+    },
+    {
+        id: 'stitch_stalker',
+        name: 'Stitch-Stalker',
+        classification: 'Echo-Mind Prowler',
+        lore: 'Six-limbed Blight scavengers that prowl flooded freight tracks, weaving laterally before snapping forward with razor forelimbs.',
+        tactics: 'Wait out its brisk 380ms crouch telegraph and roll perpendicular to its dash lane, or pin it in place with a Vine-Barb arrow.'
+    },
+    {
+        id: 'signal_alpha',
+        name: 'Signal-Alpha',
+        classification: 'Echo-Mind Commander',
+        lore: 'Horned relay-wardens of the Echo-Mind. Their violet resonance aura accelerates nearby Soot-Walkers while their staves project dual Echo-Orbs.',
+        tactics: 'Break its 90 Posture with full-draw or Shock-Bolt hits to silence its 210px Rally Aura, and roll clear of its Signal Pulse Slam.'
     }
 ]);
 
@@ -227,6 +266,12 @@ export const V3_CODEX_ENTRIES: readonly V3CodexEntry[] = Object.freeze([
         title: 'Artery #1 Severed',
         source: 'Hollow Haven Heart-Stone',
         body: 'With The Sunken Conductor silenced in Platform Zero Vault, White-Root blossoms reclaim Hollow Haven. Beyond lies the northern Sunken Rail Yard viaduct.'
+    },
+    {
+        id: 'sunken_railyard',
+        title: 'Zone 2: The Sunken Rail Yard',
+        source: 'Old Engineer Relay #12',
+        body: 'North of Overgrown Avenue, flooded freight viaducts and rusted boxcars shelter Blight Artery #2. Crossing Signal switches bridge drowned tracks toward The Loom-Widow.'
     }
 ]);
 
@@ -271,6 +316,8 @@ export function computeDerivedPlayerStats(
     const hasSparkyOverclock = eq.has('sparky_overclock');
     const hasArcCoil = eq.has('conduit_arc_coil');
     const hasConductorResonator = eq.has('conductor_resonator');
+    const hasStitchStride = eq.has('stitch_stride');
+    const hasSignalBreaker = eq.has('signal_breaker');
     const bonusMaxHp = hasConductorResonator ? GameConfig.v3.relics.conductorResonatorBonusHp : 0;
     const postureDamageMul = hasConductorResonator ? GameConfig.v3.relics.conductorResonatorPostureMul : 1;
     const baseSparkyRadius =
@@ -300,12 +347,19 @@ export function computeDerivedPlayerStats(
             GameConfig.v3.bow.shockBolt.chainRadiusPx *
                 (hasArcCoil ? GameConfig.v3.relics.arcCoilRadiusMul : 1)
         ),
+        rollMoveSpeedMul: hasStitchStride ? GameConfig.v3.relics.stitchStrideSpeedMul : 1,
+        rollMoveSpeedDurationMs: hasStitchStride ? GameConfig.v3.relics.stitchStrideDurationMs : 0,
+        perfectRollBonusEnergy: hasStitchStride ? GameConfig.v3.relics.stitchStridePerfectRollBonusEnergy : 0,
+        elitePostureDamageMul: hasSignalBreaker ? GameConfig.v3.relics.signalBreakerElitePostureMul : 1,
+        vineRootDurationMul: hasSignalBreaker ? GameConfig.v3.relics.signalBreakerVineRootMul : 1,
         hasStaticDash: eq.has('static_dash'),
         hasThreadSiphon: eq.has('thread_siphon'),
         hasSplitShaft: eq.has('split_shaft'),
         hasSparkyOverclock,
         hasArcCoil,
-        hasConductorResonator
+        hasConductorResonator,
+        hasStitchStride,
+        hasSignalBreaker
     };
 }
 
@@ -340,6 +394,12 @@ export function evaluateQuestChapters(
         { label: 'Defeat Boss #1 (The Sunken Conductor) in Platform Zero Vault', done: Boolean(flags.boss_sunken_conductor_defeated || flags.artery_1_severed) },
         { label: 'Return to Blooming Hollow Haven Sanctuary', done: Boolean(flags.returned_blooming_haven) }
     ];
+    const c6Steps = [
+        { label: 'Cross the North Viaduct Archway into Sunken Rail Yard', done: Boolean(flags.entered_sunken_railyard || flags.railyard_bridge_active || flags.railyard_beacon_lit) },
+        { label: 'Energize Crossing Signal A to extend the Rail Bridge', done: Boolean(flags.railyard_bridge_active) },
+        { label: 'Ignite Rail Yard Heart-Beacon & pull Return Shortcut', done: Boolean(flags.railyard_beacon_lit && flags.railyard_shortcut_open) },
+        { label: 'Unseal Freight Concourse Barrier & claim Rail Yard Relics', done: Boolean(flags.railyard_vault_barrier_open && (relics.includes('stitch_stride') || relics.includes('signal_breaker'))) }
+    ];
 
     return [
         {
@@ -371,6 +431,12 @@ export function evaluateQuestChapters(
             title: 'V. Blight Artery #1 — The Subway Sump',
             completed: c5Steps.every((s) => s.done),
             steps: c5Steps
+        },
+        {
+            id: 'ch6_railyard',
+            title: 'VI. Zone 2 — The Sunken Rail Yard',
+            completed: c6Steps.every((s) => s.done),
+            steps: c6Steps
         }
     ];
 }
@@ -414,7 +480,9 @@ export function computeActiveObjective(
 
     if (zoneId === 'overgrown_avenue') {
         if (flags.artery_1_severed) {
-            return 'Artery #1 Severed — Return to Blooming Hollow Haven';
+            return flags.entered_sunken_railyard
+                ? 'North Viaduct Open → Advance into Sunken Rail Yard'
+                : 'Artery #1 Severed — Cross North Viaduct → Sunken Rail Yard';
         }
         if (!flags.avenue_beacon_lit) {
             return 'Cross the Highway → Ignite the Boulevard Heart-Beacon';
@@ -429,6 +497,25 @@ export function computeActiveObjective(
             return 'Descend the Metro Stairs → Explore the Subway Sump';
         }
         return 'Subway Sump Attuned — Breach Platform Zero Bulkhead Below';
+    }
+
+    if (zoneId === 'sunken_railyard') {
+        if (!flags.railyard_bridge_active) {
+            return 'NW Switch Tower → Energize Crossing Signal A to Extend Rail Bridge';
+        }
+        if (!flags.railyard_beacon_lit) {
+            return 'Cross Rail Bridge → Ignite the Rail Yard Heart-Beacon';
+        }
+        if (!flags.railyard_shortcut_open) {
+            return 'Beacon Lit → Pull the Viaduct Return Lever (SE Corridor)';
+        }
+        if (!flags.railyard_vault_barrier_open) {
+            return 'NE Marshalling Yard → Energize Crossing Signal B for Freight Alcoves';
+        }
+        if (!relics.includes('stitch_stride') || !relics.includes('signal_breaker')) {
+            return 'Freight Barrier Raised → Claim Relics & Inspect Concourse Bulkhead';
+        }
+        return 'Freight Concourse Threshold Secured — Await Artery #2 Breach';
     }
 
     if (zoneId === 'subway_sump') {

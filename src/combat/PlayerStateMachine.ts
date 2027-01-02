@@ -177,6 +177,10 @@ export class PlayerStateMachine {
     public bowDamageMultiplier = 1;
     public postureDamageMultiplier = 1;
     public hasConductorResonator = false;
+    public rollSpeedMul = 1;
+    public rollSpeedBuffDurationMs = 0;
+    private rollSpeedBuffRemainingMs = 0;
+    public perfectRollBonusEnergy = 0;
     public sparkyCooldownMs: number = GameConfig.v3.sparky.arcPulseCooldownMs;
 
     private readonly buffer = new InputBuffer<BufferedAction>(GameConfig.v3.player.inputBufferMs);
@@ -188,6 +192,9 @@ export class PlayerStateMachine {
         bowDamageMultiplier: number;
         postureDamageMul?: number;
         hasConductorResonator?: boolean;
+        rollMoveSpeedMul?: number;
+        rollMoveSpeedDurationMs?: number;
+        perfectRollBonusEnergy?: number;
         sparkyCooldownMs: number;
     }): void {
         const hpGain = Math.max(0, stats.maxHp - this.maxHp);
@@ -203,8 +210,22 @@ export class PlayerStateMachine {
         this.bowDamageMultiplier = stats.bowDamageMultiplier;
         this.postureDamageMultiplier = stats.postureDamageMul ?? 1;
         this.hasConductorResonator = Boolean(stats.hasConductorResonator);
+        this.rollSpeedMul = stats.rollMoveSpeedMul ?? 1;
+        this.rollSpeedBuffDurationMs = stats.rollMoveSpeedDurationMs ?? 0;
+        this.perfectRollBonusEnergy = stats.perfectRollBonusEnergy ?? 0;
+        if (this.rollSpeedBuffDurationMs <= 0) {
+            this.rollSpeedBuffRemainingMs = 0;
+        }
         this.sparkyCooldownMs = stats.sparkyCooldownMs;
         this.sparkyCooldownRemainingMs = Math.min(this.sparkyCooldownRemainingMs, this.sparkyCooldownMs);
+    }
+
+    public getEffectiveMoveSpeed(): number {
+        return GameConfig.v3.player.moveSpeed * (this.rollSpeedBuffRemainingMs > 0 ? this.rollSpeedMul : 1);
+    }
+
+    public getRollSpeedBuffRemainingMs(): number {
+        return Math.max(0, this.rollSpeedBuffRemainingMs);
     }
 
     public getSparkyCooldownRemainingMs(): number {
@@ -256,6 +277,7 @@ export class PlayerStateMachine {
         this.dashRechargeTimerMs = 0;
         this.threadEnergy = Math.max(this.threadEnergy, Math.floor(this.maxThreadEnergy * 0.5));
         this.sparkyCooldownRemainingMs = 0;
+        this.rollSpeedBuffRemainingMs = 0;
         this.velX = 0;
         this.velY = 0;
         if (this.state === 'dead' || this.state === 'hurt') {
@@ -272,6 +294,7 @@ export class PlayerStateMachine {
         this.dashRechargeTimerMs = 0;
         this.threadEnergy = Math.max(40, this.threadEnergy);
         this.sparkyCooldownRemainingMs = 0;
+        this.rollSpeedBuffRemainingMs = 0;
         this.state = 'idle';
         this.stateElapsedMs = 0;
         this.bowChargeMs = 0;
@@ -308,7 +331,7 @@ export class PlayerStateMachine {
             let perfectDash = false;
             if (this.isInDashIframes(nowMs) && !this.perfectDashAwardedForCurrentDash) {
                 this.perfectDashAwardedForCurrentDash = true;
-                this.gainThreadEnergy(GameConfig.v3.player.perfectDashEnergyBonus);
+                this.gainThreadEnergy(GameConfig.v3.player.perfectDashEnergyBonus + this.perfectRollBonusEnergy);
                 perfectDash = true;
             }
             return { applied: false, died: false, damage: 0, perfectDash, autoMended: false };
@@ -511,6 +534,9 @@ export class PlayerStateMachine {
         if (this.sparkyCooldownRemainingMs > 0) {
             this.sparkyCooldownRemainingMs = Math.max(0, this.sparkyCooldownRemainingMs - deltaMs);
         }
+        if (this.state !== 'dash' && this.rollSpeedBuffRemainingMs > 0) {
+            this.rollSpeedBuffRemainingMs = Math.max(0, this.rollSpeedBuffRemainingMs - deltaMs);
+        }
 
         if (this.state === 'dead') {
             this.velX = 0;
@@ -570,16 +596,18 @@ export class PlayerStateMachine {
         if (this.state === 'dash') {
             const dur = GameConfig.v3.player.dashDurationMs;
             if (this.stateElapsedMs >= dur) {
+                this.rollSpeedBuffRemainingMs = this.rollSpeedBuffDurationMs;
+                const postRollSpeed = this.getEffectiveMoveSpeed();
                 // Liquid transition directly into current WASD/stick vector (no stop hitch!)
                 if (moveLen > 0.05) {
                     this.facingX = normMoveX;
                     this.facingY = normMoveY;
-                    this.velX = normMoveX * GameConfig.v3.player.moveSpeed;
-                    this.velY = normMoveY * GameConfig.v3.player.moveSpeed;
+                    this.velX = normMoveX * postRollSpeed;
+                    this.velY = normMoveY * postRollSpeed;
                     this.state = 'move';
                 } else {
-                    this.velX = this.actionDirX * GameConfig.v3.player.moveSpeed * 0.35;
-                    this.velY = this.actionDirY * GameConfig.v3.player.moveSpeed * 0.35;
+                    this.velX = this.actionDirX * postRollSpeed * 0.35;
+                    this.velY = this.actionDirY * postRollSpeed * 0.35;
                     this.state = 'idle';
                 }
                 this.stateElapsedMs = 0;
@@ -593,8 +621,9 @@ export class PlayerStateMachine {
                 const exitStart = 5 / 6;
                 if (progress >= exitStart && moveLen > 0.05) {
                     const exitT = Math.min(1, (progress - exitStart) / (1 - exitStart));
-                    const targetVx = normMoveX * GameConfig.v3.player.moveSpeed;
-                    const targetVy = normMoveY * GameConfig.v3.player.moveSpeed;
+                    const exitSpeed = GameConfig.v3.player.moveSpeed * (this.rollSpeedBuffDurationMs > 0 ? this.rollSpeedMul : 1);
+                    const targetVx = normMoveX * exitSpeed;
+                    const targetVy = normMoveY * exitSpeed;
                     vx = vx + (targetVx - vx) * exitT;
                     vy = vy + (targetVy - vy) * exitT;
                 }
@@ -630,7 +659,7 @@ export class PlayerStateMachine {
             if (input.bowHeld) {
                 const pullMs = Math.max(0, Math.min(1, input.bowPull01 ?? 0)) * GameConfig.v3.bow.chargeFullMs;
                 this.bowChargeMs = Math.min(GameConfig.v3.bow.chargeFullMs, Math.max(this.bowChargeMs + deltaMs, pullMs));
-                const maxSpd = GameConfig.v3.player.moveSpeed * GameConfig.v3.player.bowChargeMoveMul;
+                const maxSpd = this.getEffectiveMoveSpeed() * GameConfig.v3.player.bowChargeMoveMul;
                 const nextVel = stepSmoothVelocity(this.velX, this.velY, normMoveX * maxSpd, normMoveY * maxSpd, deltaMs);
                 this.velX = nextVel.vx;
                 this.velY = nextVel.vy;
@@ -677,7 +706,7 @@ export class PlayerStateMachine {
                 this.state = moveLen > 0.05 ? 'move' : 'idle';
                 this.stateElapsedMs = 0;
             } else {
-                const maxSpd = GameConfig.v3.player.moveSpeed * 0.58;
+                const maxSpd = this.getEffectiveMoveSpeed() * 0.58;
                 const nextVel = stepSmoothVelocity(this.velX, this.velY, normMoveX * maxSpd, normMoveY * maxSpd, deltaMs);
                 this.velX = nextVel.vx;
                 this.velY = nextVel.vy;
@@ -708,7 +737,7 @@ export class PlayerStateMachine {
                 this.state = moveLen > 0.05 ? 'move' : 'idle';
                 this.stateElapsedMs = 0;
             } else {
-                const maxSpd = GameConfig.v3.player.moveSpeed * GameConfig.v3.player.healMoveMul;
+                const maxSpd = this.getEffectiveMoveSpeed() * GameConfig.v3.player.healMoveMul;
                 const nextVel = stepSmoothVelocity(this.velX, this.velY, normMoveX * maxSpd, normMoveY * maxSpd, deltaMs);
                 this.velX = nextVel.vx;
                 this.velY = nextVel.vy;
@@ -762,8 +791,9 @@ export class PlayerStateMachine {
         }
 
         // Buttery accel/decel walking!
-        const targetVx = normMoveX * GameConfig.v3.player.moveSpeed;
-        const targetVy = normMoveY * GameConfig.v3.player.moveSpeed;
+        const effectiveMoveSpeed = this.getEffectiveMoveSpeed();
+        const targetVx = normMoveX * effectiveMoveSpeed;
+        const targetVy = normMoveY * effectiveMoveSpeed;
         const nextVel = stepSmoothVelocity(this.velX, this.velY, targetVx, targetVy, deltaMs);
         this.velX = nextVel.vx;
         this.velY = nextVel.vy;

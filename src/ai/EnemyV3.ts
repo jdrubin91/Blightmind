@@ -36,6 +36,8 @@ export interface EnemyUpdateContext {
     director: EncounterDirector;
     nowMs: number;
     deltaMs: number;
+    pursuitSpeedMul?: number;
+    zoneBoundsPx?: { width: number; height: number };
     onMeleeHitPlayer: (enemy: EnemyV3, damage: number) => void;
     onLobSporeMortar: (enemy: EnemyV3, targetX: number, targetY: number, damage: number) => void;
     onBruteSlam: (enemy: EnemyV3, centerX: number, centerY: number, radiusPx: number, damage: number) => void;
@@ -47,6 +49,31 @@ export interface EnemyUpdateContext {
         damage: number,
         isPhase2: boolean
     ) => void;
+}
+
+export function isRalliedBySignalAlpha(
+    candidate: { enemyId: string; archetype: V3EnemyArchetype; x: number; y: number; isAlive: () => boolean },
+    allEnemies: ReadonlyArray<{
+        enemyId: string;
+        archetype: V3EnemyArchetype;
+        aiState: EnemyV3State;
+        x: number;
+        y: number;
+        isAlive: () => boolean;
+    }>
+): boolean {
+    if (!candidate.isAlive() || candidate.archetype === 'signal_alpha' || candidate.archetype === 'sunken_conductor') {
+        return false;
+    }
+    const r = GameConfig.v3.enemies.signalAlpha.auraRadiusPx;
+    for (const other of allEnemies) {
+        if (other.enemyId === candidate.enemyId) continue;
+        if (other.archetype !== 'signal_alpha' || !other.isAlive() || other.aiState === 'staggered') continue;
+        if (Math.hypot(other.x - candidate.x, other.y - candidate.y) <= r) {
+            return true;
+        }
+    }
+    return false;
 }
 
 export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
@@ -85,6 +112,7 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
     private bossPhase2Triggered = false;
     private bossStaggerSparkTimerMs = 0;
     private bossPostureBreakStagger = false;
+    private isRallied = false;
 
     private readonly shadow: Phaser.GameObjects.Image;
     private readonly telegraphGraphics: Phaser.GameObjects.Graphics;
@@ -127,6 +155,16 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
             this.maxPosture = GameConfig.v3.bosses.sunkenConductor.maxPosture;
             this.threadsDrop = GameConfig.v3.bosses.sunkenConductor.threadsDrop;
             this.baseScale = 1.0;
+        } else if (archetype === 'stitch_stalker') {
+            this.maxHp = GameConfig.v3.enemies.stitchStalker.maxHp;
+            this.maxPosture = GameConfig.v3.enemies.stitchStalker.maxPosture;
+            this.threadsDrop = GameConfig.v3.enemies.stitchStalker.threadsDrop;
+            this.baseScale = 1.0;
+        } else if (archetype === 'signal_alpha') {
+            this.maxHp = GameConfig.v3.enemies.signalAlpha.maxHp;
+            this.maxPosture = GameConfig.v3.enemies.signalAlpha.maxPosture;
+            this.threadsDrop = GameConfig.v3.enemies.signalAlpha.threadsDrop;
+            this.baseScale = 1.0;
         } else {
             this.maxHp = GameConfig.v3.enemies.ashBrute.maxHp;
             this.maxPosture = GameConfig.v3.enemies.ashBrute.maxPosture;
@@ -149,7 +187,7 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
             if (archetype === 'sunken_conductor') {
                 body.setSize(32, 24);
                 body.setOffset(16, 36);
-            } else if (archetype === 'ash_brute') {
+            } else if (archetype === 'ash_brute' || archetype === 'signal_alpha') {
                 body.setSize(24, 18);
                 body.setOffset(20, 40);
             } else {
@@ -164,7 +202,7 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
         if (archetype === 'sunken_conductor') {
             this.shadow.setScale(1.65, 0.85);
         } else {
-            this.shadow.setScale(archetype === 'ash_brute' ? 1.25 : 0.9, 0.65);
+            this.shadow.setScale(archetype === 'ash_brute' || archetype === 'signal_alpha' ? 1.25 : 0.9, 0.65);
         }
         this.shadow.setDepth(4);
 
@@ -202,6 +240,20 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
                 ? V3_ASSET_KEYS.SPORE_LOBBER
                 : 'sootwalker';
         }
+        if (archetype === 'stitch_stalker') {
+            return hasValidV3Texture(scene, V3_ASSET_KEYS.STITCH_STALKER)
+                ? V3_ASSET_KEYS.STITCH_STALKER
+                : scene.textures?.exists?.('sootwalker')
+                    ? 'sootwalker'
+                    : 'stalker';
+        }
+        if (archetype === 'signal_alpha') {
+            return hasValidV3Texture(scene, V3_ASSET_KEYS.SIGNAL_ALPHA_V3)
+                ? V3_ASSET_KEYS.SIGNAL_ALPHA_V3
+                : scene.textures?.exists?.('alpha')
+                    ? 'alpha'
+                    : 'stalker';
+        }
         if (archetype === 'ash_brute') {
             return scene.textures?.exists?.('alpha') ? 'alpha' : 'stalker';
         }
@@ -237,11 +289,15 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
             ? (this.bossAttackKind === 'shockwave'
                 ? GameConfig.v3.bosses.sunkenConductor.shockwaveWindupMs
                 : GameConfig.v3.bosses.sunkenConductor.windupMs)
-            : this.archetype === 'ash_brute'
-                ? GameConfig.v3.enemies.ashBrute.windupMs
-                : this.archetype === 'spore_lobber'
-                    ? GameConfig.v3.enemies.sporeLobber.windupMs
-                    : GameConfig.v3.enemies.sootLunger.windupMs;
+            : this.archetype === 'signal_alpha'
+                ? GameConfig.v3.enemies.signalAlpha.windupMs
+                : this.archetype === 'stitch_stalker'
+                    ? GameConfig.v3.enemies.stitchStalker.windupMs
+                    : this.archetype === 'ash_brute'
+                        ? GameConfig.v3.enemies.ashBrute.windupMs
+                        : this.archetype === 'spore_lobber'
+                            ? GameConfig.v3.enemies.sporeLobber.windupMs
+                            : GameConfig.v3.enemies.sootLunger.windupMs;
         return Math.max(0, Math.min(1, this.stateTimerMs / Math.max(1, total)));
     }
 
@@ -275,10 +331,10 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
             this.restoreStateTint();
         });
 
-        // Apply knockback (Boss & Ash-Brute resist knockback unless staggered)
+        // Apply knockback (Boss, Ash-Brute & Signal-Alpha resist knockback unless staggered)
         const kbMul = this.archetype === 'sunken_conductor'
             ? (this.aiState === 'staggered' ? 0.35 : 0.14)
-            : this.archetype === 'ash_brute' && this.aiState !== 'staggered'
+            : (this.archetype === 'ash_brute' || this.archetype === 'signal_alpha') && this.aiState !== 'staggered'
                 ? 0.45
                 : 1;
         applyDirectionalKnockback(
@@ -304,11 +360,15 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
         if (this.posture <= 0) {
             const staggerMs = this.archetype === 'sunken_conductor'
                 ? GameConfig.v3.bosses.sunkenConductor.staggerDurationMs
-                : this.archetype === 'ash_brute'
-                    ? GameConfig.v3.enemies.ashBrute.staggerMs
-                    : this.archetype === 'spore_lobber'
-                        ? GameConfig.v3.enemies.sporeLobber.staggerMs
-                        : GameConfig.v3.enemies.sootLunger.staggerMs;
+                : this.archetype === 'signal_alpha'
+                    ? GameConfig.v3.enemies.signalAlpha.staggerMs
+                    : this.archetype === 'stitch_stalker'
+                        ? GameConfig.v3.enemies.stitchStalker.staggerMs
+                        : this.archetype === 'ash_brute'
+                            ? GameConfig.v3.enemies.ashBrute.staggerMs
+                            : this.archetype === 'spore_lobber'
+                                ? GameConfig.v3.enemies.sporeLobber.staggerMs
+                                : GameConfig.v3.enemies.sootLunger.staggerMs;
             this.applyStunOrStagger(staggerMs, params.director, true);
             this.posture = this.maxPosture;
             staggered = true;
@@ -350,6 +410,11 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
         this.setVelocity(0, 0);
         this.setScale(this.baseScale);
         this.setTint(0x9ef0e6);
+        if (this.archetype === 'stitch_stalker') {
+            this.playSpriteAnim('stalker_recover', 5);
+        } else if (this.archetype === 'signal_alpha') {
+            this.playSpriteAnim('sigalpha_stagger', 5);
+        }
         this.alertText.setText('STUN').setColor('#9ef0e6').setVisible(true);
     }
 
@@ -414,6 +479,7 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
 
         this.stateTimerMs += ctx.deltaMs;
         this.strideTimerMs += ctx.deltaMs;
+        this.isRallied = (ctx.pursuitSpeedMul ?? 1) > 1.01;
         if (this.rootedRemainingMs > 0) {
             this.rootedRemainingMs = Math.max(0, this.rootedRemainingMs - ctx.deltaMs);
         }
@@ -540,6 +606,10 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
         // ─── Archetype-specific Combat Loop ───────────────────────────────
         if (this.archetype === 'sunken_conductor') {
             this.updateSunkenConductor(ctx, distToPlayer, dirToPlayerX, dirToPlayerY, kbActive);
+        } else if (this.archetype === 'stitch_stalker') {
+            this.updateStitchStalker(ctx, distToPlayer, dirToPlayerX, dirToPlayerY, kbActive);
+        } else if (this.archetype === 'signal_alpha') {
+            this.updateSignalAlpha(ctx, distToPlayer, dirToPlayerX, dirToPlayerY, kbActive);
         } else if (this.archetype === 'spore_lobber') {
             this.updateSporeLobber(ctx, distToPlayer, dirToPlayerX, dirToPlayerY, kbActive);
         } else if (this.archetype === 'ash_brute') {
@@ -590,7 +660,7 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
                         grid: ctx.collisionGrid,
                         neighbors: ctx.neighbors
                     });
-                    const spd = cfg.moveSpeed * 0.88;
+                    const spd = cfg.moveSpeed * 0.88 * (ctx.pursuitSpeedMul ?? 1);
                     this.setVelocity(steered.x * spd, steered.y * spd);
                     this.playDirectionAnim(dirToPlayerX, dirToPlayerY, false);
                 }
@@ -622,7 +692,8 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
                     grid: ctx.collisionGrid,
                     neighbors: ctx.neighbors
                 });
-                this.setVelocity(steered.x * cfg.moveSpeed, steered.y * cfg.moveSpeed);
+                const spd = cfg.moveSpeed * (ctx.pursuitSpeedMul ?? 1);
+                this.setVelocity(steered.x * spd, steered.y * spd);
                 this.playDirectionAnim(steered.x, steered.y, false);
             }
             return;
@@ -734,7 +805,8 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
                     grid: ctx.collisionGrid,
                     neighbors: ctx.neighbors
                 });
-                this.setVelocity(steered.x * cfg.moveSpeed, steered.y * cfg.moveSpeed);
+                const spd = cfg.moveSpeed * (ctx.pursuitSpeedMul ?? 1);
+                this.setVelocity(steered.x * spd, steered.y * spd);
                 this.playDirectionAnim(dirToPlayerX, dirToPlayerY, false);
             }
             return;
@@ -808,7 +880,7 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
                         grid: ctx.collisionGrid,
                         neighbors: ctx.neighbors
                     });
-                    this.setVelocity(steered.x * cfg.moveSpeed * 0.8, steered.y * cfg.moveSpeed * 0.8);
+                    this.setVelocity(steered.x * cfg.moveSpeed * 0.8 * (ctx.pursuitSpeedMul ?? 1), steered.y * cfg.moveSpeed * 0.8 * (ctx.pursuitSpeedMul ?? 1));
                     this.playDirectionAnim(dirToPlayerX, dirToPlayerY, false);
                 }
                 return;
@@ -836,7 +908,8 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
                     grid: ctx.collisionGrid,
                     neighbors: ctx.neighbors
                 });
-                this.setVelocity(steered.x * cfg.moveSpeed, steered.y * cfg.moveSpeed);
+                const spd = cfg.moveSpeed * (ctx.pursuitSpeedMul ?? 1);
+                this.setVelocity(steered.x * spd, steered.y * spd);
                 this.playDirectionAnim(steered.x, steered.y, false);
             }
             return;
@@ -904,10 +977,265 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
         });
     }
 
+    private playSpriteAnim(key: string, fallbackFrame?: number): void {
+        if (key !== this.currentAnimKey) {
+            if (this.scene.anims?.exists?.(key)) {
+                this.currentAnimKey = key;
+                this.play(key, true);
+            } else if (fallbackFrame !== undefined) {
+                this.currentAnimKey = key;
+                this.setFrame?.(fallbackFrame);
+            }
+        }
+    }
+
     private playConductorAnim(key: string): void {
         if (key !== this.currentAnimKey && this.scene.anims?.exists?.(key)) {
             this.currentAnimKey = key;
             this.play(key, true);
+        }
+    }
+
+    private updateStitchStalker(
+        ctx: EnemyUpdateContext,
+        distToPlayer: number,
+        dirToPlayerX: number,
+        dirToPlayerY: number,
+        kbActive: boolean
+    ): void {
+        const cfg = GameConfig.v3.enemies.stitchStalker;
+        const speedMul = ctx.pursuitSpeedMul ?? 1;
+
+        if (this.aiState === 'approach' || this.aiState === 'reposition') {
+            const hasToken = ctx.director.requestMeleeToken(this.enemyId, ctx.nowMs);
+            if (!hasToken) {
+                this.aiState = 'reposition';
+                if (!kbActive) {
+                    const orbit = ctx.director.computeFlankTarget(
+                        this.enemyId,
+                        ctx.flankingIds,
+                        ctx.playerX,
+                        ctx.playerY,
+                        ctx.nowMs
+                    );
+                    const odx = orbit.x - this.x;
+                    const ody = orbit.y - this.y;
+                    const oLen = Math.hypot(odx, ody);
+                    const steered = computeSteeredDirection({
+                        selfId: this.enemyId,
+                        x: this.x,
+                        y: this.y,
+                        desiredDirX: oLen > 1 ? odx / oLen : -dirToPlayerY,
+                        desiredDirY: oLen > 1 ? ody / oLen : dirToPlayerX,
+                        grid: ctx.collisionGrid,
+                        neighbors: ctx.neighbors
+                    });
+                    const spd = cfg.prowlSpeed * 0.94 * speedMul;
+                    this.setVelocity(steered.x * spd, steered.y * spd);
+                    this.setFlipX(dirToPlayerX > 0.05);
+                    this.playSpriteAnim('stalker_prowl', 0);
+                }
+                return;
+            }
+
+            this.aiState = 'approach';
+            const canSee = hasLineOfSight(ctx.collisionGrid, this.x, this.y, ctx.playerX, ctx.playerY);
+            if (distToPlayer <= cfg.attackRangePx && canSee) {
+                this.aiState = 'windup_telegraph';
+                this.stateTimerMs = 0;
+                this.lockedDirX = dirToPlayerX;
+                this.lockedDirY = dirToPlayerY;
+                this.attackDelivered = false;
+                this.setVelocity(0, 0);
+                this.setFlipX(this.lockedDirX > 0.05);
+                this.setTint(0xffb74d);
+                this.playSpriteAnim('stalker_telegraph', 2);
+                AudioSystem.playFromScene(this.scene, 'sfx_enemy_alert', { x: this.x, y: this.y, rate: 1.4 });
+                return;
+            }
+
+            if (!kbActive) {
+                // Lateral prowl weave so Stitch-Stalkers sidestep downrange bow fire
+                const weave = distToPlayer > 72 ? Math.sin(this.strideTimerMs * 0.0055) * 0.42 : 0;
+                const wx = dirToPlayerX - dirToPlayerY * weave;
+                const wy = dirToPlayerY + dirToPlayerX * weave;
+                const wLen = Math.max(0.001, Math.hypot(wx, wy));
+                const steered = computeSteeredDirection({
+                    selfId: this.enemyId,
+                    x: this.x,
+                    y: this.y,
+                    desiredDirX: wx / wLen,
+                    desiredDirY: wy / wLen,
+                    grid: ctx.collisionGrid,
+                    neighbors: ctx.neighbors
+                });
+                const spd = cfg.prowlSpeed * speedMul;
+                this.setVelocity(steered.x * spd, steered.y * spd);
+                this.setFlipX(steered.x > 0.05);
+                this.playSpriteAnim('stalker_prowl', 0);
+            }
+            return;
+        }
+
+        if (this.aiState === 'windup_telegraph') {
+            if (!kbActive) this.setVelocity(0, 0);
+            this.setFlipX(this.lockedDirX > 0.05);
+            const t = Math.min(1, this.stateTimerMs / cfg.windupMs);
+
+            // Fast coiled razor danger-lane telegraph
+            this.telegraphGraphics.clear();
+            const laneLen = 104;
+            const perpX = -this.lockedDirY * 9;
+            const perpY = this.lockedDirX * 9;
+            const ex = this.x + this.lockedDirX * laneLen;
+            const ey = this.y + this.lockedDirY * laneLen;
+            this.telegraphGraphics.fillStyle(t > 0.65 ? 0xff4d6d : 0xffb74d, 0.22 + t * 0.26);
+            this.telegraphGraphics.beginPath();
+            this.telegraphGraphics.moveTo(this.x + perpX, this.y + perpY);
+            this.telegraphGraphics.lineTo(ex + perpX * 0.75, ey + perpY * 0.75);
+            this.telegraphGraphics.lineTo(ex - perpX * 0.75, ey - perpY * 0.75);
+            this.telegraphGraphics.lineTo(this.x - perpX, this.y - perpY);
+            this.telegraphGraphics.closePath();
+            this.telegraphGraphics.fillPath();
+            this.telegraphGraphics.lineStyle(1.6, 0x9ef0e6, 0.85);
+            this.telegraphGraphics.lineBetween(this.x, this.y, ex, ey);
+
+            if (this.stateTimerMs >= cfg.windupMs) {
+                this.clearTelegraphVisuals();
+                this.clearTint();
+                this.aiState = 'attack_active';
+                this.stateTimerMs = 0;
+                this.playSpriteAnim('stalker_lunge', 3);
+                spawnBurstParticles(this.scene, this.x, this.y + 4, 'particle_dust', 5, {
+                    minSpeed: 28,
+                    maxSpeed: 82,
+                    lifespanMs: 200,
+                    tint: 0x9ef0e6,
+                    depth: Math.round(this.y + 2)
+                });
+                AudioSystem.playFromScene(this.scene, 'sfx_dodge', { x: this.x, y: this.y, rate: 1.5 });
+            }
+            return;
+        }
+
+        if (this.aiState === 'attack_active') {
+            this.setVelocity(this.lockedDirX * cfg.dashSpeed, this.lockedDirY * cfg.dashSpeed);
+            this.setFlipX(this.lockedDirX > 0.05);
+            if (!this.attackDelivered && distToPlayer <= 30) {
+                this.attackDelivered = true;
+                ctx.onMeleeHitPlayer(this, cfg.damage);
+            }
+            if (this.stateTimerMs >= cfg.lungeDurationMs) {
+                this.setVelocity(0, 0);
+                this.aiState = 'recovery';
+                this.stateTimerMs = 0;
+                this.playSpriteAnim('stalker_recover', 5);
+                ctx.director.releaseMeleeToken(this.enemyId);
+            }
+            return;
+        }
+
+        if (this.aiState === 'recovery') {
+            if (!kbActive) this.setVelocity(0, 0);
+            if (this.stateTimerMs >= cfg.recoveryMs) {
+                this.aiState = 'approach';
+                this.stateTimerMs = 0;
+            }
+        }
+    }
+
+    private updateSignalAlpha(
+        ctx: EnemyUpdateContext,
+        distToPlayer: number,
+        dirToPlayerX: number,
+        dirToPlayerY: number,
+        kbActive: boolean
+    ): void {
+        const cfg = GameConfig.v3.enemies.signalAlpha;
+
+        if (this.aiState === 'approach' || this.aiState === 'reposition') {
+            this.aiState = 'approach';
+            const canSee = hasLineOfSight(ctx.collisionGrid, this.x, this.y, ctx.playerX, ctx.playerY);
+            if (distToPlayer <= cfg.attackRangePx && canSee) {
+                this.aiState = 'windup_telegraph';
+                this.stateTimerMs = 0;
+                this.attackDelivered = false;
+                this.setVelocity(0, 0);
+                this.setFlipX(dirToPlayerX < -0.05);
+                this.setTint(0xc084fc);
+                this.playSpriteAnim('sigalpha_windup', 2);
+                AudioSystem.playFromScene(this.scene, 'sfx_boss_roar', { x: this.x, y: this.y, rate: 1.25 });
+                return;
+            }
+
+            if (!kbActive) {
+                const steered = computeSteeredDirection({
+                    selfId: this.enemyId,
+                    x: this.x,
+                    y: this.y,
+                    desiredDirX: dirToPlayerX,
+                    desiredDirY: dirToPlayerY,
+                    grid: ctx.collisionGrid,
+                    neighbors: ctx.neighbors
+                });
+                this.setVelocity(steered.x * cfg.strideSpeed, steered.y * cfg.strideSpeed);
+                this.setFlipX(dirToPlayerX < -0.05);
+                this.playSpriteAnim('sigalpha_stride', 0);
+            }
+            return;
+        }
+
+        if (this.aiState === 'windup_telegraph') {
+            if (!kbActive) this.setVelocity(0, 0);
+            const t = Math.min(1, this.stateTimerMs / cfg.windupMs);
+            this.setFlipX(dirToPlayerX < -0.05);
+
+            // Expanding violet Signal Pulse Slam ring (112px)
+            this.telegraphGraphics.clear();
+            this.telegraphGraphics.lineStyle(2.5, t > 0.7 ? 0x9ef0e6 : 0xc084fc, 0.95);
+            this.telegraphGraphics.strokeCircle(this.x, this.y + 4, cfg.slamRadius);
+            this.telegraphGraphics.fillStyle(0x9d4edd, 0.14 + t * 0.24);
+            this.telegraphGraphics.fillCircle(this.x, this.y + 4, Math.max(12, cfg.slamRadius * t));
+
+            if (this.stateTimerMs >= cfg.windupMs) {
+                this.clearTelegraphVisuals();
+                this.clearTint();
+                this.playSpriteAnim('sigalpha_pulse', 4);
+                ctx.onBruteSlam(this, this.x, this.y + 4, cfg.slamRadius, cfg.pulseDamage);
+
+                // Fire 2 lateral arcing violet Echo-Orbs flanking the player's lane!
+                const perpX = -dirToPlayerY;
+                const perpY = dirToPlayerX;
+                const maxW = ctx.zoneBoundsPx?.width ?? 1792;
+                const maxH = ctx.zoneBoundsPx?.height ?? 1152;
+                for (const sign of [-1, 1]) {
+                    const tx = Math.max(48, Math.min(maxW - 48, ctx.playerX + perpX * 58 * sign));
+                    const ty = Math.max(48, Math.min(maxH - 48, ctx.playerY + perpY * 58 * sign));
+                    ctx.onLobSporeMortar(this, tx, ty, cfg.mortarDamage);
+                }
+
+                this.aiState = 'attack_active';
+                this.stateTimerMs = 0;
+            }
+            return;
+        }
+
+        if (this.aiState === 'attack_active') {
+            this.setVelocity(0, 0);
+            if (this.stateTimerMs >= 180) {
+                this.aiState = 'recovery';
+                this.stateTimerMs = 0;
+                this.playSpriteAnim('sigalpha_stride', 0);
+            }
+            return;
+        }
+
+        if (this.aiState === 'recovery') {
+            if (!kbActive) this.setVelocity(0, 0);
+            if (this.stateTimerMs >= cfg.recoveryMs) {
+                this.aiState = 'approach';
+                this.stateTimerMs = 0;
+            }
         }
     }
 
@@ -1149,6 +1477,16 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
             this.playConductorAnim('conductor_idle');
             return;
         }
+        if (this.archetype === 'stitch_stalker') {
+            this.setFlipX(dx > 0.05);
+            this.playSpriteAnim('stalker_prowl', 0);
+            return;
+        }
+        if (this.archetype === 'signal_alpha') {
+            this.setFlipX(dx < -0.05);
+            this.playSpriteAnim('sigalpha_stride', 0);
+            return;
+        }
         if (this.archetype === 'spore_lobber') {
             const desired = isSpitting ? 'v3_spore_lobber_spit' : 'v3_spore_lobber_idle';
             if (desired !== this.currentAnimKey && this.scene.anims?.exists?.(desired)) {
@@ -1172,10 +1510,10 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
         if (this.archetype === 'sunken_conductor') return;
         if (!this.isAlive() || !this.isWounded()) return;
 
-        const w = this.archetype === 'ash_brute' ? 38 : 28;
+        const w = this.archetype === 'ash_brute' || this.archetype === 'signal_alpha' ? 38 : 28;
         const h = 4;
         const bx = Math.round(this.x - w * 0.5);
-        const by = Math.round(this.y - (this.archetype === 'ash_brute' ? 38 : 30));
+        const by = Math.round(this.y - (this.archetype === 'ash_brute' || this.archetype === 'signal_alpha' ? 38 : 30));
         const ratio = Math.max(0, Math.min(1, this.hp / this.maxHp));
 
         this.hpBarGraphics.fillStyle(0x0b0a10, 0.85);
@@ -1183,8 +1521,8 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
         this.hpBarGraphics.fillStyle(0xc83748, 1);
         this.hpBarGraphics.fillRect(bx, by, Math.round(w * ratio), h);
 
-        // Subtle posture micro-bar beneath HP for Ash-Brute so posture breaks feel readable!
-        if (this.archetype === 'ash_brute') {
+        // Subtle posture micro-bar beneath HP for Ash-Brute & Signal-Alpha so posture breaks feel readable!
+        if (this.archetype === 'ash_brute' || this.archetype === 'signal_alpha') {
             const pRatio = Math.max(0, Math.min(1, this.posture / this.maxPosture));
             this.hpBarGraphics.fillStyle(0x1b1822, 0.85);
             this.hpBarGraphics.fillRect(bx, by + h + 2, w, 2);
@@ -1200,6 +1538,9 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
             } else if (Math.abs(dirToPlayerX) > 0.05) {
                 this.setFlipX(dirToPlayerX > 0.05);
             }
+            return;
+        }
+        if (this.archetype === 'stitch_stalker' || this.archetype === 'signal_alpha') {
             return;
         }
 
@@ -1276,7 +1617,23 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
     private drawStatusRings(): void {
         this.statusGraphics.clear();
         if (!this.isAlive()) return;
-        const r = this.archetype === 'sunken_conductor' ? 24 : this.archetype === 'ash_brute' ? 20 : 14;
+        const r = this.archetype === 'sunken_conductor'
+            ? 24
+            : this.archetype === 'ash_brute' || this.archetype === 'signal_alpha'
+                ? 20
+                : 14;
+
+        // Signal-Alpha projects a crisp subtle violet Relay Aura ring (210px) while alive & non-staggered
+        if (this.archetype === 'signal_alpha' && this.aiState !== 'staggered') {
+            const auraR = GameConfig.v3.enemies.signalAlpha.auraRadiusPx;
+            this.statusGraphics.lineStyle(1.4, 0xc084fc, 0.34);
+            this.statusGraphics.strokeCircle(this.x, this.y + 4, auraR);
+            this.statusGraphics.fillStyle(0x9d4edd, 0.04);
+            this.statusGraphics.fillCircle(this.x, this.y + 4, auraR);
+        } else if (this.isRallied) {
+            this.statusGraphics.lineStyle(1.3, 0xc084fc, 0.55);
+            this.statusGraphics.strokeCircle(this.x, this.y + 4, r + 4);
+        }
 
         if (this.rootedRemainingMs > 0) {
             this.statusGraphics.lineStyle(2.2, 0x5fe39b, 0.95);
@@ -1291,7 +1648,11 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
 
     private syncAuxPositions(): void {
         this.shadow.setPosition(this.x, this.y + 6);
-        const alertOffset = this.archetype === 'sunken_conductor' ? 62 : this.archetype === 'ash_brute' ? 54 : 46;
+        const alertOffset = this.archetype === 'sunken_conductor'
+            ? 62
+            : this.archetype === 'ash_brute' || this.archetype === 'signal_alpha'
+                ? 54
+                : 46;
         this.alertText.setPosition(this.x, this.y - alertOffset);
         this.drawStatusRings();
         this.drawHpBar();
@@ -1304,6 +1665,8 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
 
     private getMoveSpeed(): number {
         if (this.archetype === 'sunken_conductor') return GameConfig.v3.bosses.sunkenConductor.prowlSpeed;
+        if (this.archetype === 'stitch_stalker') return GameConfig.v3.enemies.stitchStalker.prowlSpeed;
+        if (this.archetype === 'signal_alpha') return GameConfig.v3.enemies.signalAlpha.strideSpeed;
         if (this.archetype === 'spore_lobber') return GameConfig.v3.enemies.sporeLobber.moveSpeed;
         if (this.archetype === 'ash_brute') return GameConfig.v3.enemies.ashBrute.moveSpeed;
         return GameConfig.v3.enemies.sootLunger.moveSpeed;
@@ -1311,6 +1674,8 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
 
     private getAggroRange(): number {
         if (this.archetype === 'sunken_conductor') return GameConfig.v3.bosses.sunkenConductor.aggroRangePx;
+        if (this.archetype === 'stitch_stalker') return GameConfig.v3.enemies.stitchStalker.aggroRangePx;
+        if (this.archetype === 'signal_alpha') return GameConfig.v3.enemies.signalAlpha.aggroRangePx;
         if (this.archetype === 'spore_lobber') return GameConfig.v3.enemies.sporeLobber.aggroRangePx;
         if (this.archetype === 'ash_brute') return GameConfig.v3.enemies.ashBrute.aggroRangePx;
         return GameConfig.v3.enemies.sootLunger.aggroRangePx;
@@ -1318,6 +1683,8 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
 
     private getLeashRange(): number {
         if (this.archetype === 'sunken_conductor') return GameConfig.v3.bosses.sunkenConductor.leashRangePx;
+        if (this.archetype === 'stitch_stalker') return GameConfig.v3.enemies.stitchStalker.leashRangePx;
+        if (this.archetype === 'signal_alpha') return GameConfig.v3.enemies.signalAlpha.leashRangePx;
         if (this.archetype === 'spore_lobber') return GameConfig.v3.enemies.sporeLobber.leashRangePx;
         if (this.archetype === 'ash_brute') return GameConfig.v3.enemies.ashBrute.leashRangePx;
         return GameConfig.v3.enemies.sootLunger.leashRangePx;
@@ -1325,6 +1692,8 @@ export class EnemyV3 extends Phaser.Physics.Arcade.Sprite {
 
     private getAlertDuration(): number {
         if (this.archetype === 'sunken_conductor') return GameConfig.v3.bosses.sunkenConductor.alertDurationMs;
+        if (this.archetype === 'stitch_stalker') return GameConfig.v3.enemies.stitchStalker.alertDurationMs;
+        if (this.archetype === 'signal_alpha') return GameConfig.v3.enemies.signalAlpha.alertDurationMs;
         if (this.archetype === 'spore_lobber') return GameConfig.v3.enemies.sporeLobber.alertDurationMs;
         if (this.archetype === 'ash_brute') return GameConfig.v3.enemies.ashBrute.alertDurationMs;
         return GameConfig.v3.enemies.sootLunger.alertDurationMs;

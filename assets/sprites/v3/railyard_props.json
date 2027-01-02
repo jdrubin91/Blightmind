@@ -1,0 +1,12 @@
+{
+  "frameWidth": 32,
+  "frameHeight": 32,
+  "columns": 4,
+  "rows": 1,
+  "frames": {
+    "crossing_signal_off": 0,
+    "crossing_signal_on": 1,
+    "freight_crate": 2,
+    "blight_drum": 3
+  }
+}

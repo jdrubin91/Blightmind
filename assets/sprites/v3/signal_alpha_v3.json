@@ -1,0 +1,33 @@
+{
+  "frameWidth": 64,
+  "frameHeight": 64,
+  "columns": 6,
+  "rows": 1,
+  "footBaselineY": 58,
+  "anims": {
+    "stride": {
+      "start": 0,
+      "end": 1,
+      "frameRate": 5,
+      "repeat": -1
+    },
+    "pulse_windup": {
+      "start": 2,
+      "end": 3,
+      "frameRate": 6,
+      "repeat": 0
+    },
+    "command_pulse": {
+      "start": 4,
+      "end": 4,
+      "frameRate": 10,
+      "repeat": 0
+    },
+    "stagger": {
+      "start": 5,
+      "end": 5,
+      "frameRate": 5,
+      "repeat": 0
+    }
+  }
+}

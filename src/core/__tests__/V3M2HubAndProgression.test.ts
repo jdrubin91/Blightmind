@@ -83,17 +83,19 @@ describe('V3-M2 Cold Open, Hollow Haven Sanctuary Hub, Relics & Workbench Progre
         }
     });
 
-    it('computes Workbench upgrade scaling, 6 Relics, and applies them directly onto PlayerStateMachine', () => {
+    it('computes Workbench upgrade scaling, 8 Relics, and applies them directly onto PlayerStateMachine', () => {
         expect(V3_RELICS.map((r) => r.id)).toEqual([
             'static_dash',
             'thread_siphon',
             'split_shaft',
             'sparky_overclock',
             'conduit_arc_coil',
-            'conductor_resonator'
+            'conductor_resonator',
+            'stitch_stride',
+            'signal_breaker'
         ]);
-        expect(V3_BESTIARY_ENTRIES.length).toBe(4);
-        expect(V3_CODEX_ENTRIES.length).toBe(6);
+        expect(V3_BESTIARY_ENTRIES.length).toBe(6);
+        expect(V3_CODEX_ENTRIES.length).toBe(7);
 
         const baseUpgrades = { bowLevel: 0, spoolLevel: 0, cloakLevel: 0 };
         expect(getNextUpgradeCost('bowLevel', 0)).toBe(30);
@@ -189,11 +191,16 @@ describe('V3-M2 Cold Open, Hollow Haven Sanctuary Hub, Relics & Workbench Progre
                 subway_beacon_lit: true,
                 boss_sunken_conductor_defeated: true,
                 artery_1_severed: true,
-                returned_blooming_haven: true
+                returned_blooming_haven: true,
+                entered_sunken_railyard: true,
+                railyard_bridge_active: true,
+                railyard_beacon_lit: true,
+                railyard_shortcut_open: true,
+                railyard_vault_barrier_open: true
             },
-            ['thread_siphon', 'conduit_arc_coil']
+            ['thread_siphon', 'conduit_arc_coil', 'stitch_stride']
         );
-        expect(chapters.length).toBe(5);
+        expect(chapters.length).toBe(6);
         expect(chapters.every((c) => c.completed)).toBe(true);
 
         // Fresh New Voyage starts in Awakening Approach Cold Open

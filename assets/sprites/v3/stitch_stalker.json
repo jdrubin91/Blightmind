@@ -1,0 +1,39 @@
+{
+  "frameWidth": 64,
+  "frameHeight": 64,
+  "columns": 6,
+  "rows": 1,
+  "footBaselineY": 56,
+  "anims": {
+    "prowl": {
+      "start": 0,
+      "end": 1,
+      "frameRate": 6,
+      "repeat": -1
+    },
+    "telegraph": {
+      "start": 2,
+      "end": 2,
+      "frameRate": 6,
+      "repeat": 0
+    },
+    "dash_lunge": {
+      "start": 3,
+      "end": 3,
+      "frameRate": 12,
+      "repeat": 0
+    },
+    "follow": {
+      "start": 4,
+      "end": 4,
+      "frameRate": 10,
+      "repeat": 0
+    },
+    "recover": {
+      "start": 5,
+      "end": 5,
+      "frameRate": 6,
+      "repeat": 0
+    }
+  }
+}

@@ -1,13 +1,13 @@
 # Blightmind Studio Roadmap — V3.0 "Real Game" Reboot
 
 > **Source of Truth**: Full reboot post-mortem & architecture live in [V3_REBOOT_PLAN.md](file:///Users/jrubin/Repositories/Blightmind/docs/company/V3_REBOOT_PLAN.md). Quality & anti-cheat gates live in [QA_RUBRIC.md](file:///Users/jrubin/Repositories/Blightmind/docs/company/QA_RUBRIC.md).
-> **Status (`2026-12-31`)**: **ACTIVE — `V3-M1` DONE (`100%`) · `V3-M2` DONE (`100%`) · `V3-M3` DONE (`100%`) → `V3-M4` NEXT (`0%`)** (Full studio execution autonomy active under `D25` + `D26`: `art-ux-director` owns internal visual/audio sign-off; `game-director` + `qa-playtest-lead` advance `V3-M1 → V3-M6` continuously toward a finished, high-craft playable product).
+> **Status (`2027-01-01`)**: **ACTIVE — `V3-M1` DONE (`100%`) · `V3-M2` DONE (`100%`) · `V3-M3` DONE (`100%`) → `V3-M4` IN PROGRESS (`25%`)** (Full studio execution autonomy active under `D25` + `D26`: `art-ux-director` owns internal visual/audio sign-off; `game-director` + `qa-playtest-lead` advance `V3-M1 → V3-M6` continuously toward a finished, high-craft playable product).
 
 ---
 
 ## V2.0 Salvaged Foundation (Engine, Palette, Art & Audio Assets Kept)
 
-- **Kept & Reused**: TypeScript + Phaser 3 + Vite 5 + Vitest 4 (`393` current tests) + GitHub Pages CI, Master Palette v2 (`64c`), approved sprites (`weaver_*`, `bow_overlay`, `sparky`, `heart_stone`, `beacon`, `tunnel_mouth`, `strain_heart`, `vessel`, `dungeon_tiles` `32×32`, `ui/*`, `Pixelify Sans`), `AudioSystem.ts` + 33 DSP SFX WAVs, and `GameFeel.ts`.
+- **Kept & Reused**: TypeScript + Phaser 3 + Vite 5 + Vitest 4 (`399` current tests) + GitHub Pages CI, Master Palette v2 (`64c`), approved sprites (`weaver_*`, `bow_overlay`, `sparky`, `heart_stone`, `beacon`, `tunnel_mouth`, `strain_heart`, `vessel`, `dungeon_tiles` `32×32`, `ui/*`, `Pixelify Sans`), `AudioSystem.ts` + 33 DSP SFX WAVs, and `GameFeel.ts`.
 - **Permanently Scrapped**: `map.png` stretched overworld, `100×100` grid cells, bright yellow/cyan debug squares, floating world text labels, uncollided legacy bushes, mindless seek-and-collide `Stalker` AI, dodge-stumble lock, and spreadsheet Watch/fortification timers.
 
 ---
@@ -45,11 +45,11 @@
 
 ### V3-M4: Zone 2 (Sunken Rail Yard) + Artery #2 + Boss #2 + Illustrated World Map
 - **Owner**: `lead-engineer` + `art-ux-director` | **Gate**: Internal Studio Gate (`art-ux-director` visual sign-off + `qa-playtest-lead` Blind Real-Input Chrome QA `PASS` + `game-director` progression)
-- **Status**: `QUEUED`
+- **Status**: `IN PROGRESS` *(25% — `1/4` deliverables complete: `V3-ART-09 (Part 1)` + `V3-M4.1` Zone 2 `Sunken Rail Yard`, `Stitch-Stalker` & `Signal-Alpha`, Crossing Signals, Relics #7–#8 & Multi-Beacon Fast Travel shipped & QA-passed `5/5/5/5/5/4` on `2027-01-01`)*
 - **Key Deliverables**:
-  - [ ] **`V3-ART-09`** Flooded concrete/steel Rail Yard biome tileset & props + Sparky rail-bridge circuit switches.
-  - [ ] New enemy archetypes (**Stitch-Stalker** assassin & **Signal-Alpha** commander) + 4 new gameplay-altering Relics.
-  - [ ] Handcrafted **Freight Concourse** dungeon + Boss #2 (**The Loom-Widow**).
+  - [x] **`V3-ART-09 (Part 1)` & `V3-M4.1` Zone 2 (`Sunken Rail Yard`)**: `1px`-extruded steel/concrete viaduct tileset (`world_tileset_railyard_extruded.png`), `railyard_props.png`, & combat sheets `stitch_stalker.png` + `signal_alpha_v3.png` (`[APPROVED — Art Director D26]`), handcrafted `56×36` `sunken_railyard.ts` entered via `artery_1_severed`-gated North Viaduct Archway, dual Crossing Signal Switches extending Rail Bridges & barriers, **Stitch-Stalker** & **Signal-Alpha** (`210px` Relay Aura) archetypes, Relics #7–#8 (`stitch_stride`, `signal_breaker`), Multi-Beacon Fast Travel, 2-column `MetaModalOverlay` scaling, & Quest Ch. VI (`2027-01-01`, Chrome QA **`PASS` `5/5/5/5/5/4`**).
+  - [ ] **`V3-ART-09 (Part 2)` + Relics #9–#10**: **Loom-Widow** boss sprite pack, Freight Concourse dungeon tiles/props, Illustrated World Map (`M`) parchment art, + 2 final Zone 2 Relics & `V3-M4.1` `[P2]` UX polish (`objectiveText` mobile wrap, zone respawn toast, `BLIGHT_BALLAST` tiling breakup).
+  - [ ] Handcrafted **Freight Concourse** dungeon (Artery #2) + multi-phase Boss #2 (**The Loom-Widow**).
   - [ ] Illustrated World Map (`M`) with discovered zones, quest markers, completion tracking, and **Heart-Beacon Fast Travel**.
 
 ### V3-M5: Zone 3 (Glass Conservatory) + Artery #3 + Final Boss & Ending
@@ -70,7 +70,7 @@
 
 ---
 
-## Next Autopilot Safe-Lane Queue (`2026-W53` — `V3-M4.1` -> `V3-M4.2`)
+## Next Autopilot Safe-Lane Queue (`2027-W01` Monday Rollover — `V3-M4.2` -> `V3-M4.3`)
 
-1. **[8 units | `art-ux-director` + `lead-engineer` + `qa-playtest-lead`]** **`V3-ART-09` + `V3-M4.1` — Zone 2 (*Sunken Rail Yard*) Biome Tileset, New Enemies (`Stitch-Stalker` & `Signal-Alpha`) & Rail Viaduct Traversal**: build flooded concrete rail viaduct biome (`V3-ART-09`), wire new Zone 2 enemy archetypes & 2+ new Relics, connect from Overgrown Avenue/Subway exit, and verify via Blind Real-Input Chrome QA.
-2. **[4 units | `art-ux-director` + `lead-engineer`]** **`V3-M4.2` — Freight Concourse Dungeon #2, Illustrated World Map (`M`) & Heart-Beacon Fast Travel**: handcrafted Artery #2 dungeon + Boss #2 (*The Loom-Widow*) prep + interactive Illustrated World Map overlay.
+1. **[4 units | `art-ux-director` + `lead-engineer`]** **`V3-ART-09 (Part 2)` + `V3-M4.2` — Freight Concourse Dungeon #2 (`Artery #2`) & `[P2]` Mobile UX Polish**: build Freight Concourse tiles/props & *The Loom-Widow* boss sheet (`V3-ART-09 Part 2`), connect handcrafted Freight Concourse from `sunken_railyard` bulkhead, add Relics #9–#10, and fix `objectiveText` mobile wrap + zone respawn toast + `BLIGHT_BALLAST` tiling variety.
+2. **[4 units | `lead-engineer` + `qa-playtest-lead`]** **`V3-M4.3` — Boss #2 (*The Loom-Widow*), Illustrated World Map (`M`) & `V3-M4` Studio Exit Gate**: multi-phase Loom-Widow fight + interactive Illustrated World Map (`M`) with Beacon Fast Travel & full Zone 2 Blind Real-Input Chrome QA (`PASS`).

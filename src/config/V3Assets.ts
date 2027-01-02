@@ -30,7 +30,12 @@ export const V3_ASSET_KEYS = Object.freeze({
     // V3-ART-09b Subway Sump Tileset, Props & Sunken Conductor
     TILES_SUBWAY_EXTRUDED: 'v3_tiles_subway_extruded',
     SUBWAY_PROPS: 'v3_subway_props',
-    SUNKEN_CONDUCTOR: 'v3_sunken_conductor'
+    SUNKEN_CONDUCTOR: 'v3_sunken_conductor',
+    // V3-ART-09 (Part 1) Sunken Rail Yard Tileset, Props & Zone 2 Enemies
+    TILES_RAILYARD_EXTRUDED: 'v3_tiles_railyard_extruded',
+    RAILYARD_PROPS: 'v3_railyard_props',
+    STITCH_STALKER: 'v3_stitch_stalker',
+    SIGNAL_ALPHA_V3: 'v3_signal_alpha_v3'
 });
 
 /**
@@ -999,6 +1004,87 @@ export function ensureV3FallbackTextures(scene: Phaser.Scene): void {
             }
         });
     }
+
+    // 11. V3-ART-09 (Part 1) Sunken Rail Yard Tileset (extruded 272x136), Props & Zone 2 Enemies
+    if (!hasValidTexture(scene, V3_ASSET_KEYS.TILES_RAILYARD_EXTRUDED)) {
+        const railTex = scene.textures.createCanvas(V3_ASSET_KEYS.TILES_RAILYARD_EXTRUDED, 272, 136);
+        const ctx = railTex?.getContext();
+        if (railTex && ctx) {
+            const tileColors: Record<number, string> = {
+                0: '#2d2d36', 1: '#3d414d', 2: '#4d3b2c', 3: '#253c4a',
+                4: '#364538', 5: '#2b1e38', 6: '#363b47', 7: '#594b34',
+                8: '#132d3d', 9: '#1b3e52', 10: '#23242e', 11: '#23242e',
+                12: '#4e505c', 13: '#4e505c', 14: '#465e69', 15: '#0b0a10',
+                16: '#1f1d28', 17: '#2d575c', 18: '#7a5733', 19: '#392847',
+                20: '#3c3847', 21: '#524c5c', 22: '#0f0d16', 23: '#0f0d16',
+                24: '#5e2f78', 25: '#3b4852', 26: '#78562b', 27: '#2d2d36',
+                28: '#3b4a52', 29: '#1f1c26', 30: '#37523e', 31: '#b6894a'
+            };
+            for (let idx = 0; idx < 32; idx++) {
+                const col = idx % 8;
+                const row = Math.floor(idx / 8);
+                const ox = 1 + col * 34;
+                const oy = 1 + row * 34;
+                ctx.fillStyle = tileColors[idx] ?? '#2d2d36';
+                ctx.fillRect(ox - 1, oy - 1, 34, 34);
+            }
+            railTex.refresh();
+        }
+    }
+
+    if (!hasValidTexture(scene, V3_ASSET_KEYS.RAILYARD_PROPS)) {
+        createCanvasSpritesheet(scene, V3_ASSET_KEYS.RAILYARD_PROPS, 128, 32, 32, 32, (ctx) => {
+            // 0: crossing_signal_off
+            ctx.fillStyle = '#2c2a35';
+            ctx.fillRect(8, 6, 16, 22);
+            ctx.fillStyle = '#b6894a';
+            ctx.fillRect(8, 6, 16, 4);
+            ctx.fillStyle = '#ff9f43';
+            ctx.fillRect(13, 12, 6, 6);
+            // 1: crossing_signal_on
+            ctx.fillStyle = '#2c2a35';
+            ctx.fillRect(40, 6, 16, 22);
+            ctx.fillStyle = '#b6894a';
+            ctx.fillRect(40, 6, 16, 4);
+            ctx.fillStyle = '#9ef0e6';
+            ctx.fillRect(44, 11, 8, 8);
+            // 2: freight_crate
+            ctx.fillStyle = '#6e4c30';
+            ctx.fillRect(69, 6, 22, 22);
+            ctx.fillStyle = '#b6894a';
+            ctx.fillRect(69, 6, 4, 4);
+            ctx.fillRect(87, 6, 4, 4);
+            // 3: blight_drum
+            ctx.fillStyle = '#2d2e38';
+            ctx.fillRect(102, 6, 20, 22);
+            ctx.fillStyle = '#9d4edd';
+            ctx.fillRect(107, 10, 10, 12);
+        });
+    }
+
+    if (!hasValidTexture(scene, V3_ASSET_KEYS.STITCH_STALKER)) {
+        createCanvasSpritesheet(scene, V3_ASSET_KEYS.STITCH_STALKER, 384, 64, 64, 64, (ctx) => {
+            for (let f = 0; f < 6; f++) {
+                const ox = f * 64;
+                ctx.fillStyle = '#241830';
+                ctx.fillRect(ox + 18, 28, 28, 20);
+                ctx.fillStyle = f === 2 ? '#ffd166' : f === 3 || f === 4 ? '#9ef0e6' : '#e2d7c5';
+                ctx.fillRect(ox + 16, 26, 10, 12);
+            }
+        });
+    }
+
+    if (!hasValidTexture(scene, V3_ASSET_KEYS.SIGNAL_ALPHA_V3)) {
+        createCanvasSpritesheet(scene, V3_ASSET_KEYS.SIGNAL_ALPHA_V3, 384, 64, 64, 64, (ctx) => {
+            for (let f = 0; f < 6; f++) {
+                const ox = f * 64;
+                ctx.fillStyle = '#311a42';
+                ctx.fillRect(ox + 18, 16, 28, 38);
+                ctx.fillStyle = f >= 2 && f <= 4 ? '#9ef0e6' : '#c084fc';
+                ctx.fillRect(ox + 26, 10, 12, 10);
+            }
+        });
+    }
 }
 
 function oyOffset(v: number): number {
@@ -1045,4 +1131,15 @@ export function registerV3Animations(scene: Phaser.Scene): void {
     ensureAnim('conductor_shockwave', V3_ASSET_KEYS.SUNKEN_CONDUCTOR, 12, 13, 8, 0);
     ensureAnim('conductor_stagger', V3_ASSET_KEYS.SUNKEN_CONDUCTOR, 14, 15, 6, -1);
     ensureAnim('conductor_dissolve', V3_ASSET_KEYS.SUNKEN_CONDUCTOR, 16, 17, 4, 0);
+
+    // V3-ART-09 (Part 1) Stitch-Stalker & Signal-Alpha Animations (6 frames @ 64x64)
+    ensureAnim('stalker_prowl', V3_ASSET_KEYS.STITCH_STALKER, 0, 1, 6, -1);
+    ensureAnim('stalker_telegraph', V3_ASSET_KEYS.STITCH_STALKER, 2, 2, 6, 0);
+    ensureAnim('stalker_lunge', V3_ASSET_KEYS.STITCH_STALKER, 3, 4, 12, 0);
+    ensureAnim('stalker_recover', V3_ASSET_KEYS.STITCH_STALKER, 5, 5, 6, 0);
+
+    ensureAnim('sigalpha_stride', V3_ASSET_KEYS.SIGNAL_ALPHA_V3, 0, 1, 5, -1);
+    ensureAnim('sigalpha_windup', V3_ASSET_KEYS.SIGNAL_ALPHA_V3, 2, 3, 6, 0);
+    ensureAnim('sigalpha_pulse', V3_ASSET_KEYS.SIGNAL_ALPHA_V3, 4, 4, 10, 0);
+    ensureAnim('sigalpha_stagger', V3_ASSET_KEYS.SIGNAL_ALPHA_V3, 5, 5, 5, 0);
 }

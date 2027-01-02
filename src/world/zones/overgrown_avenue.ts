@@ -107,6 +107,18 @@ export function buildOvergrownAvenueZone(): ZoneDefinition {
 
     // Area 5: Northern Metro Concourse & Subway Sump Descent (cols 37..53, rows 3..14)
     fillRect(ground, 37, 3, 53, 14, V3_TILE.COBBLE_CLEAN);
+    // North Viaduct Approach (cols 27..31, rows 3..10) leading to Sunken Rail Yard Archway
+    fillRect(ground, 27, 3, 31, 10, V3_TILE.ASPHALT_CLEAN);
+    fillRect(ground, 28, 4, 30, 5, V3_TILE.COBBLE_CLEAN);
+    setTile(decals, 29, 5, V3_TILE.SANCTUARY_MOSAIC);
+    setTile(decals, 28, 7, V3_TILE.WHITE_ROOT_BLOOM);
+    setTile(decals, 30, 7, V3_TILE.WHITE_ROOT_BLOOM);
+    setTile(details, 28, 3, V3_TILE.ARCH_TOP_L);
+    setTile(details, 29, 3, V3_TILE.ARCH_TOP_M);
+    setTile(details, 30, 3, V3_TILE.ARCH_TOP_R);
+    setTile(details, 28, 4, V3_TILE.STAIRS_STONE);
+    setTile(details, 29, 4, V3_TILE.STAIRS_STONE);
+    setTile(details, 30, 4, V3_TILE.STAIRS_STONE);
     const metroBlight: Array<[number, number]> = [
         [44, 5], [45, 5], [46, 5], [47, 5], [48, 5],
         [43, 6], [44, 6], [45, 6], [46, 6], [47, 6], [48, 6], [49, 6],
@@ -130,7 +142,11 @@ export function buildOvergrownAvenueZone(): ZoneDefinition {
     for (let c = 0; c < WIDTH; c++) {
         setTile(walls, c, 0, V3_TILE.WALL_TOP);
         setTile(walls, c, 1, V3_TILE.WALL_TOP);
-        setTile(walls, c, 2, c % 3 === 0 ? V3_TILE.WALL_FRONT_MOSS : V3_TILE.WALL_FRONT);
+        if (c >= 28 && c <= 30) {
+            setTile(walls, c, 2, V3_TILE.VOID_DARK);
+        } else {
+            setTile(walls, c, 2, c % 3 === 0 ? V3_TILE.WALL_FRONT_MOSS : V3_TILE.WALL_FRONT);
+        }
         setTile(walls, c, HEIGHT - 1, V3_TILE.WALL_TOP);
     }
     for (let r = 2; r < HEIGHT - 1; r++) {
@@ -396,6 +412,18 @@ export function buildOvergrownAvenueZone(): ZoneDefinition {
                 dialoguePages: [
                     'Warm violet spore-breath rises from the flooded metro stairwell as you descend into Blight Artery #1.'
                 ]
+            },
+            {
+                id: 'avenue_to_railyard_portal',
+                kind: 'zone_portal',
+                col: 29,
+                row: 4,
+                promptLabel: 'Cross North Viaduct → Sunken Rail Yard',
+                targetZoneId: 'sunken_railyard',
+                targetCol: 5,
+                targetRow: 30,
+                requiresFlag: 'artery_1_severed',
+                lockedToast: 'Sever Blight Artery #1 beneath Subway Sump first to unseal the North Viaduct Archway.'
             }
         ],
         enemies: [

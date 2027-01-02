@@ -9,6 +9,7 @@ import {
     V3_AVENUE_PROP_FRAME,
     V3_HUB_STATION_FRAME,
     V3_PROP_FRAME,
+    V3_RAILYARD_PROP_FRAME,
     V3_SUBWAY_PROP_FRAME,
     V3_TILE,
     ZoneDefinition,
@@ -100,16 +101,21 @@ export class ZoneLoader {
 
         // 1. Render static multi-layer tilemaps (prefer 1px extruded tileset to eliminate subpixel camera seams!)
         const isSubwayTileset = zone.tileset === 'subway';
-        const useExtrudedTileset = isSubwayTileset
-            ? hasValidV3Texture(scene, V3_ASSET_KEYS.TILES_SUBWAY_EXTRUDED)
-            : hasValidV3Texture(scene, V3_ASSET_KEYS.TILES_AVENUE_EXTRUDED);
-        const tilesetKey = isSubwayTileset
-            ? V3_ASSET_KEYS.TILES_SUBWAY_EXTRUDED
-            : useExtrudedTileset
-                ? V3_ASSET_KEYS.TILES_AVENUE_EXTRUDED
-                : V3_ASSET_KEYS.TILES_AVENUE;
-        const tileMargin = isSubwayTileset || useExtrudedTileset ? 1 : 0;
-        const tileSpacing = isSubwayTileset || useExtrudedTileset ? 2 : 0;
+        const isRailyardTileset = zone.tileset === 'railyard';
+        const useExtrudedTileset = isRailyardTileset
+            ? hasValidV3Texture(scene, V3_ASSET_KEYS.TILES_RAILYARD_EXTRUDED)
+            : isSubwayTileset
+                ? hasValidV3Texture(scene, V3_ASSET_KEYS.TILES_SUBWAY_EXTRUDED)
+                : hasValidV3Texture(scene, V3_ASSET_KEYS.TILES_AVENUE_EXTRUDED);
+        const tilesetKey = isRailyardTileset
+            ? V3_ASSET_KEYS.TILES_RAILYARD_EXTRUDED
+            : isSubwayTileset
+                ? V3_ASSET_KEYS.TILES_SUBWAY_EXTRUDED
+                : useExtrudedTileset
+                    ? V3_ASSET_KEYS.TILES_AVENUE_EXTRUDED
+                    : V3_ASSET_KEYS.TILES_AVENUE;
+        const tileMargin = isRailyardTileset || isSubwayTileset || useExtrudedTileset ? 1 : 0;
+        const tileSpacing = isRailyardTileset || isSubwayTileset || useExtrudedTileset ? 2 : 0;
 
         const createTileLayer = (data: number[][], depth: number): Phaser.Tilemaps.TilemapLayer | null => {
             if (!scene.make || typeof scene.make.tilemap !== 'function') return null;
@@ -204,13 +210,16 @@ export class ZoneLoader {
             const pos = tileToWorldCenter(prop.col, prop.row, ts);
             const useAvenueSheet = prop.sheet === 'avenue_props' && hasValidV3Texture(scene, V3_ASSET_KEYS.AVENUE_PROPS);
             const useSubwaySheet = prop.sheet === 'subway_props' && hasValidV3Texture(scene, V3_ASSET_KEYS.SUBWAY_PROPS);
-            const sheetKey = useSubwaySheet
-                ? V3_ASSET_KEYS.SUBWAY_PROPS
-                : useAvenueSheet
-                    ? V3_ASSET_KEYS.AVENUE_PROPS
-                    : V3_ASSET_KEYS.PROPS;
+            const useRailyardSheet = prop.sheet === 'railyard_props' && hasValidV3Texture(scene, V3_ASSET_KEYS.RAILYARD_PROPS);
+            const sheetKey = useRailyardSheet
+                ? V3_ASSET_KEYS.RAILYARD_PROPS
+                : useSubwaySheet
+                    ? V3_ASSET_KEYS.SUBWAY_PROPS
+                    : useAvenueSheet
+                        ? V3_ASSET_KEYS.AVENUE_PROPS
+                        : V3_ASSET_KEYS.PROPS;
             const sprite = scene.add.sprite(pos.x, pos.y, sheetKey, prop.frame);
-            const isGrass = !useAvenueSheet && !useSubwaySheet && (prop.frame === V3_PROP_FRAME.GRASS_TUFT_1 || prop.frame === V3_PROP_FRAME.GRASS_TUFT_2);
+            const isGrass = !useAvenueSheet && !useSubwaySheet && !useRailyardSheet && (prop.frame === V3_PROP_FRAME.GRASS_TUFT_1 || prop.frame === V3_PROP_FRAME.GRASS_TUFT_2);
             sprite.setDepth(isGrass ? 3 : pos.y + (prop.depthOffset ?? 4));
 
             if (isGrass) {
@@ -238,7 +247,7 @@ export class ZoneLoader {
             }
 
             if (prop.glowColor !== undefined && prop.glowRadius) {
-                const isLantern = !useAvenueSheet && !useSubwaySheet && prop.frame === V3_PROP_FRAME.LAMP_POST_LIT;
+                const isLantern = !useAvenueSheet && !useSubwaySheet && !useRailyardSheet && prop.frame === V3_PROP_FRAME.LAMP_POST_LIT;
                 const halo = scene.add.circle(pos.x, pos.y - 4, prop.glowRadius, prop.glowColor, isLantern ? 0.19 : 0.13);
                 halo.setDepth(4);
                 applyAddBlend(halo);
@@ -264,15 +273,18 @@ export class ZoneLoader {
             const pos = tileToWorldCenter(d.col, d.row, ts);
             const alreadyBroken = Boolean(d.setsFlagOnBreak && flags[d.setsFlagOnBreak]);
             const isBarricade = d.kind === 'barricade';
+            const useRailyardSheet = !alreadyBroken && d.sheet === 'railyard_props' && hasValidV3Texture(scene, V3_ASSET_KEYS.RAILYARD_PROPS);
             const useSubwaySheet = !alreadyBroken && d.sheet === 'subway_props' && hasValidV3Texture(scene, V3_ASSET_KEYS.SUBWAY_PROPS);
             const useAvenueSheet = !alreadyBroken && d.sheet === 'avenue_props' && hasValidV3Texture(scene, V3_ASSET_KEYS.AVENUE_PROPS);
             const texKey = !alreadyBroken && isBarricade && hasValidV3Texture(scene, V3_ASSET_KEYS.HUB_STATIONS)
                 ? V3_ASSET_KEYS.HUB_STATIONS
-                : useSubwaySheet
-                    ? V3_ASSET_KEYS.SUBWAY_PROPS
-                    : useAvenueSheet
-                        ? V3_ASSET_KEYS.AVENUE_PROPS
-                        : V3_ASSET_KEYS.PROPS;
+                : useRailyardSheet
+                    ? V3_ASSET_KEYS.RAILYARD_PROPS
+                    : useSubwaySheet
+                        ? V3_ASSET_KEYS.SUBWAY_PROPS
+                        : useAvenueSheet
+                            ? V3_ASSET_KEYS.AVENUE_PROPS
+                            : V3_ASSET_KEYS.PROPS;
             const frame = alreadyBroken
                 ? d.brokenFrame
                 : isBarricade
@@ -487,11 +499,18 @@ export class ZoneLoader {
                 sprite.setDepth(pos.y + 2);
             } else if (inter.kind === 'capacitor_switch') {
                 used = pulledLeverIds.has(inter.id) || (inter.targetGateId ? openGateIds.has(inter.targetGateId) : false);
-                const hasSubwayProps = hasValidV3Texture(scene, V3_ASSET_KEYS.SUBWAY_PROPS);
-                const texKey = hasSubwayProps ? V3_ASSET_KEYS.SUBWAY_PROPS : V3_ASSET_KEYS.PROPS;
-                const frame = hasSubwayProps
-                    ? (used ? V3_SUBWAY_PROP_FRAME.CAPACITOR_ON : V3_SUBWAY_PROP_FRAME.CAPACITOR_OFF)
-                    : (used ? V3_PROP_FRAME.LEVER_ON : V3_PROP_FRAME.LEVER_OFF);
+                const useRailyardProps = isRailyardTileset && hasValidV3Texture(scene, V3_ASSET_KEYS.RAILYARD_PROPS);
+                const hasSubwayProps = !isRailyardTileset && hasValidV3Texture(scene, V3_ASSET_KEYS.SUBWAY_PROPS);
+                const texKey = useRailyardProps
+                    ? V3_ASSET_KEYS.RAILYARD_PROPS
+                    : hasSubwayProps
+                        ? V3_ASSET_KEYS.SUBWAY_PROPS
+                        : V3_ASSET_KEYS.PROPS;
+                const frame = useRailyardProps
+                    ? (used ? V3_RAILYARD_PROP_FRAME.SIGNAL_ON : V3_RAILYARD_PROP_FRAME.SIGNAL_OFF)
+                    : hasSubwayProps
+                        ? (used ? V3_SUBWAY_PROP_FRAME.CAPACITOR_ON : V3_SUBWAY_PROP_FRAME.CAPACITOR_OFF)
+                        : (used ? V3_PROP_FRAME.LEVER_ON : V3_PROP_FRAME.LEVER_OFF);
                 sprite = scene.add.sprite(pos.x, pos.y, texKey, frame);
                 sprite.setDepth(pos.y + 3);
                 addStaticColliderRect(pos.x - 10, pos.y - 6, 20, 14);

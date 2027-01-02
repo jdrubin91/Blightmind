@@ -494,10 +494,10 @@ describe('V3-M3.3 Platform Zero Boss Vault, The Sunken Conductor & Blooming Holl
         expect(combined.toLowerCase()).not.toContain('not implemented');
     });
 
-    it('wires Relic #6 (conductor_resonator), Bestiary (4), Codex (6), Quest Chapter V, and Boss SFX', () => {
-        expect(V3_RELICS.length).toBe(6);
-        expect(V3_BESTIARY_ENTRIES.length).toBe(4);
-        expect(V3_CODEX_ENTRIES.length).toBe(6);
+    it('wires Relic #6 (conductor_resonator), Bestiary, Codex, Quest Chapter V, and Boss SFX', () => {
+        expect(V3_RELICS.length).toBe(8);
+        expect(V3_BESTIARY_ENTRIES.length).toBe(6);
+        expect(V3_CODEX_ENTRIES.length).toBe(7);
 
         const stats = computeDerivedPlayerStats({ bowLevel: 0, spoolLevel: 0, cloakLevel: 0 }, ['conductor_resonator']);
         expect(stats.bonusMaxHp).toBe(10);

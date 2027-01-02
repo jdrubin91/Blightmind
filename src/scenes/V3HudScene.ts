@@ -830,7 +830,18 @@ export class V3HudScene extends Phaser.Scene {
         });
         this.fastTravelBtn = makeBtn(cy + 58, 'FAST TRAVEL → AVENUE BEACON', () => {
             this.game.events.emit(Events.V3_PAUSE_TOGGLED, false);
-            this.game.events.emit(Events.V3_FAST_TRAVEL_REQUEST);
+            const hasRailyard = Boolean(this.lastState.flags?.railyard_beacon_lit);
+            const inOuterZone =
+                this.lastState.zoneId === 'overgrown_avenue' ||
+                this.lastState.zoneId === 'subway_sump' ||
+                this.lastState.zoneId === 'platform_zero_vault' ||
+                this.lastState.zoneId === 'sunken_railyard';
+            const target = inOuterZone
+                ? 'hollow_haven'
+                : hasRailyard
+                    ? 'sunken_railyard'
+                    : 'overgrown_avenue';
+            this.game.events.emit(Events.V3_FAST_TRAVEL_REQUEST, target);
         });
         this.fastTravelBtn.setColor('#9ef0e6');
 
@@ -885,14 +896,23 @@ export class V3HudScene extends Phaser.Scene {
 
     private syncFastTravelButton(): void {
         if (!this.fastTravelBtn) return;
-        const lit = Boolean(this.lastState.flags?.avenue_beacon_lit);
+        const hasAvenue = Boolean(this.lastState.flags?.avenue_beacon_lit);
+        const hasRailyard = Boolean(this.lastState.flags?.railyard_beacon_lit);
+        const lit = hasAvenue || hasRailyard;
         this.fastTravelBtn.setVisible(lit);
         if (lit) {
             const canReturnHaven =
                 this.lastState.zoneId === 'overgrown_avenue' ||
                 this.lastState.zoneId === 'subway_sump' ||
-                this.lastState.zoneId === 'platform_zero_vault';
-            this.fastTravelBtn.setText(canReturnHaven ? 'FAST TRAVEL → HOLLOW HAVEN' : 'FAST TRAVEL → AVENUE BEACON');
+                this.lastState.zoneId === 'platform_zero_vault' ||
+                this.lastState.zoneId === 'sunken_railyard';
+            this.fastTravelBtn.setText(
+                canReturnHaven
+                    ? 'FAST TRAVEL → HOLLOW HAVEN'
+                    : hasRailyard
+                        ? 'FAST TRAVEL → RAIL YARD BEACON'
+                        : 'FAST TRAVEL → AVENUE BEACON'
+            );
         }
     }
 

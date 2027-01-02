@@ -1,4 +1,10 @@
-export type V3EnemyArchetype = 'soot_lunger' | 'spore_lobber' | 'ash_brute' | 'sunken_conductor';
+export type V3EnemyArchetype =
+    | 'soot_lunger'
+    | 'spore_lobber'
+    | 'ash_brute'
+    | 'sunken_conductor'
+    | 'stitch_stalker'
+    | 'signal_alpha';
 
 export type V3InteractableKind =
     | 'heart_stone'
@@ -28,7 +34,7 @@ export interface ZonePropDefinition {
     frame: number;
     col: number;
     row: number;
-    sheet?: 'props' | 'avenue_props' | 'subway_props';
+    sheet?: 'props' | 'avenue_props' | 'subway_props' | 'railyard_props';
     solid?: boolean;
     glowColor?: number;
     glowRadius?: number;
@@ -45,10 +51,10 @@ export interface ZoneCarCoverDefinition {
 
 export interface ZoneDestructibleDefinition {
     id: string;
-    kind: 'crate' | 'canister' | 'barricade' | 'blight_cyst';
+    kind: 'crate' | 'canister' | 'barricade' | 'blight_cyst' | 'freight_crate' | 'blight_drum';
     col: number;
     row: number;
-    sheet?: 'props' | 'avenue_props' | 'subway_props';
+    sheet?: 'props' | 'avenue_props' | 'subway_props' | 'railyard_props';
     intactFrame: number;
     brokenFrame: number;
     threadsDrop: number;
@@ -108,7 +114,7 @@ export interface ZoneDefinition {
     spawnTile: { col: number; row: number };
     safeZone?: boolean;
     musicSlot?: 'overworld' | 'dungeon';
-    tileset?: 'avenue' | 'subway';
+    tileset?: 'avenue' | 'subway' | 'railyard';
     sparkyStartsDormant?: boolean;
     /** Row-major [row][col] tile indices into v3_tiles_avenue (-1 = empty) */
     ground: number[][];
@@ -247,4 +253,51 @@ export const V3_SUBWAY_PROP_FRAME = Object.freeze({
     CAPACITOR_ON: 1,
     CONDUIT_PLINTH: 2,
     BLIGHT_CYST: 3
+});
+
+export const V3_RAILYARD_TILE = Object.freeze({
+    EMPTY: -1,
+    // Row 0: Walkable Ballast, Viaduct Steel & Ballast (0..7)
+    BALLAST_ASPHALT: 0,
+    VIADUCT_STEEL: 1,
+    TIMBER_SLEEPERS: 2,
+    RAIN_PUDDLE: 3,
+    MOSS_CONCRETE: 4,
+    BLIGHT_BALLAST: 5,
+    IRON_GRATING: 6,
+    VIADUCT_CAUTION_EDGE: 7,
+    // Row 1: Flooded Trench, Rail Tracks, Curbs & Bridge (8..15)
+    FLOODED_WATER: 8,
+    FLOODED_WATER_RIPPLE: 9,
+    RAIL_TRACK_H: 10,
+    RAIL_TRACK_V: 11,
+    VIADUCT_CURB_N: 12,
+    VIADUCT_CURB_S: 13,
+    RAIL_BRIDGE_H: 14,
+    VOID_TRENCH: 15,
+    // Row 2: Boxcar Walls, Gantry Pillars & Shadows (16..23)
+    BOXCAR_WALL_TOP: 16,
+    CARGO_WALL_TEAL: 17,
+    CARGO_WALL_OCHRE: 18,
+    RETAINING_WALL_BLIGHT: 19,
+    GANTRY_PILLAR_TOP: 20,
+    GANTRY_PILLAR_BASE: 21,
+    WALL_SHADOW_S: 22,
+    WALL_SHADOW_E: 23,
+    // Row 3: Decals, Barriers & Viaduct Arch Portal (24..31)
+    DECAL_BLIGHT_SPORE_VEIN: 24,
+    RAIL_CONDUIT_STRIP: 25,
+    RAIL_BARRIER_CLOSED: 26,
+    RAIL_BARRIER_OPEN: 27,
+    VIADUCT_ARCH_PORTAL: 28,
+    DECAL_GRAVEL_CRACKS: 29,
+    DECAL_MOSS_WEEDS: 30,
+    YARD_SIGNPOST_PLAQUE: 31
+});
+
+export const V3_RAILYARD_PROP_FRAME = Object.freeze({
+    SIGNAL_OFF: 0,
+    SIGNAL_ON: 1,
+    FREIGHT_CRATE: 2,
+    BLIGHT_DRUM: 3
 });

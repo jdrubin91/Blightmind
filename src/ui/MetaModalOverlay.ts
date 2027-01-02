@@ -73,8 +73,8 @@ export class MetaModalOverlay {
         const w = scene.cameras?.main?.width ?? 1280;
         const h = scene.cameras?.main?.height ?? 720;
 
-        this.boxW = Math.min(820, w - 48);
-        this.boxH = Math.min(600, h - 42);
+        this.boxW = Math.min(940, w - 48);
+        this.boxH = Math.min(648, h - 36);
         this.boxX = Math.round((w - this.boxW) * 0.5);
         this.boxY = Math.round((h - this.boxH) * 0.5);
 
@@ -339,52 +339,63 @@ export class MetaModalOverlay {
         );
         this.contentContainer.add(header);
 
-        const cardH = 66;
-        const gap = 6;
+        // Crisp 2-column x 4-row grid so all 8 Relics fit cleanly with zero vertical clipping on 1280x720!
+        const cols = 2;
+        const colGap = 12;
+        const colW = Math.floor((w - colGap) / cols);
+        const cardH = 122;
+        const rowGap = 8;
+        const gridY = y + 28;
+
         for (let i = 0; i < V3_RELICS.length; i++) {
             const relic = V3_RELICS[i];
-            const cy = y + 26 + i * (cardH + gap);
+            const col = i % cols;
+            const row = Math.floor(i / cols);
+            const cx = x + col * (colW + colGap);
+            const cy = gridY + row * (cardH + rowGap);
             const owned = this.snapshot.relics.includes(relic.id);
             const equipped = this.snapshot.equippedRelics.includes(relic.id);
 
             const bg = this.scene.add.graphics();
             bg.fillStyle(equipped ? 0x221c33 : 0x14101d, 0.94);
-            bg.fillRoundedRect(x, cy, w, cardH, 7);
+            bg.fillRoundedRect(cx, cy, colW, cardH, 7);
             bg.lineStyle(equipped ? 2 : 1.2, equipped ? 0x9ef0e6 : owned ? GameConfig.ui.brassLight : 0x3b3447, 0.95);
-            bg.strokeRoundedRect(x, cy, w, cardH, 7);
+            bg.strokeRoundedRect(cx, cy, colW, cardH, 7);
 
             const nameTxt = this.scene.add.text(
-                x + 16,
+                cx + 12,
                 cy + 10,
                 owned ? relic.name : `??? (${relic.shortTag})`,
                 {
                     fontFamily: GameConfig.ui.fontFamily,
-                    fontSize: '15px',
+                    fontSize: '13px',
                     fontStyle: 'bold',
-                    color: owned ? relic.accentHex : '#736b80'
+                    color: owned ? relic.accentHex : '#736b80',
+                    wordWrap: { width: colW - 124 }
                 }
             );
             const descTxt = this.scene.add.text(
-                x + 16,
-                cy + 31,
+                cx + 12,
+                cy + 38,
                 owned ? relic.description : `Undiscovered — ${relic.hint}`,
                 {
                     fontFamily: GameConfig.ui.fontFamily,
-                    fontSize: '12px',
+                    fontSize: '11px',
                     color: owned ? '#e2d7c5' : '#8a8296',
-                    wordWrap: { width: w - 170 }
+                    wordWrap: { width: colW - 24 },
+                    lineSpacing: 2
                 }
             );
             this.contentContainer.add([bg, nameTxt, descTxt]);
 
             const btnText = !owned ? 'LOCKED' : equipped ? 'EQUIPPED ✓' : 'EQUIP';
-            const btn = this.scene.add.text(x + w - 18, cy + cardH * 0.5, btnText, {
+            const btn = this.scene.add.text(cx + colW - 12, cy + 20, btnText, {
                 fontFamily: GameConfig.ui.fontFamily,
-                fontSize: '13px',
+                fontSize: '11px',
                 fontStyle: 'bold',
                 color: !owned ? '#6a6275' : equipped ? '#0b0a10' : '#f2d9a2',
                 backgroundColor: !owned ? '#1d1828' : equipped ? '#9ef0e6' : '#2d2442',
-                padding: { x: 14, y: 9 }
+                padding: { x: 10, y: 6 }
             }).setOrigin(1, 0.5);
 
             if (owned) {
@@ -403,76 +414,109 @@ export class MetaModalOverlay {
         const header = this.scene.add.text(
             x,
             y,
-            'WEAVER VOYAGE JOURNAL — Sanctuary, Courtyard, Avenue & Subway Sump milestones.',
+            'WEAVER VOYAGE JOURNAL — Sanctuary, Courtyard, Avenue, Sump & Rail Yard milestones.',
             { fontFamily: GameConfig.ui.fontFamily, fontSize: '13px', color: '#cfc5b4', wordWrap: { width: w - 150 } }
         );
         this.contentContainer.add(header);
 
         const chapters = evaluateQuestChapters(this.snapshot.flags, this.snapshot.relics);
-        let curY = y + 22;
-        for (const ch of chapters) {
-            const boxH = 24 + ch.steps.length * 16;
-            const bg = this.scene.add.graphics();
-            bg.fillStyle(0x161221, 0.93);
-            bg.fillRoundedRect(x, curY, w, boxH, 6);
-            bg.lineStyle(1.3, ch.completed ? 0x5fe39b : GameConfig.ui.brassLight, 0.9);
-            bg.strokeRoundedRect(x, curY, w, boxH, 6);
+        const colGap = 14;
+        const colW = Math.floor((w - colGap) / 2);
+        const leftChapters = chapters.slice(0, 3);
+        const rightChapters = chapters.slice(3);
 
-            const title = this.scene.add.text(
-                x + 14,
-                curY + 6,
-                ch.completed ? `${ch.title}   [COMPLETE]` : ch.title,
-                {
-                    fontFamily: GameConfig.ui.fontFamily,
-                    fontSize: '13px',
-                    fontStyle: 'bold',
-                    color: ch.completed ? '#5fe39b' : '#f2d9a2'
-                }
-            );
-            this.contentContainer.add([bg, title]);
+        const renderChapterCol = (list: typeof chapters, cx: number, startY: number): number => {
+            let cy = startY;
+            for (const ch of list) {
+                const stepHeights = ch.steps.map((st) => (st.label.length > 48 ? 28 : 18));
+                const stepsTotalH = stepHeights.reduce((acc, h) => acc + h, 0);
+                const boxH = 30 + stepsTotalH + 6;
 
-            for (let s = 0; s < ch.steps.length; s++) {
-                const st = ch.steps[s];
-                const line = this.scene.add.text(
-                    x + 26,
-                    curY + 23 + s * 16,
-                    `${st.done ? '✓' : '○'}  ${st.label}`,
+                const bg = this.scene.add.graphics();
+                bg.fillStyle(0x161221, 0.93);
+                bg.fillRoundedRect(cx, cy, colW, boxH, 6);
+                bg.lineStyle(1.3, ch.completed ? 0x5fe39b : GameConfig.ui.brassLight, 0.9);
+                bg.strokeRoundedRect(cx, cy, colW, boxH, 6);
+
+                const title = this.scene.add.text(
+                    cx + 12,
+                    cy + 7,
+                    ch.completed ? `${ch.title}  [COMPLETE]` : ch.title,
                     {
                         fontFamily: GameConfig.ui.fontFamily,
-                        fontSize: '11px',
-                        color: st.done ? '#9ef0e6' : '#e2d7c5'
+                        fontSize: '12px',
+                        fontStyle: 'bold',
+                        color: ch.completed ? '#5fe39b' : '#f2d9a2',
+                        wordWrap: { width: colW - 24 }
                     }
                 );
-                this.contentContainer.add(line);
+                this.contentContainer.add([bg, title]);
+
+                let sy = cy + 28;
+                for (let s = 0; s < ch.steps.length; s++) {
+                    const st = ch.steps[s];
+                    const line = this.scene.add.text(
+                        cx + 16,
+                        sy,
+                        `${st.done ? '✓' : '○'}  ${st.label}`,
+                        {
+                            fontFamily: GameConfig.ui.fontFamily,
+                            fontSize: '10px',
+                            color: st.done ? '#9ef0e6' : '#e2d7c5',
+                            wordWrap: { width: colW - 30 },
+                            lineSpacing: 1
+                        }
+                    );
+                    this.contentContainer.add(line);
+                    sy += stepHeights[s];
+                }
+
+                cy += boxH + 8;
+            }
+            return cy;
+        };
+
+        const gridTop = y + 26;
+        const leftEnd = renderChapterCol(leftChapters, x, gridTop);
+        const rightEnd = renderChapterCol(rightChapters, x + colW + colGap, gridTop);
+        const barY = Math.max(leftEnd, rightEnd) + 12;
+
+        // Fast Travel Beacon bar (supports Hollow Haven, Avenue Beacon, & Rail Yard Beacon)
+        const hasAvenue = Boolean(this.snapshot.flags.avenue_beacon_lit);
+        const hasRailyard = Boolean(this.snapshot.flags.railyard_beacon_lit);
+        if (hasAvenue || hasRailyard) {
+            const destinations: Array<{ zoneId: string; label: string }> = [];
+            if (this.snapshot.zoneId !== 'hollow_haven') {
+                destinations.push({ zoneId: 'hollow_haven', label: '[ FAST TRAVEL → HOLLOW HAVEN ]' });
+            }
+            if (hasAvenue && this.snapshot.zoneId !== 'overgrown_avenue') {
+                destinations.push({ zoneId: 'overgrown_avenue', label: '[ FAST TRAVEL → AVENUE BEACON ]' });
+            }
+            if (hasRailyard && this.snapshot.zoneId !== 'sunken_railyard') {
+                destinations.push({ zoneId: 'sunken_railyard', label: '[ FAST TRAVEL → RAIL YARD BEACON ]' });
             }
 
-            curY += boxH + 5;
-        }
-
-        // Fast Travel Beacon button once Boulevard Heart-Beacon is lit!
-        if (this.snapshot.flags.avenue_beacon_lit) {
-            const canReturnHaven =
-                this.snapshot.zoneId === 'overgrown_avenue' ||
-                this.snapshot.zoneId === 'subway_sump' ||
-                this.snapshot.zoneId === 'platform_zero_vault';
-            const warpLabel = canReturnHaven
-                ? '[ FAST TRAVEL → HOLLOW HAVEN ]'
-                : '[ FAST TRAVEL → AVENUE HEART-BEACON ]';
-            const warpBtn = this.scene.add.text(x + w * 0.5, curY + 14, warpLabel, {
-                fontFamily: GameConfig.ui.fontFamily,
-                fontSize: '13px',
-                fontStyle: 'bold',
-                color: '#0b0a10',
-                backgroundColor: '#9ef0e6',
-                padding: { x: 16, y: 6 }
-            }).setOrigin(0.5).setInteractive({ useHandCursor: true });
-            warpBtn.on('pointerdown', () => this.markHudClick());
-            warpBtn.on('pointerup', () => {
-                this.markHudClick();
-                this.close();
-                this.scene.game?.events?.emit(Events.V3_FAST_TRAVEL_REQUEST);
-            });
-            this.contentContainer.add(warpBtn);
+            const btnGap = 12;
+            const totalW = destinations.length * 240 + Math.max(0, destinations.length - 1) * btnGap;
+            let bx = x + Math.round((w - totalW) * 0.5) + 120;
+            for (const dest of destinations) {
+                const warpBtn = this.scene.add.text(bx, barY + 10, dest.label, {
+                    fontFamily: GameConfig.ui.fontFamily,
+                    fontSize: '12px',
+                    fontStyle: 'bold',
+                    color: '#0b0a10',
+                    backgroundColor: '#9ef0e6',
+                    padding: { x: 12, y: 6 }
+                }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+                warpBtn.on('pointerdown', () => this.markHudClick());
+                warpBtn.on('pointerup', () => {
+                    this.markHudClick();
+                    this.close();
+                    this.scene.game?.events?.emit(Events.V3_FAST_TRAVEL_REQUEST, dest.zoneId);
+                });
+                this.contentContainer.add(warpBtn);
+                bx += 240 + btnGap;
+            }
         }
     }
 
@@ -481,23 +525,23 @@ export class MetaModalOverlay {
 
         const leftHdr = this.scene.add.text(x, y, 'ECHO-MIND BESTIARY', {
             fontFamily: GameConfig.ui.fontFamily,
-            fontSize: '15px',
+            fontSize: '14px',
             fontStyle: 'bold',
             color: '#f2d9a2'
         });
         const rightHdr = this.scene.add.text(x + colW + 16, y, 'OLD ENGINEER CODEX', {
             fontFamily: GameConfig.ui.fontFamily,
-            fontSize: '15px',
+            fontSize: '14px',
             fontStyle: 'bold',
             color: '#9ef0e6'
         });
         this.contentContainer.add([leftHdr, rightHdr]);
 
-        // Left column: Bestiary entries (4 entries fit cleanly)
-        let ly = y + 26;
+        // Left column: 6 Bestiary entries (82px height * 6 + 6px * 5 = 522px; fits cleanly in 544px body!)
+        let ly = y + 24;
         for (const entry of V3_BESTIARY_ENTRIES) {
             const discovered = this.snapshot.discoveredEnemies.includes(entry.id);
-            const cardH = 104;
+            const cardH = 82;
             const bg = this.scene.add.graphics();
             bg.fillStyle(0x161221, 0.94);
             bg.fillRoundedRect(x, ly, colW, cardH, 6);
@@ -505,40 +549,40 @@ export class MetaModalOverlay {
             bg.strokeRoundedRect(x, ly, colW, cardH, 6);
 
             const title = this.scene.add.text(
-                x + 12,
-                ly + 8,
+                x + 10,
+                ly + 6,
                 discovered ? `${entry.name} · ${entry.classification}` : '??? · Uncatalogued Threat',
                 {
                     fontFamily: GameConfig.ui.fontFamily,
-                    fontSize: '12px',
+                    fontSize: '11px',
                     fontStyle: 'bold',
                     color: discovered ? '#f2d9a2' : '#736b80'
                 }
             );
             const body = this.scene.add.text(
-                x + 12,
-                ly + 26,
+                x + 10,
+                ly + 22,
                 discovered
                     ? `${entry.lore}\nTactic: ${entry.tactics}`
                     : 'Encounter or defeat this threat in the ruins to log Archivist-Unit 04 tactical data.',
                 {
                     fontFamily: GameConfig.ui.fontFamily,
-                    fontSize: '10px',
+                    fontSize: '9.5px',
                     color: discovered ? '#d8cfc0' : '#7d758a',
-                    wordWrap: { width: colW - 24 },
-                    lineSpacing: 2
+                    wordWrap: { width: colW - 20 },
+                    lineSpacing: 1
                 }
             );
             this.contentContainer.add([bg, title, body]);
-            ly += cardH + 8;
+            ly += cardH + 6;
         }
 
-        // Right column: Codex lore entries (compact 68px cards so all 6 fit cleanly!)
+        // Right column: 7 Codex lore entries (70px * 7 + 6px * 6 = 526px; fits cleanly in 544px body!)
         const rx = x + colW + 16;
-        let ry = y + 26;
+        let ry = y + 24;
         for (const entry of V3_CODEX_ENTRIES) {
             const unlocked = this.snapshot.unlockedCodex.includes(entry.id);
-            const cardH = 68;
+            const cardH = 70;
             const bg = this.scene.add.graphics();
             bg.fillStyle(0x161221, 0.94);
             bg.fillRoundedRect(rx, ry, colW, cardH, 6);
@@ -546,28 +590,28 @@ export class MetaModalOverlay {
             bg.strokeRoundedRect(rx, ry, colW, cardH, 6);
 
             const title = this.scene.add.text(
-                rx + 12,
-                ry + 7,
+                rx + 10,
+                ry + 6,
                 unlocked ? `${entry.title}` : '??? · Encrypted Log',
                 {
                     fontFamily: GameConfig.ui.fontFamily,
-                    fontSize: '12px',
+                    fontSize: '11px',
                     fontStyle: 'bold',
                     color: unlocked ? '#9ef0e6' : '#736b80'
                 }
             );
             const body = this.scene.add.text(
-                rx + 12,
-                ry + 24,
+                rx + 10,
+                ry + 22,
                 unlocked
                     ? entry.body
                     : 'Speak with Sanctuary automatons or read Old Engineer terminals to decrypt.',
                 {
                     fontFamily: GameConfig.ui.fontFamily,
-                    fontSize: '10px',
+                    fontSize: '9.5px',
                     color: unlocked ? '#d8cfc0' : '#7d758a',
-                    wordWrap: { width: colW - 24 },
-                    lineSpacing: 2
+                    wordWrap: { width: colW - 20 },
+                    lineSpacing: 1
                 }
             );
             this.contentContainer.add([bg, title, body]);

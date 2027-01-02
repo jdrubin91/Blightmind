@@ -466,7 +466,12 @@ export const GameConfig = Object.freeze({
             conductorResonatorWardMs: 900,
             conductorResonatorWardRadiusPx: 76,
             conductorResonatorWardPostureDmg: 24,
-            conductorResonatorWardStunMs: 650
+            conductorResonatorWardStunMs: 650,
+            stitchStrideSpeedMul: 1.15,
+            stitchStrideDurationMs: 1800,
+            stitchStridePerfectRollBonusEnergy: 10,
+            signalBreakerElitePostureMul: 1.25,
+            signalBreakerVineRootMul: 1.4
         }),
         healSpool: Object.freeze({
             maxCharges: 3,
@@ -566,6 +571,40 @@ export const GameConfig = Object.freeze({
                 staggerMs: 900,
                 damage: 24,
                 threadsDrop: 35
+            }),
+            stitchStalker: Object.freeze({
+                maxHp: 58,
+                maxPosture: 45,
+                threadsDrop: 16,
+                prowlSpeed: 105,
+                dashSpeed: 335,
+                aggroRangePx: 250,
+                leashRangePx: 440,
+                alertDurationMs: 280,
+                attackRangePx: 112,
+                windupMs: 380,
+                lungeDurationMs: 220,
+                recoveryMs: 560,
+                staggerMs: 750,
+                damage: 15
+            }),
+            signalAlpha: Object.freeze({
+                maxHp: 145,
+                maxPosture: 90,
+                threadsDrop: 32,
+                strideSpeed: 64,
+                aggroRangePx: 270,
+                leashRangePx: 460,
+                alertDurationMs: 340,
+                attackRangePx: 136,
+                windupMs: 740,
+                slamRadius: 112,
+                pulseDamage: 20,
+                mortarDamage: 14,
+                auraRadiusPx: 210,
+                auraSpeedMul: 1.18,
+                recoveryMs: 780,
+                staggerMs: 950
             })
         }),
         bosses: Object.freeze({

@@ -13,8 +13,8 @@ export interface MergedColliderRect {
     height: number;
 }
 
-export function isWallTileIndex(tileIndex: number, tileset: 'avenue' | 'subway' = 'avenue'): boolean {
-    if (tileset === 'subway') {
+export function isWallTileIndex(tileIndex: number, tileset: 'avenue' | 'subway' | 'railyard' = 'avenue'): boolean {
+    if (tileset === 'subway' || tileset === 'railyard') {
         return (
             (tileIndex >= V3_SUBWAY_TILE.SUMP_WATER && tileIndex <= V3_SUBWAY_TILE.TRENCH_CURB_S) ||
             tileIndex === V3_SUBWAY_TILE.VOID_SUMP ||
@@ -56,11 +56,12 @@ export function buildCollisionGrid(
     );
 
     const tileset = zone.tileset ?? 'avenue';
+    const checkGroundWalls = tileset === 'subway' || tileset === 'railyard';
     for (let r = 0; r < zone.heightTiles; r++) {
         for (let c = 0; c < zone.widthTiles; c++) {
             const wallTile = zone.walls[r]?.[c] ?? V3_TILE.EMPTY;
             const groundTile = zone.ground[r]?.[c] ?? V3_TILE.EMPTY;
-            if (isWallTileIndex(wallTile, tileset) || (tileset === 'subway' && isWallTileIndex(groundTile, tileset))) {
+            if (isWallTileIndex(wallTile, tileset) || (checkGroundWalls && isWallTileIndex(groundTile, tileset))) {
                 grid[r][c] = true;
             }
         }
@@ -124,6 +125,7 @@ export function buildMergedWallRects(
     const rects: MergedColliderRect[] = [];
     const ts = zone.tileSize;
     const tileset = zone.tileset ?? 'avenue';
+    const checkGroundWalls = tileset === 'subway' || tileset === 'railyard';
 
     for (let r = 0; r < zone.heightTiles; r++) {
         let runStart = -1;
@@ -132,7 +134,7 @@ export function buildMergedWallRects(
             const groundTile = c < zone.widthTiles ? (zone.ground[r]?.[c] ?? V3_TILE.EMPTY) : V3_TILE.EMPTY;
             const tileSolid =
                 isWallTileIndex(wallTile, tileset) ||
-                (tileset === 'subway' && isWallTileIndex(groundTile, tileset));
+                (checkGroundWalls && isWallTileIndex(groundTile, tileset));
             const isSolidWall = c < zone.widthTiles && tileSolid && !excludeTileKeys.has(`${c},${r}`);
             if (isSolidWall && runStart === -1) {
                 runStart = c;

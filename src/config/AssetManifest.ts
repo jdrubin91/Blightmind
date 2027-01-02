@@ -572,6 +572,33 @@ function buildAssetManifest(): AssetEntry[] {
             path: 'assets/sprites/v3/sunken_conductor.png',
             frameWidth: 64,
             frameHeight: 64
+        },
+        // V3-ART-09 (Part 1) Sunken Rail Yard Tileset, Props & Zone 2 Enemies
+        {
+            key: 'v3_tiles_railyard_extruded',
+            type: 'image',
+            path: 'assets/sprites/v3/world_tileset_railyard_extruded.png'
+        },
+        {
+            key: 'v3_railyard_props',
+            type: 'spritesheet',
+            path: 'assets/sprites/v3/railyard_props.png',
+            frameWidth: 32,
+            frameHeight: 32
+        },
+        {
+            key: 'v3_stitch_stalker',
+            type: 'spritesheet',
+            path: 'assets/sprites/v3/stitch_stalker.png',
+            frameWidth: 64,
+            frameHeight: 64
+        },
+        {
+            key: 'v3_signal_alpha_v3',
+            type: 'spritesheet',
+            path: 'assets/sprites/v3/signal_alpha_v3.png',
+            frameWidth: 64,
+            frameHeight: 64
         }
     ];
 
@@ -662,6 +689,10 @@ export const V3_BOOT_ASSET_KEYS: ReadonlySet<string> = new Set<string>([
     'v3_tiles_subway_extruded',
     'v3_subway_props',
     'v3_sunken_conductor',
+    'v3_tiles_railyard_extruded',
+    'v3_railyard_props',
+    'v3_stitch_stalker',
+    'v3_signal_alpha_v3',
     // Shared V3 Gameplay Sprites & Lightweight FX
     'beacon',
     'heart_stone',

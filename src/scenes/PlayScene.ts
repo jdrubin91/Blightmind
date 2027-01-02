@@ -16,14 +16,14 @@ import {
 import { SlingshotDragState, V3InputController } from '../core/V3InputController';
 import { ArrowType, EmittedBowShot, PlayerStepOutput } from '../combat/PlayerStateMachine';
 import { PlayerV3 } from '../entities/PlayerV3';
-import { EnemyV3 } from '../ai/EnemyV3';
+import { EnemyV3, isRalliedBySignalAlpha } from '../ai/EnemyV3';
 import { EncounterDirector } from '../ai/EncounterDirector';
 import { NeighborPos } from '../ai/Steering';
 import { getZoneById } from '../world/ZoneRegistry';
 import { LoadedInteractable, LoadedZone, ZoneLoader } from '../world/ZoneLoader';
 import { isSolidAtWorld, tileToWorldCenter } from '../world/CollisionUtil';
 import { CameraRig } from '../world/CameraRig';
-import { V3_PROP_FRAME, V3_SUBWAY_PROP_FRAME, ZoneDefinition } from '../world/ZoneTypes';
+import { V3_PROP_FRAME, V3_RAILYARD_PROP_FRAME, V3_SUBWAY_PROP_FRAME, ZoneDefinition } from '../world/ZoneTypes';
 import { createDefaultV3Save, SaveManagerV3, SaveSlotDataV3, SaveSlotIndex } from '../state/SaveManagerV3';
 import { AudioSystem } from '../systems/AudioSystem';
 import { sampleWind } from '../utils/WindField';
@@ -165,6 +165,8 @@ export class PlayScene extends Phaser.Scene {
                 this.saveData.flags.entered_overgrown_avenue = true;
             } else if (targetZone.id === 'subway_sump') {
                 this.saveData.flags.entered_subway_sump = true;
+            } else if (targetZone.id === 'sunken_railyard') {
+                this.saveData.flags.entered_sunken_railyard = true;
             }
         }
         this.currentZone = getZoneById(this.saveData.zoneId, this.saveData.flags);
@@ -174,6 +176,9 @@ export class PlayScene extends Phaser.Scene {
             this.saveData.flags.entered_overgrown_avenue = true;
         } else if (this.currentZone.id === 'subway_sump') {
             this.saveData.flags.entered_subway_sump = true;
+        } else if (this.currentZone.id === 'sunken_railyard') {
+            this.saveData.flags.entered_sunken_railyard = true;
+            this.unlockCodexEntry('sunken_railyard');
         }
         this.derivedStats = computeDerivedPlayerStats(this.saveData.upgrades, this.saveData.equippedRelics);
     }
@@ -244,6 +249,15 @@ export class PlayScene extends Phaser.Scene {
         }
         if (this.saveData.flags['subway_beacon_lit']) {
             openGateIds.add('sump_boss_vault_gate');
+        }
+        if (this.saveData.flags['railyard_bridge_active']) {
+            openGateIds.add('railyard_bridge_west');
+        }
+        if (this.saveData.flags['railyard_vault_barrier_open']) {
+            openGateIds.add('railyard_vault_barrier');
+        }
+        if (this.saveData.flags['railyard_shortcut_open']) {
+            openGateIds.add('railyard_return_gate');
         }
         for (const inter of this.currentZone.interactables) {
             if (inter.targetGateId && this.saveData.pulledLevers.includes(inter.id)) {
@@ -322,14 +336,33 @@ export class PlayScene extends Phaser.Scene {
         this.bindGameEvent(Events.V3_REST_AT_SHRINE_REQUEST, () => {
             this.restAtHeartStone();
         });
-        this.bindGameEvent(Events.V3_FAST_TRAVEL_REQUEST, () => {
-            if (!this.saveData.flags['avenue_beacon_lit']) return;
+        this.bindGameEvent(Events.V3_FAST_TRAVEL_REQUEST, (requestedZoneId?: string) => {
+            const hasAvenue = Boolean(this.saveData.flags['avenue_beacon_lit']);
+            const hasRailyard = Boolean(this.saveData.flags['railyard_beacon_lit']);
+            if (!hasAvenue && !hasRailyard) return;
+
+            if (requestedZoneId === 'hollow_haven') {
+                this.transitionToZone('hollow_haven', 15, 13);
+                return;
+            }
+            if (requestedZoneId === 'sunken_railyard' && hasRailyard) {
+                this.transitionToZone('sunken_railyard', 35, 16);
+                return;
+            }
+            if (requestedZoneId === 'overgrown_avenue' && hasAvenue) {
+                this.transitionToZone('overgrown_avenue', 16, 9);
+                return;
+            }
+
             if (
                 this.currentZone.id === 'overgrown_avenue' ||
                 this.currentZone.id === 'subway_sump' ||
-                this.currentZone.id === 'platform_zero_vault'
+                this.currentZone.id === 'platform_zero_vault' ||
+                this.currentZone.id === 'sunken_railyard'
             ) {
                 this.transitionToZone('hollow_haven', 15, 13);
+            } else if (hasRailyard) {
+                this.transitionToZone('sunken_railyard', 35, 16);
             } else {
                 this.transitionToZone('overgrown_avenue', 16, 9);
             }
@@ -555,6 +588,7 @@ export class PlayScene extends Phaser.Scene {
         const flankingIds = aliveEnemies.filter((e) => e.isRepositioning()).map((e) => e.enemyId);
 
         for (const enemy of aliveEnemies) {
+            const rallied = isRalliedBySignalAlpha(enemy, aliveEnemies);
             enemy.updateAI({
                 playerX: this.player.x,
                 playerY: this.player.y,
@@ -565,6 +599,8 @@ export class PlayScene extends Phaser.Scene {
                 director: this.director,
                 nowMs: time,
                 deltaMs: clampedDelta,
+                pursuitSpeedMul: rallied ? GameConfig.v3.enemies.signalAlpha.auraSpeedMul : 1,
+                zoneBoundsPx: { width: this.loadedZone.widthPx, height: this.loadedZone.heightPx },
                 onMeleeHitPlayer: (attacker, dmg) => this.damagePlayer(dmg, attacker.x, attacker.y, time),
                 onLobSporeMortar: (attacker, tx, ty, dmg) =>
                     this.spawnSporeMortar(attacker.x, attacker.y - 10, tx, ty, dmg, attacker.archetype === 'sunken_conductor'),
@@ -784,14 +820,19 @@ export class PlayScene extends Phaser.Scene {
                     if (!enemy.isAlive() || a.hitIds.has(enemy.enemyId)) continue;
                     const hitR = enemy.archetype === 'sunken_conductor'
                         ? 28
-                        : enemy.archetype === 'ash_brute'
+                        : enemy.archetype === 'ash_brute' || enemy.archetype === 'signal_alpha'
                             ? 22
                             : 16;
                     if (Math.hypot(a.x - enemy.x, a.y - (enemy.y - 6)) <= hitR) {
                         a.hitIds.add(enemy.enemyId);
+                        const isEliteOrBoss =
+                            enemy.archetype === 'ash_brute' ||
+                            enemy.archetype === 'signal_alpha' ||
+                            enemy.archetype === 'sunken_conductor';
+                        const postureMul = isEliteOrBoss ? (this.derivedStats?.elitePostureDamageMul ?? 1) : 1;
                         const res = enemy.takeHit({
                             damage: a.damage,
-                            postureDamage: a.postureDamage,
+                            postureDamage: Math.round(a.postureDamage * postureMul),
                             knockbackSpeed: a.knockback,
                             fromX: a.x - a.vx * 0.05,
                             fromY: a.y - a.vy * 0.05,
@@ -920,7 +961,8 @@ export class PlayScene extends Phaser.Scene {
         AudioSystem.playFromScene(this, 'sfx_trap_vine', { x: target.x, y: target.y });
         spawnBurstParticles(this, target.x, target.y - 4, 'particle_thread', 7, { tint: 0x5fe39b });
         if (!died) {
-            target.applyVineRootAndMark(cfg.rootMs, cfg.markDurationMs);
+            const rootMs = Math.round(cfg.rootMs * (this.derivedStats?.vineRootDurationMul ?? 1));
+            target.applyVineRootAndMark(rootMs, cfg.markDurationMs);
             this.spawnFloatingNumber(target.x - 14, target.y - 34, 'ROOTED!', '#5fe39b');
         }
     }
@@ -1112,10 +1154,11 @@ export class PlayScene extends Phaser.Scene {
         const res = this.player.applyIncomingDamage(amount, fromX, fromY, nowMs);
         if (res.perfectDash) {
             AudioSystem.playFromScene(this, 'sfx_tag', { rate: 1.2 });
+            const bonusE = GameConfig.v3.player.perfectDashEnergyBonus + (this.derivedStats?.perfectRollBonusEnergy ?? 0);
             this.spawnFloatingNumber(
                 this.player.x,
                 this.player.y - 34,
-                `PERFECT ROLL! +${GameConfig.v3.player.perfectDashEnergyBonus}E`,
+                `PERFECT ROLL! +${bonusE}E`,
                 '#9ef0e6'
             );
             this.syncHudImmediate();
@@ -1210,6 +1253,9 @@ export class PlayScene extends Phaser.Scene {
             if (enemy.archetype === 'ash_brute') {
                 this.spawnPickup('health', GameConfig.v3.pickups.healthMoteAmount * 2, enemy.x + 10, enemy.y - 6);
                 this.game.events.emit(Events.V3_TOAST, 'Ash-Brute Shattered!');
+            } else if (enemy.archetype === 'signal_alpha') {
+                this.spawnPickup('health', GameConfig.v3.pickups.healthMoteAmount * 2, enemy.x + 10, enemy.y - 6);
+                this.game.events.emit(Events.V3_TOAST, 'Signal-Alpha Silenced!');
             }
             // Sparky happy celebratory spin-hop when an encounter clears!
             const remainingInEncounter = this.enemies.filter((e) => e.isAlive() && e.encounterId === enemy.encounterId);
@@ -1279,7 +1325,12 @@ export class PlayScene extends Phaser.Scene {
     private breakDestructible(d: LoadedZone['destructibles'][number]): void {
         if (d.broken) return;
         d.broken = true;
-        if (d.def.kind === 'barricade' || d.def.sheet === 'subway_props' || d.def.sheet === 'avenue_props') {
+        if (
+            d.def.kind === 'barricade' ||
+            d.def.sheet === 'subway_props' ||
+            d.def.sheet === 'avenue_props' ||
+            d.def.sheet === 'railyard_props'
+        ) {
             d.sprite.setTexture(V3_ASSET_KEYS.PROPS, d.def.brokenFrame);
         } else {
             d.sprite.setFrame(d.def.brokenFrame);
@@ -1295,7 +1346,10 @@ export class PlayScene extends Phaser.Scene {
             this.syncHudImmediate();
         }
 
-        const isBlightObstacle = d.def.kind === 'barricade' || d.def.kind === 'blight_cyst';
+        const isBlightObstacle =
+            d.def.kind === 'barricade' ||
+            d.def.kind === 'blight_cyst' ||
+            d.def.kind === 'blight_drum';
         AudioSystem.playFromScene(
             this,
             d.def.kind === 'canister' ? 'sfx_trap_glass' : isBlightObstacle ? 'sfx_barricade_break' : 'sfx_build',
@@ -1868,6 +1922,9 @@ export class PlayScene extends Phaser.Scene {
         if (def.kind === 'lore_terminal') {
             this.saveData.flags['lore_terminal_read'] = true;
             this.unlockCodexEntry('old_engineers');
+            if (this.currentZone?.id === 'sunken_railyard') {
+                this.unlockCodexEntry('sunken_railyard');
+            }
             this.isDialogueOpen = true;
             this.inputController?.flushActionLatches();
             this.game.events.emit(Events.V3_DIALOGUE_OPEN, {
@@ -1952,7 +2009,9 @@ export class PlayScene extends Phaser.Scene {
                     ? 'AVENUE SHORTCUT OPENED! Fast-Link back to Hollow Haven unsealed.'
                     : def.targetGateId === 'sump_return_bulkhead'
                         ? 'RETURN BULKHEAD UNSEALED! Shortcut to Entry Mezzanine open.'
-                        : 'CLOISTER SHORTCUT OPENED! Path back to Hollow Haven linked.'
+                        : def.targetGateId === 'railyard_return_gate'
+                            ? 'VIADUCT RETURN BARRIER OPENED! Shortcut to Arrival unsealed.'
+                            : 'CLOISTER SHORTCUT OPENED! Path back to Hollow Haven linked.'
             );
             this.persistSave();
             this.syncHudImmediate();
@@ -2055,7 +2114,9 @@ export class PlayScene extends Phaser.Scene {
                 Events.V3_TOAST,
                 flagKey === 'subway_beacon_lit'
                     ? 'Sump Heart-Beacon Attuned! (+25T) Platform Zero Bulkhead unsealed!'
-                    : 'Heart-Beacon Ignited! (+25T) Fast Travel linked with Hollow Haven (Pause / Journal).'
+                    : flagKey === 'railyard_beacon_lit'
+                        ? 'Rail Yard Heart-Beacon Ignited! (+25T) Fast Travel linked with Hollow Haven (Pause / Journal).'
+                        : 'Heart-Beacon Ignited! (+25T) Fast Travel linked with Hollow Haven (Pause / Journal).'
             );
         } else {
             AudioSystem.playFromScene(this, 'sfx_pickup_pure');
@@ -2076,7 +2137,9 @@ export class PlayScene extends Phaser.Scene {
         const def = inter.def;
         inter.used = true;
 
-        if (inter.sprite.texture?.key === V3_ASSET_KEYS.SUBWAY_PROPS) {
+        if (inter.sprite.texture?.key === V3_ASSET_KEYS.RAILYARD_PROPS) {
+            inter.sprite.setFrame(V3_RAILYARD_PROP_FRAME.SIGNAL_ON);
+        } else if (inter.sprite.texture?.key === V3_ASSET_KEYS.SUBWAY_PROPS) {
             inter.sprite.setFrame(V3_SUBWAY_PROP_FRAME.CAPACITOR_ON);
         } else {
             inter.sprite.setFrame(V3_PROP_FRAME.LEVER_ON);
@@ -2120,7 +2183,11 @@ export class PlayScene extends Phaser.Scene {
             Events.V3_TOAST,
             def.targetGateId === 'sump_bridge_west'
                 ? 'Capacitor Energized! Conduit Bridge extended across the Sump.'
-                : 'Capacitor Energized! North Pump Bulkhead unsealed.'
+                : def.targetGateId === 'railyard_bridge_west'
+                    ? 'Crossing Signal Energized! Rail Bridge extended across the Freight Channel.'
+                    : def.targetGateId === 'railyard_vault_barrier'
+                        ? 'Crossing Signal Energized! Freight Concourse Barrier raised.'
+                        : 'Capacitor Energized! North Pump Bulkhead unsealed.'
         );
         this.persistSave();
         this.syncHudImmediate();
@@ -2308,6 +2375,9 @@ export class PlayScene extends Phaser.Scene {
             this.saveData.flags.entered_overgrown_avenue = true;
         } else if (targetZone.id === 'subway_sump') {
             this.saveData.flags.entered_subway_sump = true;
+        } else if (targetZone.id === 'sunken_railyard') {
+            this.saveData.flags.entered_sunken_railyard = true;
+            this.unlockCodexEntry('sunken_railyard');
         }
         this.persistSave();
 
