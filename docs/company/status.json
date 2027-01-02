@@ -2,58 +2,58 @@
   "schema_version": 1,
   "project_id": "blightmind",
   "project_name": "Blightmind",
-  "updated_at": "2027-01-01T04:53:50+00:00",
-  "headline": "V3-M3 100% DONE (V3-M3.3 Boss #1 *The Sunken Conductor*, platform_zero_vault, & Blooming Hollow Haven) + Chrome PASS (5/5/5/5/4/5): shipped platform_zero_vault.ts (32\u00d724 Boss Arena unlocked via beacon-lit sump_boss_vault_gate at (46, 27..28)), bespoke multi-phase 'sunken_conductor' Boss #1 (340 HP / 120 Posture, telegraphed Rail-Cleave lunge, Conduit Shockwave + Phase II <= 55% violet mortars, CORE EXPOSED! 1.5\u00d7 stagger window, conductor_dissolve), bottom-center Boss HP/Posture HUD bar (verified hidden cleanly under [ESC] Pause & [J] Journal), Relic #6 conductor_resonator (+10 Max HP & posture break/Ward pulse), procedural Boss DSP cues, Quest Ch. V complete + artery_1_severed Codex & Bestiary #4, Blooming Hollow Haven visual/dialogue evolution (MOSS_GRASS, expanded WHITE_ROOT_BLOOM, glowing haven_bloom_* saplings, Rail Yard preview), & fixed [P1] Pause Boss-Bar, [P2] toast/objective spacing & right-edge prompt clamp, clearing V3-M3 Exit Gate via Blind Real-Input Chrome QA 5/5/5/5/4/5 (0 P0/P1 bugs, 0 errors)",
-  "overall_progress_pct": 60,
+  "updated_at": "2027-01-02T05:15:28+00:00",
+  "headline": "Weekly Wrap (V3-ART-09 Part 1 + V3-M4.1 Zone 2 Sunken Rail Yard, Stitch-Stalker, Signal-Alpha, Relics #7\u2013#8 & Multi-Beacon Fast Travel) + Chrome PASS (5/5/5/5/5/4, 61 FPS): built & signed off V3-ART-09 (Part 1) (world_tileset_railyard_extruded 272\u00d7136, railyard_props 4/4 --allow-fx, stitch_stalker 6/6, signal_alpha_v3 6/6 qa_sheet.py PASS [APPROVED \u2014 Art Director D26]), shipped sunken_railyard.ts (56\u00d736, tileset-aware CollisionUtil, gated via artery_1_severed at Overgrown Avenue North Viaduct (29, 4)), dual Crossing Signal Switches extending Rail Bridges & boxcar barriers, nimble Stitch-Stalker ambushers + horned Signal-Alpha commanders (210px violet Relay Aura, Signal Pulse Slam & Echo-Orbs), Relics #7\u2013#8 (stitch_stride, signal_breaker), Multi-Beacon Fast Travel, scaled 4\u00d72 MetaModalOverlay (8 Relics / 6 Chapters / 6 Bestiary / 7 Codex), & Quest Ch. VI, clearing Blind Real-Input Chrome QA 5/5/5/5/5/4 (61 FPS, 0 P0/P1 bugs, 0 errors)",
+  "overall_progress_pct": 64,
   "overall_progress_source": "explicit",
   "completion_estimate": {
     "estimated_date": "2027-01-08",
     "earliest_date": "2027-01-07",
     "latest_date": "2027-01-10",
-    "remaining_weeks": 1.2,
-    "remaining_units": 47.0,
+    "remaining_weeks": 1.0,
+    "remaining_units": 40.0,
     "units_per_week": 40.0,
     "calibration_units_per_10pct": 10.0,
     "target_label": "Roadmap Completion",
     "source": "auto",
     "pinned_date": false,
     "is_paused": false,
-    "basis": "47% remaining (~47 u est.) at 40 u/wk (40% budget)"
+    "basis": "40% remaining (~40 u est.) at 40 u/wk (40% budget)"
   },
   "autopilot": {
     "status": "active",
     "weekly_budget_pct": 40,
     "iso_week": "2026-W53",
-    "units_spent_week": 32.0,
+    "units_spent_week": 40.0,
     "units_cap_week": 40.0,
     "target_branch": "main"
   },
   "build_health": {
     "passing": true,
-    "summary": "PASS (55 files, 393 tests) + npm run build + Chrome PASS",
-    "tests_passed": 393,
-    "tests_total": 393
+    "summary": "PASS (56 files, 399 tests) + npm run build + qa_sheet.py (16/16) + Chrome PASS",
+    "tests_passed": 399,
+    "tests_total": 399
   },
   "attention_count": 0,
   "open_inbox_count": 0,
   "awaiting_art_count": 0,
   "latest_commit": {
-    "sha": "27d7698",
-    "date": "2026-12-31",
-    "relative_time": "18 seconds ago",
-    "subject": "feat(auto): complete V3-M3 Boss #1 The Sunken Conductor, Platform Zero Vault & Blooming Hollow Haven",
+    "sha": "a8fd6f8",
+    "date": "2027-01-01",
+    "relative_time": "23 seconds ago",
+    "subject": "feat(auto): ship V3-M4.1 Sunken Rail Yard Zone 2, Stitch-Stalker, Signal-Alpha & V3-ART-09 Part 1",
     "author": "Jonathan D. Rubin"
   },
   "next_queue": [
     {
-      "title": "V3-ART-09 + V3-M4.1 \u2014 Zone 2 (*Sunken Rail Yard*) Biome Tileset, New Enemies (Stitch-Stalker & Signal-Alpha) & Rail Viaduct Traversal: build flooded concrete rail viaduct biome (V3-ART-09), wire new Zone 2 enemy archetypes & 2+ new Relics, connect from Overgrown Avenue/Subway exit, and verify via Blind Real-Input Chrome QA.",
-      "units": "8 units",
-      "owner": "art-ux-director + lead-engineer + qa-playtest-lead"
-    },
-    {
-      "title": "V3-M4.2 \u2014 Freight Concourse Dungeon #2, Illustrated World Map (M) & Heart-Beacon Fast Travel: handcrafted Artery #2 dungeon + Boss #2 (*The Loom-Widow*) prep + interactive Illustrated World Map overlay.",
+      "title": "V3-ART-09 (Part 2) + V3-M4.2 \u2014 Freight Concourse Dungeon #2 (Artery #2) & [P2] Mobile UX Polish: build Freight Concourse tiles/props & *The Loom-Widow* boss sheet (V3-ART-09 Part 2), connect handcrafted Freight Concourse from sunken_railyard bulkhead, add Relics #9\u2013#10, and fix objectiveText mobile wrap + zone respawn toast + BLIGHT_BALLAST tiling variety.",
       "units": "4 units",
       "owner": "art-ux-director + lead-engineer"
+    },
+    {
+      "title": "V3-M4.3 \u2014 Boss #2 (*The Loom-Widow*), Illustrated World Map (M) & V3-M4 Studio Exit Gate: multi-phase Loom-Widow fight + interactive Illustrated World Map (M) with Beacon Fast Travel & full Zone 2 Blind Real-Input Chrome QA (PASS).",
+      "units": "4 units",
+      "owner": "lead-engineer + qa-playtest-lead"
     }
   ],
   "visuals": [
@@ -63,28 +63,28 @@
       "kind": "image"
     },
     {
-      "label": "subway_contact_sheet.png",
-      "path": "assets/style/proofs/v3_m3b/subway_contact_sheet.png",
+      "label": "railyard_contact_sheet.png",
+      "path": "assets/style/proofs/v3_m4a/railyard_contact_sheet.png",
       "kind": "image"
     },
     {
-      "label": "sunken_conductor_showcase.gif",
-      "path": "assets/style/proofs/v3_m3b/sunken_conductor_showcase.gif",
+      "label": "zone2_enemies_showcase.gif",
+      "path": "assets/style/proofs/v3_m4a/zone2_enemies_showcase.gif",
       "kind": "gif"
     },
     {
-      "label": "world_tileset_subway_extruded.png",
-      "path": "assets/sprites/v3/world_tileset_subway_extruded.png",
+      "label": "world_tileset_railyard_extruded.png",
+      "path": "assets/sprites/v3/world_tileset_railyard_extruded.png",
       "kind": "image"
     },
     {
-      "label": "world_tileset_subway.png",
-      "path": "assets/sprites/v3/world_tileset_subway.png",
+      "label": "world_tileset_railyard.png",
+      "path": "assets/sprites/v3/world_tileset_railyard.png",
       "kind": "image"
     },
     {
-      "label": "subway_props.png",
-      "path": "assets/sprites/v3/subway_props.png",
+      "label": "railyard_props.png",
+      "path": "assets/sprites/v3/railyard_props.png",
       "kind": "image"
     }
   ]
